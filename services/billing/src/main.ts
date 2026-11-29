@@ -140,14 +140,17 @@ async function main() {
           const input = parse(z.object({
             planCode: z.enum(["starter", "growth", "enterprise"]),
             interval: z.enum(["month", "year"]).default("month"),
+            trialDays: z.number().int().min(0).max(60).default(0),
+            seats: z.number().int().min(1).max(10000).default(1),
           }), req.body);
           const q = await quote({ country: "NG", code: input.planCode, quantity: 1 });
           const id = newId("sub");
           await db.transaction(async (tx) => {
             await tx.query(
-              "INSERT INTO billing.subscriptions (id, organisation_id, plan_code, currency, amount, interval, current_period_end) " +
-                "VALUES ($1,$2,$3,$4,$5,$6, now() + interval '1 month')",
-              [id, principal.organisationId, input.planCode, q.currency, q.total, input.interval],
+              "INSERT INTO billing.subscriptions (id, organisation_id, plan_code, currency, amount, interval, seats, status, trial_ends_at, current_period_end) " +
+                "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, CASE WHEN $7 > 0 THEN now() + ($7 || ' days')::interval ELSE now() + interval '1 month' END) " +
+                "ON CONFLICT DO NOTHING",
+              [id, principal.organisationId, input.planCode, q.currency, q.total, input.interval, input.seats, input.trialDays > 0 ? "trialing" : "active", input.trialDays > 0 ? new Date(Date.now() + input.trialDays * 86400000).toISOString() : null],
             );
             const invoiceId = newId("inv");
             const number = "INV-" + new Date().toISOString().slice(0, 7).replace("-", "") + "-" + invoiceId.slice(-6).toUpperCase();
@@ -163,6 +166,63 @@ async function main() {
           });
           reply.code(201);
           return { subscriptionId: id, amount: q.total, currency: q.currency, provider: "mock" };
+        },
+      });
+
+      app.get("/v1/billing/subscriptions/me", {
+        schema: { tags: ["billing"], summary: "My organisation subscription" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query("SELECT * FROM billing.subscriptions WHERE organisation_id = $1 ORDER BY created_at DESC LIMIT 1", [principal.organisationId]);
+          return { subscription: rows[0] ?? null };
+        },
+      });
+
+      app.post("/v1/billing/subscriptions/:id/cancel", {
+        schema: { tags: ["billing"], summary: "Cancel a subscription" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.write");
+          const input = parse(z.object({ atPeriodEnd: z.boolean().default(true) }), req.body);
+          await db.query("UPDATE billing.subscriptions SET status = $3, cancel_at_period_end = $4, cancelled_at = CASE WHEN $4 THEN NULL ELSE now() END, updated_at = now() WHERE id = $1 AND organisation_id = $2",
+            [(req.params as any).id, principal.organisationId, input.atPeriodEnd ? "active" : "cancelled", input.atPeriodEnd]);
+          return { cancelled: true, atPeriodEnd: input.atPeriodEnd };
+        },
+      });
+
+      app.post("/v1/billing/subscriptions/:id/reactivate", {
+        schema: { tags: ["billing"], summary: "Reactivate a subscription" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.write");
+          await db.query("UPDATE billing.subscriptions SET status = 'active', cancel_at_period_end = false, cancelled_at = NULL, updated_at = now() WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
+          return { reactivated: true };
+        },
+      });
+
+      app.post("/v1/billing/subscriptions/:id/change-plan", {
+        schema: { tags: ["billing"], summary: "Change subscription plan" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.write");
+          const input = parse(z.object({ planCode: z.enum(["starter", "growth", "enterprise"]), interval: z.enum(["month", "year"]).default("month") }), req.body);
+          const q = await quote({ country: "NG", code: input.planCode, quantity: 1 });
+          const base = Number((q as any).amount ?? (q as any).total ?? 0);
+          const amount = input.interval === "year" ? Math.round(base * 12 * 0.8) : base;
+          await db.query("UPDATE billing.subscriptions SET plan_code = $3, interval = $4, amount = $5, cancel_at_period_end = false, updated_at = now() WHERE id = $1 AND organisation_id = $2",
+            [(req.params as any).id, principal.organisationId, input.planCode, input.interval, amount]);
+          return { planCode: input.planCode, interval: input.interval, amount };
+        },
+      });
+
+      app.get("/v1/billing/entitlements", {
+        schema: { tags: ["billing"], summary: "Plan entitlements" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query<any>("SELECT plan_code, status, seats, trial_ends_at, cancel_at_period_end FROM billing.subscriptions WHERE organisation_id = $1 ORDER BY created_at DESC LIMIT 1", [principal.organisationId]);
+          const plan = rows[0]?.plan_code ?? "starter";
+          const map: any = { starter: { jobPosts: 3, seats: 2, analytics: false }, growth: { jobPosts: 20, seats: 10, analytics: true }, enterprise: { jobPosts: -1, seats: 100, analytics: true } };
+          return { plan, entitlements: map[plan] ?? map.starter, subscription: rows[0] ?? null };
         },
       });
 
