@@ -169,6 +169,22 @@ async function main() {
         },
       });
 
+      app.get("/v1/billing/subscriptions/summary", {
+        schema: { tags: ["billing"], summary: "Subscription metrics" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.read");
+          const rows = await db.query<any>(
+            "SELECT count(*)::int AS total, count(*) FILTER (WHERE status = 'active')::int AS active, count(*) FILTER (WHERE status = 'trialing')::int AS trialing, " +
+              "count(*) FILTER (WHERE status = 'past_due')::int AS past_due, count(*) FILTER (WHERE cancel_at_period_end)::int AS cancelling, " +
+              "COALESCE(sum(amount) FILTER (WHERE status = 'active' AND interval = 'month'),0)::int AS mrr " +
+              "FROM billing.subscriptions WHERE organisation_id = $1",
+            [principal.organisationId],
+          );
+          return rows[0] ?? { total: 0, active: 0, trialing: 0, past_due: 0, cancelling: 0, mrr: 0 };
+        },
+      });
+
       app.get("/v1/billing/subscriptions/me", {
         schema: { tags: ["billing"], summary: "My organisation subscription" },
         handler: async (req) => {
@@ -838,6 +854,7 @@ async function main() {
           const attempt = invoice.attempts + 1;
           const nextRetry = new Date(Date.now() + attempt * 3 * 24 * 3600 * 1000);
           await db.transaction(async (tx) => {
+            if (invoice.subscription_id) await tx.query("UPDATE billing.subscriptions SET status = 'past_due', grace_ends_at = now() + interval '7 days' WHERE id = $1", [invoice.subscription_id]);
             await tx.query("UPDATE billing.invoices SET attempts = $2, next_retry_at = $3 WHERE id = $1", [id, attempt, nextRetry]);
             await tx.query(
               "INSERT INTO billing.dunning_events (id, invoice_id, attempt, channel, next_retry_at) VALUES ($1,$2,$3,'email',$4)",
