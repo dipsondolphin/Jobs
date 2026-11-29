@@ -186,6 +186,82 @@ async function main() {
         },
       });
 
+      app.get("/v1/career/achievements", {
+        schema: { tags: ["career"], summary: "My achievements and projects" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          return { achievements: await db.query("SELECT id, kind, title, organisation, description, year, grade, url, verified, created_at FROM career.achievements WHERE user_id = $1 ORDER BY year DESC NULLS LAST, created_at DESC", [principal.userId]) };
+        },
+      });
+
+      app.post("/v1/career/achievements", {
+        schema: { tags: ["career"], summary: "Add an achievement, project or internship" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({
+            kind: z.enum(["achievement", "project", "internship", "certification", "extracurricular"]).default("achievement"),
+            title: z.string().min(2).max(160),
+            organisation: z.string().max(160).optional(),
+            description: z.string().max(1000).optional(),
+            year: z.number().int().min(1980).max(2100).optional(),
+            grade: z.string().max(40).optional(),
+            url: z.string().url().max(500).optional(),
+          }), req.body);
+          const id = newId("ach");
+          await db.query("INSERT INTO career.achievements (id, user_id, kind, title, organisation, description, year, grade, url) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+            [id, principal.userId, input.kind, input.title, input.organisation ?? null, input.description ?? null, input.year ?? null, input.grade ?? null, input.url ?? null]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.delete("/v1/career/achievements/:id", {
+        schema: { tags: ["career"], summary: "Remove an achievement" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          await db.query("DELETE FROM career.achievements WHERE id = $1 AND user_id = $2", [(req.params as any).id, principal.userId]);
+          return { removed: true };
+        },
+      });
+
+      app.get("/v1/career/verification", {
+        schema: { tags: ["career"], summary: "My student verification" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          return { verification: (await db.query("SELECT id, institution, student_id, email, status, verified_at, created_at FROM career.student_verifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1", [principal.userId]))[0] ?? null };
+        },
+      });
+
+      app.post("/v1/career/verification", {
+        schema: { tags: ["career"], summary: "Request academic verification" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ institution: z.string().min(2).max(160), studentId: z.string().max(60).optional(), email: z.string().trim().email() }), req.body);
+          const academic = /\.edu(\.|$)/i.test(input.email);
+          const id = newId("ver");
+          await db.query("INSERT INTO career.student_verifications (id, user_id, institution, student_id, email, status, verified_at) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+            [id, principal.userId, input.institution, input.studentId ?? null, input.email, academic ? "verified" : "pending", academic ? new Date().toISOString() : null]);
+          reply.code(201);
+          return { id, status: academic ? "verified" : "pending" };
+        },
+      });
+
+      app.get("/v1/career/roadmap", {
+        schema: { tags: ["career"], summary: "My graduation roadmap" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const passport = (await db.query<any>("SELECT expected_graduation FROM career.passports WHERE user_id = $1", [principal.userId]))[0];
+          const achievements = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM career.achievements WHERE user_id = $1", [principal.userId]);
+          const milestones = await db.query<{ key: string; label: string; status: string }>("SELECT key, label, status FROM career.milestones WHERE user_id = $1 ORDER BY weight DESC", [principal.userId]);
+          const days = passport?.expected_graduation ? Math.ceil((new Date(passport.expected_graduation).getTime() - Date.now()) / 86_400_000) : null;
+          const steps = [
+            { key: "achievements", label: "Add a project, internship or award", status: (achievements[0]?.n ?? 0) > 0 ? "done" : "pending" },
+            ...milestones.map((milestone) => ({ key: milestone.key, label: milestone.label, status: milestone.status })),
+          ];
+          return { daysToGraduation: days, steps };
+        },
+      });
+
       app.put("/v1/career/plan", {
         schema: { tags: ["career"], summary: "Save a personalised career plan" },
         handler: async (req) => {
