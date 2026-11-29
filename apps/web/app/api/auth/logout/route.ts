@@ -1,0 +1,9 @@
+import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
+
+export async function POST() {
+  const store = await cookies();
+  store.delete("dexxa_at");
+  store.delete("dexxa_rt");
+  return NextResponse.json({ ok: true });
+}

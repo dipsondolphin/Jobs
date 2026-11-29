@@ -1,0 +1,214 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { LoginInput, RegisterInput } from "@dexxa/contracts";
+import { audit, clientIp, parse, badRequest } from "@dexxa/kernel";
+import type { Database } from "@dexxa/kernel";
+import { authHelpers } from "@dexxa/kernel";
+import type { createAuthService } from "./auth-service.ts";
+import * as repo from "./repo.ts";
+import type { SigningKeys } from "./keys.ts";
+
+const RefreshInput = z.object({ refreshToken: z.string().min(10).max(500) });
+const LogoutInput = z.object({ refreshToken: z.string().min(10).max(500).optional() });
+const VerifyInput = z.object({ token: z.string().min(10).max(500) });
+const ForgotInput = z.object({ email: z.string().email().max(254) });
+const ResetInput = z.object({ token: z.string().min(10).max(500), password: z.string().min(10).max(200) });
+const MfaEnableInput = z.object({ code: z.string().regex(/^\d{6}$/) });
+const MfaDisableInput = z.object({ password: z.string().min(1).max(200), code: z.string().regex(/^\d{6}$/) });
+const InternalTokenInput = z.object({ userId: z.string().min(3), purpose: z.enum(["email_verify", "password_reset"]) });
+
+export interface RouteDeps {
+  auth: ReturnType<typeof createAuthService>;
+  db: Database;
+  keys: SigningKeys;
+  verifier: Parameters<typeof authHelpers>[0];
+  internalSecret: string;
+}
+
+export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Promise<void> {
+  const helpers = authHelpers(deps.verifier);
+  const { auth, db } = deps;
+
+  app.get("/.well-known/jwks.json", {
+    schema: { tags: ["system"], summary: "JSON Web Key Set used to verify access tokens" },
+    handler: async () => ({ keys: [deps.keys.jwk] }),
+  });
+
+  app.post("/v1/auth/register", {
+    schema: { tags: ["auth"], summary: "Create an account", security: [] },
+    config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+    handler: async (req, reply) => {
+      const input = parse(RegisterInput, req.body);
+      const result = await auth.register(input, {
+        ip: clientIp(req.headers as any, req.ip),
+        userAgent: req.headers["user-agent"],
+        requestId: req.id,
+      });
+      await audit(db, "identity", {
+        actorId: result.user.id,
+        tenantId: result.user.tenantId,
+        action: "user.register",
+        resourceType: "user",
+        resourceId: result.user.id,
+        ip: clientIp(req.headers as any, req.ip),
+        requestId: req.id,
+      });
+      reply.code(201);
+      return result;
+    },
+  });
+
+  app.post("/v1/auth/login", {
+    schema: { tags: ["auth"], summary: "Exchange credentials for tokens", security: [] },
+    config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+    handler: async (req) => {
+      const input = parse(LoginInput, req.body);
+      return auth.login(input, {
+        ip: clientIp(req.headers as any, req.ip),
+        userAgent: req.headers["user-agent"],
+        requestId: req.id,
+      });
+    },
+  });
+
+  app.post("/v1/auth/refresh", {
+    schema: { tags: ["auth"], summary: "Rotate a refresh token", security: [] },
+    handler: async (req) => {
+      const input = parse(RefreshInput, req.body);
+      const result = await auth.refresh(input.refreshToken, {
+        ip: clientIp(req.headers as any, req.ip),
+        userAgent: req.headers["user-agent"],
+        requestId: req.id,
+      });
+      return result;
+    },
+  });
+
+  app.post("/v1/auth/logout", {
+    schema: { tags: ["auth"], summary: "Revoke the current session" },
+    handler: async (req) => {
+      const input = parse(LogoutInput, req.body ?? {});
+      const principal = await helpers.optional(req);
+      await auth.logout(input.refreshToken, principal?.userId);
+      return { ok: true };
+    },
+  });
+
+  app.get("/v1/auth/me", {
+    schema: { tags: ["auth"], summary: "Current session identity" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      return auth.me(principal.userId);
+    },
+  });
+
+  app.post("/v1/auth/verify-email", {
+    schema: { tags: ["auth"], summary: "Verify an email address", security: [] },
+    handler: async (req) => {
+      const input = parse(VerifyInput, req.body);
+      return auth.verifyEmail(input.token);
+    },
+  });
+
+  app.post("/v1/auth/password/forgot", {
+    schema: { tags: ["auth"], summary: "Request a password reset", security: [] },
+    config: { rateLimit: { max: 5, timeWindow: "15 minutes" } },
+    handler: async (req) => {
+      const input = parse(ForgotInput, req.body);
+      return auth.requestPasswordReset(input.email.toLowerCase(), { ip: clientIp(req.headers as any, req.ip), requestId: req.id });
+    },
+  });
+
+  app.post("/v1/auth/password/reset", {
+    schema: { tags: ["auth"], summary: "Complete a password reset", security: [] },
+    config: { rateLimit: { max: 5, timeWindow: "15 minutes" } },
+    handler: async (req) => {
+      const input = parse(ResetInput, req.body);
+      const result = await auth.resetPassword(input.token, input.password);
+      await audit(db, "identity", { action: "user.password_reset", resourceType: "user", requestId: req.id });
+      return result;
+    },
+  });
+
+  app.post("/v1/auth/mfa/setup", {
+    schema: { tags: ["mfa"], summary: "Begin TOTP enrolment" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      return auth.setupMfa(principal.userId);
+    },
+  });
+
+  app.post("/v1/auth/mfa/enable", {
+    schema: { tags: ["mfa"], summary: "Confirm TOTP enrolment" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      const input = parse(MfaEnableInput, req.body);
+      const result = await auth.enableMfa(principal.userId, input.code);
+      await audit(db, "identity", {
+        actorId: principal.userId, action: "user.mfa_enabled", resourceType: "user",
+        resourceId: principal.userId, requestId: req.id, ip: clientIp(req.headers as any, req.ip),
+      });
+      return result;
+    },
+  });
+
+  app.post("/v1/auth/mfa/disable", {
+    schema: { tags: ["mfa"], summary: "Disable TOTP" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      const input = parse(MfaDisableInput, req.body);
+      const result = await auth.disableMfa(principal.userId, input.password, input.code);
+      await audit(db, "identity", {
+        actorId: principal.userId, action: "user.mfa_disabled", resourceType: "user",
+        resourceId: principal.userId, requestId: req.id,
+      });
+      return result;
+    },
+  });
+
+  app.get("/v1/auth/sessions", {
+    schema: { tags: ["auth"], summary: "List active sessions" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      const rows = await repo.listSessions(db, principal.userId);
+      return { sessions: rows };
+    },
+  });
+
+  app.delete("/v1/auth/sessions/:id", {
+    schema: { tags: ["auth"], summary: "Revoke one session" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      const { id } = req.params as { id: string };
+      const rows = await db.query<{ user_id: string }>(
+        "SELECT user_id FROM identity.sessions WHERE id = $1 AND revoked_at IS NULL",
+        [id],
+      );
+      if (!rows[0] || rows[0].user_id !== principal.userId) throw badRequest("Session not found");
+      await repo.revokeSession(db, id, "user_revoked");
+      return { ok: true };
+    },
+  });
+
+  app.post("/v1/internal/verification-token", {
+    schema: { tags: ["internal"], summary: "Issue a verification token for the notification service", hide: true },
+    handler: async (req) => {
+      const input = parse(InternalTokenInput, req.body);
+      const secret = req.headers["x-internal-secret"];
+      if (typeof secret !== "string") throw badRequest("Missing internal credential");
+      return auth.internalVerificationToken(input.userId, input.purpose, secret);
+    },
+  });
+
+  app.patch("/v1/internal/users/:id/organisation", {
+    schema: { tags: ["internal"], summary: "Attach an organisation to a user (employer service)", hide: true },
+    handler: async (req) => {
+      const secret = req.headers["x-internal-secret"];
+      if (typeof secret !== "string" || secret !== deps.internalSecret) throw badRequest("Missing internal credential");
+      const { id } = req.params as { id: string };
+      const body = parse(z.object({ organisationId: z.string().min(3), tenantId: z.string().min(3) }), req.body);
+      await repo.setOrganisation(db, id, body.organisationId, body.tenantId);
+      return { ok: true };
+    },
+  });
+}

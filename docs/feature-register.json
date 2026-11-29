@@ -1,0 +1,668 @@
+{
+  "generatedAt": "2026-11-29T11:18:18.483Z",
+  "methodology": "Repository inspection + executed tests. Verdicts: YES end-to-end, PARTIAL incomplete, NO absent.",
+  "certification": {
+    "modulesAssessed": 69,
+    "yes": 0,
+    "partial": 44,
+    "no": 25,
+    "routes": 102,
+    "tables": 92,
+    "pages": 17,
+    "events": 31,
+    "tests": {
+      "unit": 22,
+      "e2e": 29,
+      "adversarial": 55,
+      "allPassing": true
+    },
+    "overallCoveragePercent": 36,
+    "releaseReady": false,
+    "services": 14
+  },
+  "modules": [
+    {
+      "id": "PUB",
+      "name": "Public website & homepage",
+      "verdict": "PARTIAL",
+      "coveragePercent": 45,
+      "implemented": "Homepage, global search bar, title/location autocomplete (suggest), trending searches, latest/featured vacancies, job/company/university directories, category grid, promo carousel, employer + student CTAs, robots/sitemap, status page",
+      "missing": "Country/multilingual homepages, sponsored jobs, salary directory, newsletter, cookie consent, trust centre, accessibility statement, public API docs page, configurable footer, employment statistics",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "SRC",
+      "name": "Global job search & discovery",
+      "verdict": "PARTIAL",
+      "coveragePercent": 42,
+      "implemented": "FTS, boolean/phrase/exclusion via websearch, prefix suggestions, trending, relevance/freshness, country/city/remote/type/experience/salary/graduate/visa filters, facets, sort relevance/newest/salary, cursor paging, shareable URLs, empty state, sponsored badge, search analytics, index health",
+      "missing": "Saved searches, alerts, synonyms, typo correction, multilingual/transliteration, semantic/NL search, radius/postcode, map, timezone/shift/benefits/clearance/licence/deadline/response-rate filters, distance/match sort, grid+split view, mobile filter drawer, duplicate suppression, ranking configuration, cache management",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "JDP",
+      "name": "Job details page",
+      "verdict": "PARTIAL",
+      "coveragePercent": 50,
+      "implemented": "Title, employer + verification, location, arrangement, salary, type, description, responsibilities, requirements, skills, benefits, visa/relocation, deadlines, posted date, apply (quick/standard/external), similar jobs, company preview, JSON-LD, breadcrumbs",
+      "missing": "Reference number, company rating, compensation breakdown, schedule, preferred qualifications, countdown, freshness/last-verified, vacancy count, match explanation, skills gap, save/compare/share/copy/QR/print, report/hide, salary benchmark, application status on page, sticky mobile apply, job alerts",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "IAM",
+      "name": "Registration & authentication",
+      "verdict": "PARTIAL",
+      "coveragePercent": 45,
+      "implemented": "9 account kinds (candidate/student/employer/university/recruiter/partner), email+password (Argon2id), email verification, TOTP MFA + recovery codes, password reset, session management, token rotation + reuse revocation, lockout, rate limiting, consent capture",
+      "missing": "Phone registration, SMS verification, passwordless, passkeys, Google/Microsoft/Apple/LinkedIn/GitHub OAuth, Dexxa SSO, SAML/OIDC, device management, suspicious-login detection, CAPTCHA, risk-based auth, terms history, age gating, deletion/export, multi-org membership, profile switching, invitations, bulk/SCIM provisioning, duplicate resolution",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "CND",
+      "name": "Candidate dashboard",
+      "verdict": "PARTIAL",
+      "coveragePercent": 45,
+      "implemented": "Applications list, statuses, profile completeness, career readiness milestones, notifications, unread count",
+      "missing": "Recommended/recent/saved jobs, saved-job store, interview/assessment widgets, messages, recruiter invitations, skills gap, salary insights, referral stats, calendar, activity, security summary, subscription, document summary, widget customisation",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "PRF",
+      "name": "Professional profile",
+      "verdict": "PARTIAL",
+      "coveragePercent": 38,
+      "implemented": "Personal details, headline, summary, employment history, education, skills+level, contact, visibility, open-to-work, salary expectations, notice period, availability, public profile URL, completeness, document vault, profile export via API",
+      "missing": "Photo/cover, certifications, licences, soft skills, endorsements, languages, projects, portfolio, publications, research, patents, awards, scholarships, memberships, volunteer/leadership, references, GitHub/LinkedIn/website links, work authorisation, relocation, preferred industries/employers/locations/hours, confidential employer exclusion, multiple profiles, QR, credential verification, version history, indexing controls",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "CVB",
+      "name": "CV & document studio",
+      "verdict": "NO",
+      "coveragePercent": 8,
+      "implemented": "Document upload (PDF/DOCX/PNG/JPEG) with magic-byte validation and secure storage",
+      "missing": "All builders (CV/resume/academic/executive/graduate/internship/career-change/Europass), templates, cover letters, biographies, portfolios, section ordering, fonts/colours/layout, PDF/DOCX/text export, parsing, skills extraction, versions, quality/ATS assessment, translation, sharing links, access history, verification, retention",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "APP",
+      "name": "Application management",
+      "verdict": "PARTIAL",
+      "coveragePercent": 52,
+      "implemented": "One-click apply, cover letter, CV reference, consent, duplicate prevention, confirmation, application history/timeline, withdrawal, employer response tracking (status), notifications, offers accept/decline",
+      "missing": "Drafts, multi-step, resume drafts, CV selection UI, screening questionnaire answers UI, attachments per application, preview, amendment, deadline/follow-up reminders, recruiter messaging, interview accept/reschedule/cancel from candidate, assessment, offer comparison/negotiation, rejection feedback requests, external application tracking, manual organiser, export, privacy settings",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "UNI",
+      "name": "Global university database",
+      "verdict": "PARTIAL",
+      "coveragePercent": 26,
+      "implemented": "Directory (12 seeded institutions), search, classification, verification status, local/aliases fields, website/logo, campuses table (schema), faculties/departments tables (schema), programmes, claim request endpoint, provenance fields, SEO profile page",
+      "missing": "100k-scale data, historical/merged records, campuses UI, faculties UI, academic calendars, career centre data, domain ownership verification, correction requests, duplicate detection, ROR/Wikidata/OpenAlex/government adapters, CSV/JSON import, scheduled sync, licence tracking, quality scoring, country landing pages, export",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "STU",
+      "name": "Student career passport",
+      "verdict": "PARTIAL",
+      "coveragePercent": 40,
+      "implemented": "Student registration, passport, readiness milestones, sharing token, public passport endpoint, programme/level/expected graduation, career plan API, institution selection fields",
+      "missing": "Academic email/ID verification, graduation countdown, achievements, grades, projects/publications, extracurriculars, internships/industrial training, skills passport, assessments, roadmap UI, reminders, QR, verification, downloadable PDF, privacy UI, graduation transition, alumni, lifetime history",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "GRD",
+      "name": "Graduate career marketplace",
+      "verdict": "PARTIAL",
+      "coveragePercent": 30,
+      "implemented": "Graduate programmes as employment type, graduate-friendly flag/filter, cohorts, graduate notifications, dedicated student marketing page",
+      "missing": "Trainee/engineering/banking/consulting categories, entry-level collections, internship/attachment/apprenticeship marketplaces, fellowships, scholarships, NYSC/SIWES modules, calendars, fairs, campaigns, alerts, announcements, transition plans, first-employment tracking",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "UAP",
+      "name": "University administration portal",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "None. APIs for programmes/cohorts exist but no portal, roles UI or institutional billing",
+      "missing": "Dashboard, faculty/dept admins, bulk registration, invitation codes UI, alumni, credential verification, employer partnerships, placements, events, counselling, mentorship, communication, branded portal/domain, SSO, SIS integration, outcome reporting, subscription/billing, audit viewer",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "CAR",
+      "name": "Career development & learning",
+      "verdict": "PARTIAL",
+      "coveragePercent": 14,
+      "implemented": "Passport milestones, career plan storage, occupation/directory API absent; static student guidance page",
+      "missing": "Exploration, occupation taxonomy, pathways, aptitude/interest assessments, skills gap, transition planner, courses, training provider directory, marketplace, video/audio, quizzes, certificates, badges, mentorship, coaching, communities, webinars, international guidance",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "REF",
+      "name": "Referral & invitation engine",
+      "verdict": "PARTIAL",
+      "coveragePercent": 55,
+      "implemented": "codes, links, invites, attribution, self-referral block, wallet, ledger, hire completion, leaderboard, rate limit, audit",
+      "missing": "QR, campaigns, reward approval/redemption, fraud scoring, analytics, consent",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "AMB",
+      "name": "Campus ambassadors",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "None",
+      "missing": "Registration, verification, dashboard, links, campaigns, milestones, commissions, materials, events, training, agreements, analytics",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "NET",
+      "name": "Professional networking",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "None",
+      "missing": "Connections, follows, feed, posts, comments, reactions, groups, messaging, endorsements, moderation, limits",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "EMP",
+      "name": "Employer & organisation management",
+      "verdict": "PARTIAL",
+      "coveragePercent": 45,
+      "implemented": "Org auto-provisioning, types, verification submit/decision, approval status, branding fields, hierarchy table (org_units), recruiter/hiring-manager roles, audit, suspension field (schema)",
+      "missing": "Business-registry checks, domain/identity verification providers, renewal, subsidiaries/legal entities UI, branches, cost centres, multiple locations UI, external consultants, delegated admins, permission UI, subscription/billing, activity reports, suspension workflow, data export",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "BRD",
+      "name": "Employer branding & company pages",
+      "verdict": "PARTIAL",
+      "coveragePercent": 40,
+      "implemented": "Public profile, logo, description, industry, size, HQ location, website, benefits, culture text, current vacancies, reviews, followers count field, SEO metadata",
+      "missing": "Cover image, history, leadership, photos/videos, testimonials, D&I/accessibility/sustainability, announcements/events, salary info, interview experiences, employer responses UI, featured/premium placement, custom career site/domain, embeddable widgets, branding analytics, multilingual",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "REQ",
+      "name": "Job requisitions & workforce planning",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "None in the requisition sense (jobs can be created directly; no approval chain)",
+      "missing": "Headcount/budget requests, department requisitions, salary budget, cost centre, approvals (manager/HR/finance/exec), sequential/parallel/conditional, delegation/escalation, headcount limits, workforce plan, HRM sync",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "JOB",
+      "name": "Job posting & publishing",
+      "verdict": "PARTIAL",
+      "coveragePercent": 58,
+      "implemented": "Wizard with structured fields, description, skills, qualifications/experience level, salary + currency + period + visibility, benefits, multiple locations, remote/hybrid scope, visa/relocation, screening question schema, application modes incl. external, confidential/private/invite visibility fields, multi-pos, drafts, publish/pause/close/reopen? (no reopen), auto-expiry, version history, validation, audit",
+      "missing": "Industry templates, custom fields, reference numbers, shift/schedule config, screening templates UI, internal-only vacancies UI, evergreen/seasonal/mass, bulk/CSV import, duplication, autosave, preview, approval workflow, scheduling, renewal/reposting, archiving, translation, duplicate/discriminatory/suspicious detection, sponsored/featured/urgent config, distribution channels, external board publishing, performance analytics",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "ATS",
+      "name": "Applicant tracking system",
+      "verdict": "PARTIAL",
+      "coveragePercent": 48,
+      "implemented": "Dashboard KPIs, candidate list, kanban board, profile preview (headline/skills), guarded stages, stage history, recruiter assignment field? (no), tags (no), notes (status history only), ratings (schema, no UI), status updates, shortlist/reject, interviews, offers, metrics, candidate status events",
+      "missing": "Custom pipelines/stages, ordering, transition permissions/automation, assignments, tags, notes/collaboration, scorecards UI, comparison, screening, archiving/reactivation, transfer, merge, import/export, bulk actions/communications, tasks/SLA/ageing, automation rules/templates, consent/retention, talent pools, silver medallists, former employees, internal mobility, referrals, graduate pools, re-engagement, campaign management, source attribution, productivity/time-to-hire/cost-per-hire reporting, forecast",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "CRM",
+      "name": "Talent sourcing & recruitment CRM",
+      "verdict": "NO",
+      "coveragePercent": 10,
+      "implemented": "Authorised candidate search (skills/country/keyword) with permission gate",
+      "missing": "Boolean search, saved searches/alerts, recommendations, contact requests, messaging, outreach campaigns/templates/sequences/scheduling, response tracking, permission management, engagement history, talent communities, contact credits, usage limits, opt-out, abuse reporting, analytics",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "INT",
+      "name": "Interview management",
+      "verdict": "PARTIAL",
+      "coveragePercent": 35,
+      "implemented": "Scheduling, duration, modes, provider field, interviewer IDs, status, scorecards (JSON), reschedule via update, calendar table (schema), candidate/employer views",
+      "missing": "Self-scheduling, availability, timezone conversion, templates/types, panel/group/rounds, rooms, invitations/reminders, attendance/no-show, question bank, structured feedback deadlines, accommodations, Google/Outlook/Meet/Teams/Zoom integrations, Dexxa video, recording consent/retention, analytics",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "ASM",
+      "name": "Assessment & testing engine",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "None",
+      "missing": "Builder, templates, question bank, all question types, coding/technical/language/aptitude/SJTs, randomisation, timers, scheduling, attempt limits, accommodations, scoring, rubrics, reports, feedback, versioning, integrity monitoring, appeals, providers, billing, analytics",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "OFR",
+      "name": "Offer & contract management",
+      "verdict": "PARTIAL",
+      "coveragePercent": 30,
+      "implemented": "Offer creation (salary/currency/period/start/expiry/notes), status, accept/decline, onboarding event",
+      "missing": "Templates, full compensation packages (bonus/equity/allowances), approval workflow, versioning, reminders, negotiation/counteroffers, withdrawal, e-signature, contract generation, country templates, background/reference/qualification checks, pre-employment docs, start-date confirmation, HRM onboarding execution, audit trail",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "AGY",
+      "name": "Recruitment agency management",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "None",
+      "missing": "Agency registration/verification, hierarchy, multi-client, client vacancies/pipelines/permissions/branding/portal, submissions, ownership rules, agreements, fee models, retainers, temporary staffing, executive search, RPO, guarantees, commissions, invoicing, performance, white-label",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "REV",
+      "name": "Company reviews & intelligence",
+      "verdict": "PARTIAL",
+      "coveragePercent": 40,
+      "implemented": "Anonymous reviews, ratings (overall/work-life/comp/management/growth), pros/cons, moderation queue, published filtering, rating recompute, review count",
+      "missing": "Interview experience reviews, verified employment indicator, editing/reporting, employer responses UI, helpfulness voting, filtering/sorting, disputes/appeals, duplicate/manipulation detection, reputation analytics, rating configuration, minimum thresholds, privacy",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "SAL",
+      "name": "Global salary intelligence",
+      "verdict": "PARTIAL",
+      "coveragePercent": 45,
+      "implemented": "submissions, job-salary ingestion, median/percentiles, annualisation, filters, privacy threshold, coverage overview",
+      "missing": "tax/net calculators, FX, cost-of-living, employer benchmarking, trends, premium reports",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "REM",
+      "name": "Remote & international recruitment",
+      "verdict": "PARTIAL",
+      "coveragePercent": 30,
+      "implemented": "Remote flag/scope, visa sponsorship, relocation flags, remote filter, international locations",
+      "missing": "Timezone overlap, remote hours/allowances/benefits, nomad opportunities, permits/eligibility, international employer/diaspora directories, EOR/contractor integrations, country guidance, immigration directory, events, alerts, remote company profiles",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "FRE",
+      "name": "Freelance marketplace",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "None",
+      "missing": "All of it: registration, profiles, projects, proposals, contracts, milestones, work logs, invoices, escrow, ratings, disputes, commissions, reporting, tax docs",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "EVT",
+      "name": "Career fairs & events",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "None",
+      "missing": "All of it: creation, virtual/hybrid, registration, tickets, booths, sponsors, agenda, check-in, appointments, feedback, reporting, recordings",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "SUB",
+      "name": "Subscription & plan management",
+      "verdict": "PARTIAL",
+      "coveragePercent": 30,
+      "implemented": "Plan catalogue (NG/GB/US), subscription creation, invoice creation, entitlement fields, pricing rules",
+      "missing": "Candidate/student/employer/agency/university/government/partner/white-label plans, trials, entitlements enforcement, usage limits, upgrades/downgrades/proration, cancellation/renewal/suspension, grace/failed renewal, grandfathering, add-ons, Dexxa bundles, dashboards, audit",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "PRC",
+      "name": "Dynamic pricing engine",
+      "verdict": "PARTIAL",
+      "coveragePercent": 40,
+      "implemented": "Country/currency rules, effective dates, versions, employer-size/industry fields (schema), promotions/coupons, tax, quotes, price simulation via calculator, audit",
+      "missing": "Region/industry/category/volume/seasonal/demand pricing, CPC/CPA/fixed campaign pricing, student/university/non-profit/partner discounts, stacking rules, min/max, priority, approval workflow, rollback UI, FX config/history/overrides, rounding rules, quote expiry, full audit",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "PAY",
+      "name": "Payments, billing & financial management",
+      "verdict": "PARTIAL",
+      "coveragePercent": 22,
+      "implemented": "Subscriptions, invoices, signed webhook, mock provider, payment status, tax on quotes, provider enum",
+      "missing": "Paystack/Flutterwave/Stripe/PayPal adapters, card/bank/mobile money, payment links, recurring, multi-currency, routing/failover, checkout UI, receipts/credit notes/refunds/disputes/chargebacks, reconciliation, reminders/dunning, credits/wallets, immutable ledger, commissions/settlements, approvals, revenue/tax/AR reporting, provider health, idempotency, audit",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "ADS",
+      "name": "Advertising & sponsored recruitment",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "Sponsored badge placeholder only",
+      "missing": "Advertiser registration/verification, campaigns, placements, targeting, scheduling/budgets/limits, CPC/CPM/CPA/fixed, bidding, frequency caps, approval, tracking, fraud detection, dashboards, invoices, revenue reporting, external networks",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "JBI",
+      "name": "External job board integrations",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "None (no provider adapters)",
+      "missing": "All providers and all adapter requirements (registration, auth, mapping, sync, retries, health, audit, disable switch)",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "FED",
+      "name": "Job feed & aggregation engine",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "None",
+      "missing": "XML/JSON/RSS/Atom/CSV/SFTP/HTTPS/REST/webhooks, full/incremental/delta, export, validation, mapping, dedupe, normalisation, quality scoring, monitoring, licensing",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "LNK",
+      "name": "LinkedIn integration",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "None",
+      "missing": "OAuth, profile import, sharing, company page, posting, ATS, applications, status sync, attribution, token alerts, revocation, audit",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "SEO",
+      "name": "SEO & organic traffic",
+      "verdict": "PARTIAL",
+      "coveragePercent": 50,
+      "implemented": "SSR, dynamic metadata, canonical, JobPosting JSON-LD, breadcrumbs, sitemap, robots, noindex for private pages, OG tags, clean URLs",
+      "missing": "Hreflang, organisation/educational structured data, job/company/university/country/language sitemaps, redirects, 410 handling, duplicate detection, internal linking automation, programmatic landing pages, GSC/Indexing API/Bing, rankings, crawl errors, CWV reporting, SEO dashboard, metadata templates, thin-content detection",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "API",
+      "name": "Developer & public API platform",
+      "verdict": "PARTIAL",
+      "coveragePercent": 50,
+      "implemented": "Versioned REST, OpenAPI 3.1 per service + merged, rate limits, pagination, standard errors, correlation IDs, idempotency tables, webhook receiver",
+      "missing": "Developer portal, interactive docs, sandbox/playground, developer/application registration, API key lifecycle, OAuth2/OIDC flows, service accounts, scopes enforcement, quotas/metering/billing, versioning/deprecation policy, access logs dashboard, SDKs (JS/Python/Go), Postman, support",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "DEX",
+      "name": "DexxaByte ecosystem integration",
+      "verdict": "NO",
+      "coveragePercent": 10,
+      "implemented": "employee.onboarding.requested event emitted on offer acceptance; shared-identity boundary documented",
+      "missing": "HRM/MicroHR/GRC/CTEM/VoiceOS/AML/Education OS/InsureGlobal/Lexora integrations, SSO, entitlements, shared notifications, billing refs, cross-product bus, audit correlation, onboarding sync, referrals, internal marketplace, reconciliation",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "LOC",
+      "name": "Multi-country, language, currency",
+      "verdict": "PARTIAL",
+      "coveragePercent": 30,
+      "implemented": "Locale/country/currency/timezone fields, ISO codes, IANA default, per-country pricing, NGN/USD/GBP, date format helpers",
+      "missing": "Country/state/city/postcode databases, phone/address/name formats, employment/qualification/grading rules, tax/privacy/regulatory packs, per-country TOS/content moderation/SEO, language packs, translation editor/approval/versioning, fallback, RTL, localised fonts/numbers/dates, exchange-rate provider/history/overrides, data residency",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "AIG",
+      "name": "AI gateway & automation",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "None — by design; platform has no AI dependency",
+      "missing": "All of it: providers, activation, models, failover, prompts/versioning, quotas/budgets/caching, cost monitoring, use-cases, redaction, injection protection, consent, explanations, human review, bias testing, audit, kill switch",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "WFL",
+      "name": "Workflow & business automation",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "None",
+      "missing": "Visual builder, triggers/conditions/actions/branching, approvals, notifications, tasks, integrations, delays/escalation, templates, versioning, simulation, history, retries, permissions, audit",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "NTF",
+      "name": "Notifications & communication",
+      "verdict": "PARTIAL",
+      "coveragePercent": 33,
+      "implemented": "In-app inbox, unread count, mark read/all, email outbox (mock), preferences (email/in-app/digest), templates in code, per-event notifications",
+      "missing": "SMS/push/browser/WhatsApp/calendar, template management UI/versioning/multilingual, scheduling, digests (scheduled), job/application/interview/billing/security/referral alerts, quiet hours, frequency/priority, dedupe, retries/status tracking, bounce/suppression, unsubscribe/marketing consent, provider failover, analytics",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "ADM",
+      "name": "Administrative roles & access",
+      "verdict": "PARTIAL",
+      "coveragePercent": 25,
+      "implemented": "18 roles, 35 permissions, RBAC enforcement, audit trail, delegation fields (schema), temporary privileges? (no)",
+      "missing": "21 named admin types wired to consoles, custom roles, permission groups/matrix UI, inheritance, ABAC, regional/department scoping, delegated admin UI, privileged approval, segregation of duties, access reviews, permission history, controlled impersonation, admin session monitoring, audit viewer",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "CFG",
+      "name": "Central settings management",
+      "verdict": "PARTIAL",
+      "coveragePercent": 15,
+      "implemented": "Env-based configuration, feature flags (env), per-country pricing rows, some policy fields",
+      "missing": "All 48 settings groups, scoped configuration (global/region/country/tenant/user), validation, effective dates, versioning, rollback, audit",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "CMS",
+      "name": "Content management",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "None (static marketing copy)",
+      "missing": "Page builder, landing/homepage sections, blog/career/help/FAQ, banners/carousels, media library, menus/footer, categories/tags, drafts/approvals/scheduling/expiry, versions/rollback, multilingual, regional, SEO, preview, permissions, analytics",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "SUP",
+      "name": "Customer support & help desk",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "None",
+      "missing": "Help centre, KB, tickets/queues/SLA/escalation, live chat, email support, surveys, feature requests, bugs, complaints, incident announcements, release notes, reporting",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "PTR",
+      "name": "Partner, reseller & affiliate",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "None",
+      "missing": "Registration/verification/tiers, portals (reseller/distributor/affiliate/tech/university), agreements, territories, deal registration, pricing/discounts, revenue sharing, commissions/settlement, invoices, training/certification, marketing, API, white-label, support, performance",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "ANL",
+      "name": "Executive & operational dashboards",
+      "verdict": "PARTIAL",
+      "coveragePercent": 20,
+      "implemented": "Recruitment metrics, platform status, pricing calculator; no executive dashboards",
+      "missing": "CEO/CFO/COO/CTO/CISO/marketing/product/university/advertising/SEO/support/partners/AI/compliance dashboards with drill-down, filters, exports",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "RPT",
+      "name": "Reporting engine",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "None",
+      "missing": "Report builder, templates, custom reports, filters, comparisons, charts, drill-down, preview, saved/scheduled, email delivery, CSV/Excel/PDF, branding, permissions/sharing, background generation, audit, aggregates, privacy thresholds",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "SEC",
+      "name": "Enterprise application security",
+      "verdict": "PARTIAL",
+      "coveragePercent": 58,
+      "implemented": "Argon2id, TOTP+recovery, rotating refresh + reuse revocation, lockout, rate limiting, RLS-ready tenant context, tenant scoping, parameterised SQL, Zod, upload magic-byte checks, CORS allowlist, security headers, signed events, audit trails, secret redaction, non-root container, CI secret scanning",
+      "missing": "Passkeys, CSRF tokens (SameSite only), CSP, HSTS, encryption key rotation, secrets manager, RLS policies applied, signed URLs, malware scanning, WAF/origin lockdown, IP rules, SAST/DAST/container scanning, SBOM, signed builds, pen test, remediation tracking, security regression",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "TRS",
+      "name": "Recruitment fraud & trust",
+      "verdict": "PARTIAL",
+      "coveragePercent": 25,
+      "implemented": "Employer verification workflow, review moderation, rate limits, suspicious-content validation, upload validation, audit",
+      "missing": "Fake employer/vacancy detection, impersonation, URL/phishing detection, payment-scam detection, duplicate/stale/suspicious salary detection, bot detection, risk scoring, investigation queue/evidence, appeals, fraud analytics, public safety guidance",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "CMP",
+      "name": "Privacy & regulatory compliance",
+      "verdict": "NO",
+      "coveragePercent": 10,
+      "implemented": "Consent required at application; privacy mentions in docs; session revocation",
+      "missing": "GDPR/NDPA/LGPD/POPIA/DPDP packs, notices/terms management, DPAs, consent records/withdrawal, cookie consent, data inventory/ROPA, retention enforcement, DSAR/correction/portability/erasure, legal hold, anonymisation, cross-border controls, breach management, DPIAs, discrimination/salary-transparency/AEDT controls, regulatory register, compliance evidence, GRC integration",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "UIX",
+      "name": "Central design system",
+      "verdict": "PARTIAL",
+      "coveragePercent": 67,
+      "implemented": "Tokens (brand/semantic/surfaces/type/spacing/radius/shadow/motion), Inter + Noto fallback, light/dark/system, gradients, icon library, component showcase page, docs",
+      "missing": "High-contrast theme, tenant/white-label themes, density modes, theme preview/validation/versioning/rollback, full token documentation",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "UIC",
+      "name": "Reusable components",
+      "verdict": "PARTIAL",
+      "coveragePercent": 28,
+      "implemented": "Header, footer, mobile nav, breadcrumbs, buttons (5 variants/sizes), inputs/labels/selects/textareas, checkboxes, search bar, sort, facets/chips, tables, cards (job/company/stat/pricing), badges, empty state, skeleton, progress, kanban, milestone list, carousel, status indicators, theme toggle",
+      "missing": "Sidebar/mega menu, tabs, stepper, timeline, tree, rich text, date/currency/phone pickers, uploaders, croppers, viewers, avatars, tooltips/popovers, modals/drawers/bottom sheets, toasts, alert banners, data grid/column config, virtual lists, calendars, all charts/maps, chat, audit viewers, permission matrix, settings panels",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "MOT",
+      "name": "Animation & interaction",
+      "verdict": "PARTIAL",
+      "coveragePercent": 53,
+      "implemented": "Hover/press/card/drawer/toast/skeleton transitions, reduced motion, focus indicators, keyboard basics",
+      "missing": "Configurable durations, disabled mode, focus trapping/restoration, escape dismissal, scroll locking, touch gestures, screen-reader announcements, full consistency audit",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "ACC",
+      "name": "Accessibility & responsive",
+      "verdict": "PARTIAL",
+      "coveragePercent": 60,
+      "implemented": "Semantic landmarks, skip link, labels, focus-visible, keyboard-operable controls, 44px targets, reduced motion, responsive breakpoints, aria states, alt text on logos",
+      "missing": "Formal WCAG 2.2 AA audit, contrast measurement, high-contrast mode, accessible charts/tables/dialogs, captions/transcripts, RTL, automated axe + manual SR testing",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "MOB",
+      "name": "Mobile app & PWA",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "Responsive web only",
+      "missing": "Manifest, service worker, offline content/drafts, reconnection, low-bandwidth mode, push, mobile-native features, deep links, Android/iOS architecture, stores, version management, crash/perf monitoring",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "ARC",
+      "name": "Microservices & platform architecture",
+      "verdict": "PARTIAL",
+      "coveragePercent": 74,
+      "implemented": "12 independent services, gateway, outbox, event bus, retries, DLQ, replay, circuit breakers, timeouts, health/readiness, graceful shutdown, feature flags (env), idempotent consumers, horizontal-extraction ready",
+      "missing": "Go backend (chosen Node instead), background worker separation, versioned event schema registry, optional regional/dedicated deployments, full config management",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "DBM",
+      "name": "Database & storage",
+      "verdict": "PARTIAL",
+      "coveragePercent": 54,
+      "implemented": "PostgreSQL (PGlite dev), 92 tables, migrations + checksum, FKs/uniques/checks, transactions, tenant context, indexes incl. GIN/partial/composite, FTS, storage adapter, file validation, quotas (schema)",
+      "missing": "RLS policies applied, PgBouncer, partitioning, materialised views/report aggregates, vacuum/statistics/slow-query/lock monitoring, S3, encryption at rest, signed URLs, lifecycle/orphan cleanup, retention, PITR, restore test",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "PER",
+      "name": "Performance & caching",
+      "verdict": "PARTIAL",
+      "coveragePercent": 37,
+      "implemented": "SSR, route splitting, 103 kB shared JS, cursor pagination, bounded queries, Brotli (platform), icons tree-shaken",
+      "missing": "CDN caching, API/tenant-aware caching/ETags/conditional requests, AVIF/WebP pipeline, font subsetting verification, lazy charts, N+1 audit, queue prioritisation, backpressure, load/stress/soak tests, CWV monitoring",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "INF",
+      "name": "Minimal server deployment",
+      "verdict": "PARTIAL",
+      "coveragePercent": 46,
+      "implemented": "Ubuntu/Docker/compose, Cloudflare documented, external storage/email/AI boundaries, resource plan",
+      "missing": "Coolify deployment, TLS/reverse proxy executed, resource limits, log rotation, quotas, external providers connected, monitoring stack, builds in CI, usage dashboard/alerts, scaling docs",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "OPS",
+      "name": "Installation, self-healing, DR",
+      "verdict": "PARTIAL",
+      "coveragePercent": 24,
+      "implemented": "Compose install, migrations, health checks, supervisor restart, graceful shutdown, idempotent migrations",
+      "missing": "OS/resource validation, secret generation/storage automation, admin provisioning, install logs/rollback, interrupted-install recovery, backup/encryption/offsite/verify/retention, restore automation, DR docs/RTO/RPO/exercises, maintenance/read-only mode, rolling updates",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "OBS",
+      "name": "Monitoring & observability",
+      "verdict": "PARTIAL",
+      "coveragePercent": 37,
+      "implemented": "Health/readiness, /metrics (counters, p95), structured logs, correlation IDs, status page",
+      "missing": "Full infra/DB/cache/queue/integration/payment/notification/feed/cert/backup monitoring, p50/p99, tracing/OpenTelemetry, alerting/routing/dedupe/ack, incident management/history, operational reports",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "DEV",
+      "name": "CI/CD & development management",
+      "verdict": "PARTIAL",
+      "coveragePercent": 41,
+      "implemented": "Git repo, CI workflow (tests/smoke/build/secret scan), unit/E2E/adversarial tests, changelog, ADRs, docs",
+      "missing": "Branch protection, PR templates, linting/formatting, contract/migration/tenant/security/a11y/responsive/visual/perf tests, container scanning, staging/prod environments, deployment approvals/verification/rollback automation, release notes automation, feature flag UI",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+    },
+    {
+      "id": "INN",
+      "name": "Advanced innovations",
+      "verdict": "NO",
+      "coveragePercent": 5,
+      "implemented": "Career passport, freshness/posted date, employer verification score proxy",
+      "missing": "All 60 innovations: digital twin, credential wallet/Open Badges, responsiveness/experience/quality scores, SLA marketplace, hidden jobs, return-to-work, senior/executive/board/diaspora/internal marketplaces, skills-first, micro-internships, simulations, heatmaps, labour intelligence, transition planners, hubs, widgets, franchise, campaign builder, organiser, personal site, business card, timelines, negotiation/interview simulators, benchmarking, destination tracking, forecasting, certification/learning marketplaces, offsite tools, compliance assistant, taxonomies, microsites, intelligence, extension/integration/report marketplaces",
+      "unlistedRequirements": "NO"
+    },
+    {
+      "id": "LEG",
+      "name": "Legal & business governance",
+      "verdict": "NO",
+      "coveragePercent": 0,
+      "implemented": "SECURITY.md and CONTRIBUTING.md only; no legal agreements",
+      "missing": "All 44 policies/agreements plus version management and acceptance tracking",
+      "unlistedRequirements": "NO"
+    }
+  ],
+  "integrated": [
+    {
+      "id": "PAGES",
+      "verdict": "NO",
+      "evidence": "17 of ~90 required pages"
+    },
+    {
+      "id": "DASH",
+      "verdict": "NO",
+      "evidence": "admin feature verification dashboard absent"
+    },
+    {
+      "id": "PERF",
+      "verdict": "PARTIAL",
+      "evidence": "build metrics only"
+    },
+    {
+      "id": "DOD",
+      "verdict": "NO",
+      "evidence": "no feature meets all 25 mandatory checks"
+    }
+  ]
+}

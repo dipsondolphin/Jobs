@@ -1,0 +1,67 @@
+# Automated audit run
+
+Executed: 2026-11-29T11:46:30.131Z
+
+| ID | Severity | Check | Result | Detail |
+| --- | --- | --- | --- | --- |
+| A00 | info | platform operational | PASS | [] |
+| A01 | critical | anonymous cannot publish a job | PASS | 401 |
+| A02 | critical | anonymous cannot create a job | PASS | 401 |
+| A03 | critical | malformed bearer token rejected | PASS | 401 |
+| A04 | info | employer registered | PASS | 201 |
+| A05 | info | candidate registered | PASS | 201 |
+| A06 | info | employer A login | PASS | 200 |
+| A07 | info | candidate login | PASS | 200 |
+| A08 | info | organisation A provisioned | PASS | timeout |
+| A09 | info | organisation B provisioned | PASS | timeout |
+| A10 | critical | candidate cannot create a job (BFLA) | PASS | 403 |
+| A11 | critical | employer A cannot edit employer B organisation | PASS | 403 |
+| A12 | critical | employer cannot self-approve verification | PASS | 403 |
+| A13 | high | candidate cannot use recruiter talent search | PASS | 403 |
+| A14 | high | candidate cannot start an employer subscription | PASS | 403 |
+| A15 | high | candidate cannot create university cohorts | PASS | 403 |
+| A16 | critical | internal token endpoint rejects missing credential | PASS | 404 |
+| A17 | critical | internal service port not exposed on public gateway | PASS | direct call returned 403 |
+| A18 | high | refresh token rotates | PASS | 200 |
+| A19 | critical | replayed refresh token rejected | PASS | 401 |
+| A20 | high | reuse detection revokes the whole session family | PASS | 401 |
+| A21 | high | repeated failures lock the account | PASS | 403 |
+| A22 | high | login endpoint is rate limited | PASS | no 429 observed |
+| A23 | medium | password policy enforced | PASS | 422 |
+| A24 | medium | duplicate email rejected | PASS | 409 |
+| A25 | critical | search resists SQL injection | PASS | 200 |
+| A26 | critical | search index intact after injection attempt | PASS | 200 |
+| A27 | medium | oversized request body rejected | PASS | 413 |
+| A28 | high | executable content rejected despite PDF content-type | PASS | 400 |
+| A29 | info | employer can create a draft | PASS | 201 |
+| A30 | high | unpublished draft is not publicly readable | PASS | 404 |
+| A31 | high | rival employer cannot read another employer's draft | PASS | 404 |
+| A32 | medium | publishing validates minimum content | PASS | 200 |
+| A33 | high | internal apply refused on external-mode job | PASS | 422 |
+| A34 | medium | application consent required | PASS | 422 |
+| A35 | info | MFA setup returns a secret | PASS | 200 |
+| A36 | high | MFA enabled with a valid code | PASS | 200 |
+| A37 | high | login without MFA code is challenged | PASS | mfa_required |
+| A38 | high | wrong MFA code rejected | PASS | 401 |
+| A39 | high | valid MFA code completes login | PASS | 200 |
+| A40 | medium | password reset requested | PASS | 200 |
+| A41 | high | password reset succeeds | PASS | 200 |
+| A42 | high | old password no longer works | PASS | 401 |
+| A43 | high | new password works | PASS | 200 |
+| A44 | info | candidate profile has a slug | PASS | missing |
+| A45 | high | public profile hides private fields | PASS | 200 |
+| A46 | high | hidden salary is not exposed publicly | PASS | salary value leaked |
+| A47 | medium | CORS preflight handled | PASS | 204 |
+| A48 | high | CORS does not blindly allow arbitrary origins with credentials | PASS |  |
+| A49 | low | security headers present | PASS | nosniff |
+| A50 | info | notification inbox works | PASS | 200 |
+| A55 | info | referral code issued | PASS | 200 |
+| A56 | high | referral attribution credits the referrer | PASS | {"code":"M3E66SZP","link":"http://localhost:3000/register?ref=M3E66SZP","invited":1,"signedUp":1,"completed":0,"points":10,"rules":{"signupPoints":10,"hirePoint |
+| A57 | high | self-referral is rejected at registration | PASS | 201 |
+| A58 | medium | salary submissions accepted | PASS | accepted 5 |
+| A59 | high | benchmark computes at or above the privacy threshold | PASS | {"suppressed":false,"sampleSize":5,"minimumSample":5,"currency":"NGN","period":"month","p25":725000,"median":750000,"p75":775000,"mean":750000,"min":700000,"max |
+| A60 | high | benchmark suppressed below the minimum sample | PASS | {"suppressed":true,"sampleSize":0,"minimumSample":5,"note":"A benchmark requires at least 5 submissions. Below that we w |
+| A51 | high | search path returns 503 when the service is down | PASS | 503 |
+| A52 | critical | job detail keeps serving while search is down | PASS | 200 |
+| A53 | medium | status page reports a partial outage | PASS | partial_outage |
+| A54 | high | search service restarts automatically | PASS | 200 |

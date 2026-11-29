@@ -1,0 +1,408 @@
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { z } from "zod";
+import {
+  audit, authHelpers, clientIp, conflict, createDatabase, createService, createTokenVerifier,
+  emitEvent, envInt, forbidden, loadDotEnv, newId, notFound, optionalEnv, parse,
+  registerInbox, requirePermission, runMigrations, shortCode, sharedTablesSQL, slugify,
+  startOutboxPublisher, createLogger,
+} from "@dexxa/kernel";
+
+loadDotEnv();
+const log = createLogger("employers");
+const PORT = envInt("EMPLOYERS_PORT", 4002);
+const SCHEMA = "employers";
+const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "migrations");
+
+const DEFAULT_BENEFITS = ["health_insurance", "paid_leave", "pension"];
+
+const CreateOrgInput = z.object({
+  name: z.string().trim().min(2).max(160),
+  type: z.enum(["individual", "microbusiness", "sme", "enterprise", "multinational", "recruitment_agency", "government", "ngo", "training_institution"]),
+  industry: z.string().max(80).optional(),
+  sizeBand: z.enum(["1-10", "11-50", "51-200", "201-1000", "1001-5000", "5000+"]).optional(),
+  country: z.string().length(2).default("NG"),
+  city: z.string().max(120).optional(),
+  website: z.string().url().max(300).optional(),
+  description: z.string().max(5000).optional(),
+  mission: z.string().max(1000).optional(),
+});
+
+const UpdateOrgInput = CreateOrgInput.partial().extend({
+  logoUrl: z.string().url().max(500).optional(),
+  culture: z.string().max(5000).optional(),
+  benefits: z.array(z.string().max(80)).max(30).optional(),
+});
+
+const VerificationInput = z.object({
+  method: z.enum(["business_registration", "corporate_email", "domain", "identity", "manual"]),
+  registrationNumber: z.string().max(60).optional(),
+  documentUrl: z.string().max(500).optional(),
+  registrar: z.string().max(120).optional(),
+});
+
+const DecisionInput = z.object({ approved: z.boolean(), notes: z.string().max(1000).optional() });
+
+const ReviewInput = z.object({
+  title: z.string().trim().min(3).max(120),
+  body: z.string().trim().min(20).max(5000),
+  overallRating: z.number().int().min(1).max(5),
+  workLifeBalance: z.number().int().min(1).max(5).optional(),
+  compensation: z.number().int().min(1).max(5).optional(),
+  management: z.number().int().min(1).max(5).optional(),
+  careerGrowth: z.number().int().min(1).max(5).optional(),
+  pros: z.string().max(2000).optional(),
+  cons: z.string().max(2000).optional(),
+  employmentStatus: z.enum(["current", "former", "interviewed"]).default("former"),
+});
+
+async function main() {
+  const db = await createDatabase({ service: SCHEMA, dataDir: path.resolve("var/data/employers") });
+  await runMigrations(db, migrationsDir, SCHEMA);
+  await db.exec(sharedTablesSQL(SCHEMA));
+
+  const issuer = optionalEnv("JWT_ISSUER") ?? "http://127.0.0.1:4001";
+  const identityUrl = optionalEnv("IDENTITY_URL") ?? "http://127.0.0.1:4001";
+  const internalSecret = optionalEnv("EVENT_SIGNING_SECRET") ?? "dev-only-secret";
+  const busUrl = optionalEnv("BUS_URL") ?? "http://127.0.0.1:4011";
+  const verifier = createTokenVerifier({ issuer, jwksUrl: identityUrl + "/.well-known/jwks.json" });
+  const publisher = startOutboxPublisher({ db, schema: SCHEMA, service: SCHEMA, busUrl, secret: internalSecret });
+
+  async function attachOrganisation(userId: string, tenantId: string, organisationId: string) {
+    try {
+      const res = await fetch(identityUrl + "/v1/internal/users/" + userId + "/organisation", {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-internal-secret": internalSecret },
+        body: JSON.stringify({ organisationId, tenantId }),
+      });
+      if (!res.ok) log.warn({ status: res.status, userId }, "failed to attach organisation to identity user");
+    } catch (err) {
+      log.warn({ err, userId }, "identity unreachable while attaching organisation");
+    }
+  }
+
+  async function createOrganisation(input: {
+    name: string; tenantId: string | null; createdBy: string | null; type?: string;
+    country?: string; city?: string | null; website?: string | null; description?: string | null;
+    industry?: string | null; sizeBand?: string | null;
+  }) {
+    const id = newId("org");
+    const base = slugify(input.name);
+    const slug = base + "-" + shortCode(4).toLowerCase();
+    await db.query(
+      "INSERT INTO employers.organisations (id, tenant_id, name, slug, type, industry, size_band, country, city, website, description, created_by) " +
+        "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+      [id, input.tenantId, input.name, slug, input.type ?? "sme", input.industry ?? null,
+       input.sizeBand ?? null, input.country ?? "NG", input.city ?? null, input.website ?? null,
+       input.description ?? null, input.createdBy],
+    );
+    return { id, slug };
+  }
+
+  const service = await createService({
+    name: "employers",
+    version: "1.0.0",
+    port: PORT,
+    description: "Employer organisations, verification, branding and company reviews.",
+    checks: [{ name: "database", check: () => db.ping() }],
+    onShutdown: async () => { publisher.stop(); await db.close(); },
+    register: async (app) => {
+      const helpers = authHelpers(verifier);
+
+      registerInbox(app, {
+        db, schema: SCHEMA, secret: internalSecret, service: SCHEMA,
+        handlers: {
+          "user.registered": async (evt) => {
+            const kind = evt.payload.kind as string;
+            if (!["employer", "recruiter", "university", "partner"].includes(kind)) return;
+            const tenantId = (evt.payload.tenantId as string) ?? evt.tenantId;
+            if (!tenantId) return;
+            const existing = await db.query("SELECT id FROM employers.organisations WHERE tenant_id = $1 LIMIT 1", [tenantId]);
+            if (existing.length > 0) return;
+            const org = await createOrganisation({
+              name: (evt.payload.fullName as string) + " organisation",
+              tenantId, createdBy: evt.payload.userId as string, country: "NG",
+            });
+            await attachOrganisation(evt.payload.userId as string, tenantId, org.id);
+            await db.transaction(async (tx) => {
+              await emitEvent(tx, SCHEMA, SCHEMA, {
+                type: "employer.registered", aggregateType: "organisation", aggregateId: org.id,
+                tenantId, payload: { organisationId: org.id, name: (evt.payload.fullName as string), tenantId },
+              });
+            });
+          },
+          "job.published": async (evt) => {
+            const orgId = evt.payload.organisationId as string;
+            if (!orgId) return;
+            await db.query("UPDATE employers.organisations SET open_jobs = open_jobs + 1 WHERE id = $1", [orgId]);
+          },
+          "job.expired": async (evt) => {
+            const orgId = evt.payload.organisationId as string;
+            if (!orgId) return;
+            await db.query("UPDATE employers.organisations SET open_jobs = GREATEST(open_jobs - 1, 0) WHERE id = $1", [orgId]);
+          },
+          "job.closed": async (evt) => {
+            const orgId = evt.payload.organisationId as string;
+            if (!orgId) return;
+            await db.query("UPDATE employers.organisations SET open_jobs = GREATEST(open_jobs - 1, 0) WHERE id = $1", [orgId]);
+          },
+        },
+      });
+
+      app.get("/v1/employers", {
+        schema: { tags: ["employers"], summary: "Directory of organisations", security: [] },
+        handler: async (req) => {
+          const q = req.query as { q?: string; country?: string; industry?: string; limit?: string };
+          const limit = Math.min(Number(q.limit) || 20, 50);
+          const rows = await db.query(
+            "SELECT id, name, slug, type, industry, size_band, country, city, logo_url, description, " +
+              "verification_status, open_jobs, rating_avg, review_count FROM employers.organisations " +
+              "WHERE status = 'active' AND ($1::text IS NULL OR lower(name) LIKE lower('%' || $1 || '%')) " +
+              "AND ($2::text IS NULL OR country = $2) AND ($3::text IS NULL OR industry = $3) " +
+              "ORDER BY verification_status = 'verified' DESC, open_jobs DESC, name ASC LIMIT $4",
+            [q.q ?? null, q.country ?? null, q.industry ?? null, limit],
+          );
+          return { organisations: rows };
+        },
+      });
+
+      app.get("/v1/employers/me", {
+        schema: { tags: ["employers"], summary: "Organisation for the signed-in employer" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query("SELECT * FROM employers.organisations WHERE tenant_id = $1 LIMIT 1", [principal.tenantId]);
+          if (!rows[0]) throw notFound("No organisation is linked to this account yet");
+          return { organisation: rows[0] };
+        },
+      });
+
+      app.post("/v1/employers", {
+        schema: { tags: ["employers"], summary: "Create an organisation" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "org.write");
+          const input = parse(CreateOrgInput, req.body);
+          if (principal.tenantId) {
+            const existing = await db.query("SELECT id FROM employers.organisations WHERE tenant_id = $1 LIMIT 1", [principal.tenantId]);
+            if (existing.length > 0) throw conflict("This account already has an organisation", "organisation_exists");
+          }
+          const org = await createOrganisation({
+            ...input, city: input.city ?? null, website: input.website ?? null,
+            description: input.description ?? null, industry: input.industry ?? null,
+            sizeBand: input.sizeBand ?? null, tenantId: principal.tenantId, createdBy: principal.userId,
+          });
+          await audit(db, SCHEMA, {
+            actorId: principal.userId, tenantId: principal.tenantId, action: "organisation.created",
+            resourceType: "organisation", resourceId: org.id, ip: clientIp(req.headers as any, req.ip), requestId: req.id,
+          });
+          if (principal.tenantId) await attachOrganisation(principal.userId, principal.tenantId, org.id);
+          reply.code(201);
+          return { organisation: { id: org.id, slug: org.slug } };
+        },
+      });
+
+      app.get("/v1/employers/:id", {
+        schema: { tags: ["employers"], summary: "Public organisation profile", security: [] },
+        handler: async (req) => {
+          const { id } = req.params as { id: string };
+          const rows = await db.query("SELECT * FROM employers.organisations WHERE id = $1 AND status = 'active'", [id]);
+          if (!rows[0]) throw notFound("Organisation not found");
+          return { organisation: rows[0] };
+        },
+      });
+
+      app.get("/v1/employers/slug/:slug", {
+        schema: { tags: ["employers"], summary: "Public organisation profile by slug", security: [] },
+        handler: async (req) => {
+          const { slug } = req.params as { slug: string };
+          const rows = await db.query("SELECT * FROM employers.organisations WHERE slug = $1 AND status = 'active'", [slug]);
+          if (!rows[0]) throw notFound("Organisation not found");
+          return { organisation: rows[0] };
+        },
+      });
+
+      app.patch("/v1/employers/:id", {
+        schema: { tags: ["employers"], summary: "Update organisation branding and profile" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "org.write");
+          const { id } = req.params as { id: string };
+          const rows = await db.query<{ tenant_id: string }>("SELECT tenant_id FROM employers.organisations WHERE id = $1", [id]);
+          if (!rows[0]) throw notFound("Organisation not found");
+          if (rows[0].tenant_id !== principal.tenantId) throw forbidden("You can only edit your own organisation");
+          const input = parse(UpdateOrgInput, req.body);
+          await db.query(
+            "UPDATE employers.organisations SET name = COALESCE($2, name), industry = COALESCE($3, industry), " +
+              "size_band = COALESCE($4, size_band), country = COALESCE($5, country), city = COALESCE($6, city), " +
+              "website = COALESCE($7, website), description = COALESCE($8, description), mission = COALESCE($9, mission), " +
+              "logo_url = COALESCE($10, logo_url), culture = COALESCE($11, culture), " +
+              "benefits = COALESCE($12::text[], benefits), updated_at = now() WHERE id = $1",
+            [id, input.name ?? null, input.industry ?? null, input.sizeBand ?? null, input.country ?? null,
+             input.city ?? null, input.website ?? null, input.description ?? null, input.mission ?? null,
+             input.logoUrl ?? null, input.culture ?? null, input.benefits ?? null],
+          );
+          await db.transaction(async (tx) => {
+            const org = await tx.query<{ name: string; logo_url: string | null; verification_status: string; tenant_id: string | null }>(
+              "SELECT name, logo_url, verification_status, tenant_id FROM employers.organisations WHERE id = $1", [id],
+            );
+            await emitEvent(tx, SCHEMA, SCHEMA, {
+              type: "employer.updated", aggregateType: "organisation", aggregateId: id,
+              tenantId: org[0]?.tenant_id ?? null,
+              payload: { organisationId: id, name: org[0]?.name, logoUrl: org[0]?.logo_url, verified: org[0]?.verification_status === "verified" },
+            });
+          });
+          await audit(db, SCHEMA, {
+            actorId: principal.userId, tenantId: principal.tenantId, action: "organisation.updated",
+            resourceType: "organisation", resourceId: id, requestId: req.id,
+          });
+          return { ok: true };
+        },
+      });
+
+      app.post("/v1/employers/:id/verification", {
+        schema: { tags: ["employers"], summary: "Submit verification evidence" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "org.write");
+          const { id } = req.params as { id: string };
+          const input = parse(VerificationInput, req.body);
+          const rows = await db.query<{ tenant_id: string }>("SELECT tenant_id FROM employers.organisations WHERE id = $1", [id]);
+          if (!rows[0]) throw notFound("Organisation not found");
+          if (rows[0].tenant_id !== principal.tenantId) throw forbidden("You can only verify your own organisation");
+          const verificationId = newId("ver");
+          await db.query(
+            "INSERT INTO employers.employer_verifications (id, org_id, method, status, evidence, submitted_by) " +
+              "VALUES ($1,$2,$3,'pending',$4::jsonb,$5)",
+            [verificationId, id, input.method, JSON.stringify({
+              registrationNumber: input.registrationNumber ?? null,
+              documentUrl: input.documentUrl ?? null,
+              registrar: input.registrar ?? null,
+            }), principal.userId],
+          );
+          await db.query("UPDATE employers.organisations SET verification_status = 'pending', updated_at = now() WHERE id = $1", [id]);
+          return { verificationId, status: "pending" };
+        },
+      });
+
+      app.get("/v1/employers/:id/verification", {
+        schema: { tags: ["employers"], summary: "Verification history for an organisation" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const { id } = req.params as { id: string };
+          const rows = await db.query<{ tenant_id: string }>("SELECT tenant_id FROM employers.organisations WHERE id = $1", [id]);
+          if (!rows[0]) throw notFound("Organisation not found");
+          const isAdmin = principal.permissions.includes("org.verify") || principal.permissions.includes("*");
+          if (!isAdmin && rows[0].tenant_id !== principal.tenantId) throw forbidden("Not permitted");
+          const history = await db.query(
+            "SELECT id, method, status, notes, reviewed_at, created_at FROM employers.employer_verifications " +
+              "WHERE org_id = $1 ORDER BY created_at DESC LIMIT 20", [id],
+          );
+          return { verifications: history };
+        },
+      });
+
+      app.post("/v1/employers/:id/verification/decision", {
+        schema: { tags: ["employers"], summary: "Approve or reject a verification (trust & safety)" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "org.verify");
+          const { id } = req.params as { id: string };
+          const input = parse(DecisionInput, req.body);
+          const pending = await db.query<{ id: string }>(
+            "SELECT id FROM employers.employer_verifications WHERE org_id = $1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1",
+            [id],
+          );
+          if (!pending[0]) throw notFound("No pending verification for this organisation");
+          await db.transaction(async (tx) => {
+            await tx.query(
+              "UPDATE employers.employer_verifications SET status = $2, notes = $3, reviewed_by = $4, reviewed_at = now() WHERE id = $1",
+              [pending[0]!.id, input.approved ? "approved" : "rejected", input.notes ?? null, principal.userId],
+            );
+            await tx.query(
+              "UPDATE employers.organisations SET verification_status = $2, verified_at = CASE WHEN $2 = 'verified' THEN now() ELSE NULL END, " +
+                "verified_method = CASE WHEN $2 = 'verified' THEN 'manual_review' ELSE verified_method END, updated_at = now() WHERE id = $1",
+              [id, input.approved ? "verified" : "rejected"],
+            );
+            if (input.approved) {
+              const org = await tx.query<{ name: string; logo_url: string | null; tenant_id: string | null }>(
+                "SELECT name, logo_url, tenant_id FROM employers.organisations WHERE id = $1", [id],
+              );
+              await emitEvent(tx, SCHEMA, SCHEMA, {
+                type: "employer.verified", aggregateType: "organisation", aggregateId: id,
+                tenantId: org[0]?.tenant_id ?? null,
+                payload: { organisationId: id, name: org[0]?.name, logoUrl: org[0]?.logo_url, verified: true },
+              });
+            }
+          });
+          await audit(db, SCHEMA, {
+            actorId: principal.userId, action: "organisation.verification_decided", resourceType: "organisation",
+            resourceId: id, requestId: req.id, metadata: { approved: input.approved },
+          });
+          return { status: input.approved ? "verified" : "rejected" };
+        },
+      });
+
+      app.post("/v1/employers/:id/reviews", {
+        schema: { tags: ["reviews"], summary: "Submit an anonymous company review" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const { id } = req.params as { id: string };
+          const input = parse(ReviewInput, req.body);
+          const org = await db.query("SELECT id FROM employers.organisations WHERE id = $1", [id]);
+          if (!org[0]) throw notFound("Organisation not found");
+          const reviewId = newId("rev");
+          await db.query(
+            "INSERT INTO employers.company_reviews (id, org_id, author_id, title, body, overall_rating, work_life_balance, " +
+              "compensation, management, career_growth, pros, cons, employment_status, moderation_status) " +
+              "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'pending')",
+            [reviewId, id, principal.userId, input.title, input.body, input.overallRating,
+             input.workLifeBalance ?? null, input.compensation ?? null, input.management ?? null,
+             input.careerGrowth ?? null, input.pros ?? null, input.cons ?? null, input.employmentStatus],
+          );
+          reply.code(201);
+          return { reviewId, moderationStatus: "pending" };
+        },
+      });
+
+      app.get("/v1/employers/:id/reviews", {
+        schema: { tags: ["reviews"], summary: "Published company reviews", security: [] },
+        handler: async (req) => {
+          const { id } = req.params as { id: string };
+          const rows = await db.query(
+            "SELECT id, title, body, overall_rating, work_life_balance, compensation, management, career_growth, " +
+              "pros, cons, employment_status, employer_response, published_at FROM employers.company_reviews " +
+              "WHERE org_id = $1 AND moderation_status = 'approved' ORDER BY published_at DESC LIMIT 50", [id],
+          );
+          return { reviews: rows };
+        },
+      });
+
+      app.post("/v1/employers/:id/reviews/:reviewId/moderate", {
+        schema: { tags: ["reviews"], summary: "Approve or reject a review" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "moderation.manage");
+          const { id, reviewId } = req.params as { id: string; reviewId: string };
+          const input = parse(z.object({ approved: z.boolean() }), req.body);
+          await db.transaction(async (tx) => {
+            await tx.query(
+              "UPDATE employers.company_reviews SET moderation_status = $3, published_at = CASE WHEN $3 = 'approved' THEN now() ELSE NULL END " +
+                "WHERE id = $1 AND org_id = $2",
+              [reviewId, id, input.approved ? "approved" : "rejected"],
+            );
+            await tx.query(
+              "UPDATE employers.organisations o SET review_count = sub.n, rating_avg = sub.avg FROM (" +
+                "SELECT count(*)::int AS n, round(avg(overall_rating)::numeric, 2) AS avg FROM employers.company_reviews " +
+                "WHERE org_id = $1 AND moderation_status = 'approved') sub WHERE o.id = $1", [id],
+            );
+          });
+          return { moderated: true };
+        },
+      });
+    },
+  });
+
+  service.app.log.info("employers ready");
+}
+
+main().catch((err) => { log.error({ err }, "employers failed to start"); process.exit(1); });

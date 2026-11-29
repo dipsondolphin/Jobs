@@ -1,0 +1,64 @@
+# Security controls
+
+Mapped to OWASP Top 10 (2021), OWASP API Security Top 10 (2023) and OWASP ASVS Level 2, with Level 3
+controls where the asset is high-risk (identity, payments).
+
+## Authentication and session
+
+| Control | Implementation |
+| --- | --- |
+| Password hashing | Argon2id, memory 19 MiB, 2 iterations |
+| Credential stuffing resistance | Per-route rate limits, lockout after 5 failures for 15 minutes, generic error strings |
+| Session integrity | Opaque refresh token (48 bytes), SHA-256 at rest, rotation on every refresh |
+| Reuse detection | Presenting a revoked refresh token revokes the whole family |
+| Token theft surface | Access token 15 minutes, RS256, signed server-side, never in localStorage for the web app (httpOnly cookie via the Next.js BFF) |
+| MFA | RFC 6238 TOTP, AES-256-GCM encrypted seed, ±1 window |
+| Key management | Private key only in identity; services verify via JWKS with cache; key rotation supported by kid |
+
+## Authorisation
+
+- Deny-by-default: handlers call `requirePermission` and check resource ownership.
+- Tenant isolation at query level plus row-level-security-ready `app.tenant_id` context.
+- Privilege separation: trust & safety, finance, security, SEO and audit roles are distinct.
+- BOLA/BFLA: every object lookup is scoped by owner or organisation, never by id alone (verified by the
+  "employer sees only own applications" checks).
+
+## Application security
+
+- All SQL is parameterised; dynamic identifiers are validated against `^[a-z][a-z0-9_]*$`.
+- Zod validates every body, query and parameter set; unknown fields are rejected by strict schemas.
+- Output is React-escaped; JSON-LD is generated from typed objects, not user HTML.
+- Uploads: 5 MB cap, magic-byte verification (PDF/PNG/JPEG/DOCX), randomised storage keys,
+  checksums recorded; no execution path, private directory.
+- CSRF: state-changing browser calls go through same-origin route handlers with httpOnly cookies and
+  `SameSite=Lax`; API tokens are bearer-only and never cookie-authenticated on the gateway.
+- SSRF: services call only configured base URLs; no user-supplied URL fetching.
+- Rate limiting: global plus tighter auth and password-reset windows.
+
+## API security
+
+- Idempotency ledger available for payment and publish operations.
+- Standard error envelope never leaks stack traces or internals.
+- Pagination is bounded (max 100) to prevent resource exhaustion.
+- Internal endpoints require a shared secret header and must be blocked at the edge.
+- Signed service-to-service events (HMAC-SHA256) with constant-time comparison.
+
+## Data protection
+
+- Secrets only from environment; logs redact authorization, cookies, passwords, tokens, TOTP secrets.
+- Audit log is append-only by application convention and contains no sensitive payload values.
+- Candidate contact data is never public by default; visibility defaults to `recruiters`.
+- Review authors are stored for anti-abuse but never rendered publicly.
+- Retention and export endpoints are specified but not yet implemented (see KNOWN_ISSUES).
+
+## Container and supply chain
+
+- Non-root runtime user, read-only root filesystem where the platform allows it.
+- No secrets baked into images; `.dockerignore` excludes `.env` and `var/`.
+- CI runs type-check, unit tests, dependency audit and secret scan.
+- Dependencies pinned by lockfile; upgrades require a passing smoke run.
+
+## Verification status
+
+Implemented controls are listed above. A formal ASVS checklist, penetration test and dependency
+remediation programme are **not yet executed** — tracked as Sprint 39 / Sprint 44 in the register.

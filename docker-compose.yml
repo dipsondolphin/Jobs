@@ -1,0 +1,75 @@
+name: dexxa-jobs-os
+
+x-service: &service
+  build:
+    context: .
+    dockerfile: infra/docker/Dockerfile
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    NODE_ENV: production
+    HOST: 0.0.0.0
+    DATABASE_URL: postgres://dexxa:${POSTGRES_PASSWORD:-dexxa}@postgres:5432/dexxa_jobs
+    JWT_ISSUER: ${JWT_ISSUER:-https://jobs.dexxabyte.com}
+    EVENT_SIGNING_SECRET: ${EVENT_SIGNING_SECRET:?set EVENT_SIGNING_SECRET}
+    IDENTITY_URL: http://identity:4001
+    EMPLOYERS_URL: http://employers:4002
+    JOBS_URL: http://jobs:4003
+    SEARCH_URL: http://search:4004
+    CANDIDATES_URL: http://candidates:4005
+    ATS_URL: http://ats:4006
+    UNIVERSITIES_URL: http://universities:4007
+    CAREER_URL: http://career:4008
+    NOTIFICATIONS_URL: http://notifications:4009
+    BILLING_URL: http://billing:4010
+    BUS_URL: http://bus:4011
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dexxa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dexxa}
+      POSTGRES_DB: dexxa_jobs
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dexxa -d dexxa_jobs"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    ports: ["127.0.0.1:5432:5432"]
+
+  identity: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: identity } }, ports: ["4001:4001"] }
+  employers: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: employers } }, ports: ["4002:4002"] }
+  jobs: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: jobs } }, ports: ["4003:4003"] }
+  search: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: search } }, ports: ["4004:4004"] }
+  candidates: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: candidates } }, ports: ["4005:4005"] }
+  ats: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: ats } }, ports: ["4006:4006"] }
+  universities: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: universities } }, ports: ["4007:4007"] }
+  career: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: career } }, ports: ["4008:4008"] }
+  notifications: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: notifications } }, ports: ["4009:4009"] }
+  billing: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: billing } }, ports: ["4010:4010"] }
+  bus: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: bus } }, ports: ["4011:4011"] }
+
+  gateway:
+    <<: *service
+    build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: gateway } }
+    ports: ["4000:4000"]
+    depends_on: [identity, employers, jobs, search, candidates, ats, universities, career, notifications, billing, bus]
+
+  web:
+    build: { context: ., dockerfile: infra/docker/web.Dockerfile }
+    restart: unless-stopped
+    environment:
+      GATEWAY_URL: http://gateway:4000
+      NEXT_PUBLIC_GATEWAY_URL: https://jobs.dexxabyte.com
+    ports: ["3000:3000"]
+    depends_on: [gateway]
+
+volumes:
+  pgdata:

@@ -1,0 +1,76 @@
+# Test register
+
+Last executed: 2026-11-29.
+
+| ID | Type | Scope | Command | Result |
+| --- | --- | --- | --- | --- |
+| K-01 | Unit | ULID monotonicity and format | `node --test packages/kernel/test/kernel.test.ts` | ✅ pass |
+| K-02 | Unit | Prefixed identifiers | same | ✅ pass |
+| K-03 | Unit | Slug generation | same | ✅ pass |
+| K-04 | Unit | Short-code alphabet | same | ✅ pass |
+| K-05 | Unit | Base32 round-trip | same | ✅ pass |
+| K-06 | Unit | TOTP verification window | same | ✅ pass |
+| K-07 | Unit | otpauth URL format | same | ✅ pass |
+| K-08 | Unit | RBAC wildcard for super admin | same | ✅ pass |
+| K-09 | Unit | Recruiter permission boundary | same | ✅ pass |
+| K-10 | Unit | Unknown role grants nothing | same | ✅ pass |
+| K-11 | Unit | Permission catalogue integrity | same | ✅ pass |
+| K-12 | Unit | Problem+json shape | same | ✅ pass |
+| K-13 | Unit | Validation error details | same | ✅ pass |
+| K-14 | Unit | Internal errors not exposed | same | ✅ pass |
+| K-15 | Unit | Cursor round-trip | same | ✅ pass |
+| K-16 | Unit | Malformed cursor handling | same | ✅ pass |
+| K-17 | Unit | LIKE escaping | same | ✅ pass |
+| K-18 | Unit | HMAC determinism and constant-time compare | same | ✅ pass |
+| K-19 | Unit | SHA-256 stability | same | ✅ pass |
+| K-20 | Unit | Schema identifier validation | same | ✅ pass |
+| K-21 | Integration | Transactional outbox atomicity (PGlite) | same | ✅ pass |
+| K-22 | Integration | Tenant context is transaction-local | same | ✅ pass |
+| E-01 | E2E | Gateway health and all services up | `npm run smoke` | ✅ pass |
+| E-02 | E2E | Employer registration | same | ✅ pass |
+| E-03 | E2E | Organisation provisioning by event | same | ✅ pass |
+| E-04 | E2E | Employer profile reachable | same | ✅ pass |
+| E-05 | E2E | Organisation update | same | ✅ pass |
+| E-06 | E2E | Job creation | same | ✅ pass |
+| E-07 | E2E | Job publishing | same | ✅ pass |
+| E-08 | E2E | Public job detail | same | ✅ pass |
+| E-09 | E2E | Salary present in listing | same | ✅ pass |
+| E-10 | E2E | Search indexing of published job | same | ✅ pass |
+| E-11 | E2E | Facets returned | same | ✅ pass |
+| E-12 | E2E | Autocomplete | same | ✅ pass |
+| E-13 | E2E | Student registration | same | ✅ pass |
+| E-14 | E2E | Student login | same | ✅ pass |
+| E-15 | E2E | Candidate profile update | same | ✅ pass |
+| E-16 | E2E | CV upload with type validation | same | ✅ pass |
+| E-17 | E2E | Career passport provisioned | same | ✅ pass |
+| E-18 | E2E | Application submission | same | ✅ pass |
+| E-19 | E2E | Duplicate application rejected | same | ✅ pass |
+| E-20 | E2E | Employer sees application | same | ✅ pass |
+| E-21 | E2E | Shortlisting | same | ✅ pass |
+| E-22 | E2E | Invalid transition blocked | same | ✅ pass |
+| E-23 | E2E | Candidate notification on shortlist | same | ✅ pass |
+| E-24 | E2E | Welcome notification | same | ✅ pass |
+| E-25 | E2E | Pricing plans | same | ✅ pass |
+| E-26 | E2E | Quote with discount and tax | same | ✅ pass |
+| E-27 | E2E | Versioned tax rule | same | ✅ pass |
+| E-28 | E2E | Search independence | same | ✅ pass |
+| E-29 | E2E | Platform status endpoint | same | ✅ pass |
+
+| AD-01 | Adversarial | 55 security/tenancy/protocol checks | `node scripts/audit.mjs` | ✅ pass |
+| AD-02 | Adversarial | Referral attribution, self-referral, salary privacy threshold (A55–A60) | `node scripts/audit.mjs` | ✅ pass |
+| AD-03 | Adversarial | Full suite | `node scripts/audit.mjs` | ✅ **61/61 pass** |
+
+## Scenario coverage exercised manually
+
+- Bus outage: outbox rows persisted and published after the bus returned.
+- Search outage: `job.published` retried and indexed automatically once search restarted.
+- Applying to an external-mode job is rejected with a specific error code.
+- Publishing an incomplete draft returns field-level validation errors.
+
+| B-01 | Build | Next.js production build | `npm run build -w @dexxa/web` | ✅ pass (18 routes, 103 kB shared JS) |
+| B-02 | Build | Type checking during build | same | ✅ pass |
+
+## Not yet covered
+
+Load/performance, accessibility (axe), visual regression, contract tests against generated OpenAPI,
+backup restore, and penetration testing. These are scheduled in Sprints 39–44.

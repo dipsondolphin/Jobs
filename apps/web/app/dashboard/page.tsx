@@ -1,0 +1,135 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { ArrowRight, Bell, Briefcase, FileText, UserRound } from "lucide-react";
+import { apiGetSafe } from "@/lib/api";
+import { getSession } from "@/lib/auth";
+import { StatusBadge } from "@/components/dashboard/StatusBadge";
+import { MilestoneList } from "@/components/dashboard/MilestoneList";
+import { timeAgo } from "@/lib/format";
+
+export const metadata: Metadata = { title: "Candidate dashboard" };
+export const dynamic = "force-dynamic";
+
+export default async function DashboardPage() {
+  const session = await getSession();
+  if (!session) redirect("/login?next=/dashboard");
+  const token = session.token;
+
+  const [applications, candidate, passport, notifications] = await Promise.all([
+    apiGetSafe<{ applications: any[] }>("/applications/me", { applications: [] }, { token }),
+    apiGetSafe<any>("/candidates/me", { completeness: { score: 0, missing: [] }, profile: null, documents: [] }, { token }),
+    apiGetSafe<any>("/career/passport", { passport: null, milestones: [] }, { token }),
+    apiGetSafe<{ notifications: any[]; unread?: number }>("/notifications", { notifications: [] }, { token }),
+  ]);
+
+  const unread = notifications.notifications.filter((n) => !n.read_at).length;
+
+  return (
+    <div className="container-page py-8">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="eyebrow">Candidate workspace</p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>Welcome back, {session.user.email.split("@")[0]}</h1>
+          <p className="text-sm" style={{ color: "var(--text-muted)" }}>{unread} unread notifications · {applications.applications.length} applications</p>
+        </div>
+        <div className="flex gap-2">
+          <Link href="/jobs" className="btn btn-primary">Find jobs</Link>
+          <Link href="/career" className="btn btn-secondary">Career passport</Link>
+        </div>
+      </div>
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-3">
+        {[
+          { label: "Profile completeness", value: (candidate.completeness?.score ?? 0) + "%", hint: (candidate.completeness?.missing?.length ?? 0) + " items remaining", icon: UserRound },
+          { label: "Career readiness", value: (passport.passport?.readiness ?? 0) + "%", hint: "Passport milestones", icon: FileText },
+          { label: "Active applications", value: applications.applications.filter((a) => !["rejected", "withdrawn", "hired"].includes(a.status)).length, hint: "In progress", icon: Briefcase },
+        ].map(({ label, value, hint, icon: Icon }) => (
+          <div key={label} className="card p-5">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>{label}</p>
+              <Icon size={16} style={{ color: "var(--brand-primary)" }} />
+            </div>
+            <p className="mt-2 text-3xl font-semibold" style={{ color: "var(--text-primary)" }}>{value}</p>
+            <p className="text-xs" style={{ color: "var(--text-muted)" }}>{hint}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_380px]">
+        <div className="space-y-6">
+          <section className="card overflow-hidden">
+            <div className="flex items-center justify-between border-b px-5 py-3" style={{ borderColor: "var(--border)" }}>
+              <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>My applications</h2>
+              <Link href="/jobs" className="link text-xs">Find more roles</Link>
+            </div>
+            {applications.applications.length === 0 ? (
+              <div className="p-8 text-center">
+                <p className="text-sm" style={{ color: "var(--text-muted)" }}>You have not applied to any role yet.</p>
+                <Link href="/jobs" className="btn btn-primary mt-3">Browse vacancies</Link>
+              </div>
+            ) : (
+              <table className="table-base">
+                <thead><tr><th>Role</th><th>Status</th><th>Applied</th><th /></tr></thead>
+                <tbody>
+                  {applications.applications.map((application) => (
+                    <tr key={application.id}>
+                      <td style={{ color: "var(--text-primary)" }}>{application.job_title}</td>
+                      <td><StatusBadge status={application.status} /></td>
+                      <td>{timeAgo(application.created_at)}</td>
+                      <td className="text-right"><Link href={"/jobs/" + application.job_id} className="link text-xs">View job</Link></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+
+          <section className="card p-5">
+            <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Notifications</h2>
+            <ul className="mt-3 divide-y" style={{ borderColor: "var(--border)" }}>
+              {notifications.notifications.length === 0 ? <li className="py-3 text-sm" style={{ color: "var(--text-muted)" }}>No notifications yet.</li> :
+                notifications.notifications.slice(0, 8).map((notification) => (
+                  <li key={notification.id} className="flex gap-3 py-3">
+                    <Bell size={15} style={{ color: notification.read_at ? "var(--text-muted)" : "var(--brand-primary)" }} />
+                    <div>
+                      <p className="text-sm font-medium" style={{ color: "var(--text-primary)" }}>{notification.title}</p>
+                      <p className="text-xs" style={{ color: "var(--text-muted)" }}>{notification.body}</p>
+                      <p className="mt-0.5 text-[11px]" style={{ color: "var(--text-muted)" }}>{timeAgo(notification.created_at)}</p>
+                    </div>
+                  </li>
+                ))}
+            </ul>
+          </section>
+        </div>
+
+        <aside className="space-y-6">
+          <section className="card p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Career passport</h2>
+              <Link href="/career" className="link text-xs">Open <ArrowRight size={12} className="inline" /></Link>
+            </div>
+            <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>{passport.passport?.programme ?? "Add your programme to unlock graduate matches"}</p>
+            <div className="mt-4">
+              <MilestoneList milestones={passport.milestones ?? []} initialReadiness={passport.passport?.readiness ?? 0} />
+            </div>
+          </section>
+
+          <section className="card p-5">
+            <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Profile checklist</h2>
+            <ul className="mt-3 space-y-2">
+              {(candidate.completeness?.missing ?? []).length === 0 ? (
+                <li className="text-sm" style={{ color: "var(--color-success)" }}>Your profile is complete.</li>
+              ) : (candidate.completeness?.missing ?? []).map((item: string) => (
+                <li key={item} className="flex items-center justify-between text-sm">
+                  <span style={{ color: "var(--text-secondary)" }}>{item.replace(/_/g, " ")}</span>
+                  <Link href="/profile" className="link text-xs">Add</Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+}

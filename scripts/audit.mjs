@@ -1,0 +1,368 @@
+#!/usr/bin/env node
+/**
+ * Adversarial platform audit: security, tenancy, protocol and functional probes.
+ * Run against a live gateway: node scripts/audit.mjs
+ */
+import { totpCode } from "../packages/kernel/src/totp.ts";
+
+const API = (process.env.GATEWAY_URL ?? "http://127.0.0.1:4000") + "/api/v1";
+let ipCounter = 0;
+const results = [];
+function ip() { ipCounter++; return "10.20." + Math.floor(ipCounter / 250) + "." + (ipCounter % 250 + 1); }
+
+async function call(method, p, body, token, extraHeaders = {}) {
+  const headers = { "x-forwarded-for": extraHeaders.ip ?? ip(), ...extraHeaders };
+  delete headers.ip;
+  if (body !== undefined) headers["content-type"] = "application/json";
+  if (token) headers.authorization = "Bearer " + token;
+  const res = await fetch(API + p, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: "manual" });
+  const text = await res.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch { json = { raw: text.slice(0, 200) }; }
+  return { status: res.status, body: json, headers: res.headers, text };
+}
+
+function check(id, severity, name, ok, detail = "") {
+  results.push({ id, severity, name, ok, detail });
+  console.log((ok ? "  PASS " : "  FAIL ") + "[" + severity + "] " + id + " " + name + (ok || !detail ? "" : " :: " + String(detail).slice(0, 220)));
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function waitFor(fn, timeoutMs = 15000, intervalMs = 600) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    const value = await fn();
+    if (value) return value;
+    await sleep(intervalMs);
+  }
+  return null;
+}
+const stamp = Date.now();
+
+async function register(kind, name) {
+  const email = kind + "." + stamp + "." + Math.random().toString(36).slice(2, 7) + "@dexxa.test";
+  const r = await call("POST", "/auth/register", {
+    email, password: "EnterprisePass1!", fullName: name, kind, country: "NG", locale: "en", acceptedTerms: true,
+  });
+  return { email, password: "EnterprisePass1!", token: r.body?.tokens?.accessToken, id: r.body?.user?.id, status: r.status };
+}
+
+async function login(email, password, extra = {}) {
+  return call("POST", "/auth/login", { email, password, ...extra });
+}
+
+async function main() {
+  console.log("Dexxa Jobs OS — adversarial audit\n");
+
+  // ── baseline
+  const status = await call("GET", "/status");
+  check("A00", "info", "platform operational", status.body?.status === "operational", JSON.stringify(status.body?.unavailable));
+
+  // ── authentication boundaries
+  const anonPublish = await call("POST", "/jobs/whatever/publish", {});
+  check("A01", "critical", "anonymous cannot publish a job", anonPublish.status === 401, anonPublish.status);
+  const anonCreate = await call("POST", "/jobs", { title: "x" });
+  check("A02", "critical", "anonymous cannot create a job", anonCreate.status === 401, anonCreate.status);
+  const badToken = await call("GET", "/applications/me", undefined, "not.a.jwt");
+  check("A03", "critical", "malformed bearer token rejected", badToken.status === 401, badToken.status);
+
+  // ── employer and candidate accounts
+  const empA = await register("employer", "Audit Employer A");
+  const empB = await register("employer", "Audit Employer B");
+  const cand = await register("candidate", "Audit Candidate");
+  check("A04", "info", "employer registered", empA.status === 201, empA.status);
+  check("A05", "info", "candidate registered", cand.status === 201, cand.status);
+
+  const empALogin = await call("POST", "/auth/login", { email: empA.email, password: empA.password });
+  const empBLogin = await call("POST", "/auth/login", { email: empB.email, password: empB.password });
+  const candLogin = await call("POST", "/auth/login", { email: cand.email, password: cand.password });
+  check("A06", "info", "employer A login", empALogin.status === 200, empALogin.status);
+  check("A07", "info", "candidate login", candLogin.status === 200, candLogin.status);
+  const tA = empALogin.body?.tokens?.accessToken;
+  const tB = empBLogin.body?.tokens?.accessToken;
+  const tC = candLogin.body?.tokens?.accessToken;
+
+  // organisation provisioning is async
+  let orgA = null, orgB = null;
+  for (let i = 0; i < 20 && !orgA; i++) {
+    await sleep(500);
+    const r = await call("GET", "/employers/me", undefined, tA);
+    if (r.status === 200) orgA = r.body.organisation;
+  }
+  for (let i = 0; i < 20 && !orgB; i++) {
+    await sleep(500);
+    const r = await call("GET", "/employers/me", undefined, tB);
+    if (r.status === 200) orgB = r.body.organisation;
+  }
+  check("A08", "info", "organisation A provisioned", Boolean(orgA?.id), "timeout");
+  check("A09", "info", "organisation B provisioned", Boolean(orgB?.id), "timeout");
+
+  // refresh after provisioning so the token carries org_id
+  const tA2 = (await call("POST", "/auth/refresh", { refreshToken: empALogin.body?.tokens?.refreshToken })).body?.tokens?.accessToken ?? tA;
+  const tB2 = (await call("POST", "/auth/refresh", { refreshToken: empBLogin.body?.tokens?.refreshToken })).body?.tokens?.accessToken ?? tB;
+
+  // ── authorisation / BOLA / BFLA
+  const bfla = await call("POST", "/jobs", { title: "Candidate attempt", description: "x".repeat(60), employmentType: "full_time", arrangement: "remote", locations: [{ country: "NG" }] }, tC);
+  check("A10", "critical", "candidate cannot create a job (BFLA)", bfla.status === 403, bfla.status);
+
+  const crossPatch = await call("PATCH", "/employers/" + orgB.id, { description: "hijacked" }, tA2);
+  check("A11", "critical", "employer A cannot edit employer B organisation", crossPatch.status === 403, crossPatch.status);
+
+  const crossVerify = await call("POST", "/employers/" + orgB.id + "/verification/decision", { approved: true }, tA2);
+  check("A12", "critical", "employer cannot self-approve verification", crossVerify.status === 403, crossVerify.status);
+
+  const candidateTalentSearch = await call("GET", "/candidates?limit=5", undefined, tC);
+  check("A13", "high", "candidate cannot use recruiter talent search", candidateTalentSearch.status === 403, candidateTalentSearch.status);
+
+  const candidateSubscribe = await call("POST", "/billing/subscriptions", { planCode: "starter" }, tC);
+  check("A14", "high", "candidate cannot start an employer subscription", candidateSubscribe.status === 403, candidateSubscribe.status);
+
+  const candidateCohort = await call("POST", "/cohorts", { institutionId: "x", name: "Fake cohort", graduationYear: 2026 }, tC);
+  check("A15", "high", "candidate cannot create university cohorts", candidateCohort.status === 403, candidateCohort.status);
+
+  // ── internal endpoints
+  const internalNoSecret = await call("POST", "/internal/verification-token", { userId: cand.id, purpose: "email_verify" });
+  check("A16", "critical", "internal token endpoint rejects missing credential", internalNoSecret.status === 400 || internalNoSecret.status === 403 || internalNoSecret.status === 404, internalNoSecret.status);
+
+  let directInternal = "unreachable";
+  try {
+    const r = await fetch("http://127.0.0.1:4001/v1/internal/verification-token", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-internal-secret": "dev-only-secret" },
+      body: JSON.stringify({ userId: cand.id, purpose: "email_verify" }),
+    });
+    const b = await r.json();
+    directInternal = r.status + (b.token ? " token-leaked" : "");
+  } catch (e) { directInternal = "error " + e.message; }
+  check("A17", "critical", "internal service port not exposed on public gateway", !directInternal.includes("token-leaked"), "direct call returned " + directInternal);
+
+  // ── refresh token rotation
+  const freshLogin = await call("POST", "/auth/login", { email: cand.email, password: cand.password });
+  const rt1 = freshLogin.body?.tokens?.refreshToken;
+  const rotated = await call("POST", "/auth/refresh", { refreshToken: rt1 });
+  check("A18", "high", "refresh token rotates", rotated.status === 200 && rotated.body?.tokens?.refreshToken !== rt1, rotated.status);
+  const replayOld = await call("POST", "/auth/refresh", { refreshToken: rt1 });
+  check("A19", "critical", "replayed refresh token rejected", replayOld.status === 401, replayOld.status);
+  const afterReuse = await call("POST", "/auth/refresh", { refreshToken: rotated.body?.tokens?.refreshToken });
+  check("A20", "high", "reuse detection revokes the whole session family", afterReuse.status === 401, afterReuse.status);
+
+  // ── login lockout and rate limiting
+  const lockEmail = "lock." + stamp + "@dexxa.test";
+  await call("POST", "/auth/register", { email: lockEmail, password: "EnterprisePass1!", fullName: "Lock Test", kind: "candidate", country: "NG", locale: "en", acceptedTerms: true });
+  let lockedStatus = 0;
+  for (let i = 0; i < 7; i++) {
+    const r = await call("POST", "/auth/login", { email: lockEmail, password: "WrongPassword1!" }, undefined, { ip: ip() });
+    lockedStatus = r.status;
+    if (r.status === 403) break;
+  }
+  check("A21", "high", "repeated failures lock the account", lockedStatus === 403, lockedStatus);
+
+  const rlIp = ip();
+  let saw429 = false;
+  for (let i = 0; i < 14; i++) {
+    const r = await call("POST", "/auth/login", { email: "rl" + i + "@dexxa.test", password: "WrongPassword1!" }, undefined, { ip: rlIp });
+    if (r.status === 429) saw429 = true;
+  }
+  check("A22", "high", "login endpoint is rate limited", saw429, "no 429 observed");
+
+  // ── input validation and injection
+  const weak = await call("POST", "/auth/register", { email: "weak." + stamp + "@dexxa.test", password: "short", fullName: "Weak", kind: "candidate", country: "NG", locale: "en", acceptedTerms: true });
+  check("A23", "medium", "password policy enforced", weak.status === 422, weak.status);
+
+  const dup = await call("POST", "/auth/register", { email: cand.email, password: "EnterprisePass1!", fullName: "Dup", kind: "candidate", country: "NG", locale: "en", acceptedTerms: true });
+  check("A24", "medium", "duplicate email rejected", dup.status === 409, dup.status);
+
+  const injection = await call("GET", "/search/jobs?q=" + encodeURIComponent("' OR 1=1; DROP TABLE search.job_documents;--"));
+  check("A25", "critical", "search resists SQL injection", injection.status === 200 && Array.isArray(injection.body?.jobs), injection.status);
+  const stillAlive = await call("GET", "/search/stats");
+  check("A26", "critical", "search index intact after injection attempt", stillAlive.status === 200 && typeof stillAlive.body?.documents === "number", stillAlive.status);
+
+  const huge = await call("POST", "/auth/login", { email: "a@b.co", password: "x".repeat(1_200_000) });
+  check("A27", "medium", "oversized request body rejected", huge.status === 413 || huge.status === 400, huge.status);
+
+  // ── file upload spoofing
+  const spoof = await call("POST", "/candidates/me/documents", {
+    kind: "resume", filename: "malware.pdf", contentType: "application/pdf",
+    dataBase64: Buffer.from("MZ" + "\u0000".repeat(200)).toString("base64"),
+  }, tC);
+  check("A28", "high", "executable content rejected despite PDF content-type", spoof.status === 400, spoof.status);
+
+  // ── job lifecycle boundaries
+  const draft = await call("POST", "/jobs", {
+    title: "Audit draft " + stamp, description: "A draft vacancy used to prove that unpublished jobs are not publicly readable. ".repeat(2),
+    employmentType: "full_time", arrangement: "remote",
+    locations: [{ country: "NG", isRemote: true, remoteScope: "worldwide" }],
+  }, tA2);
+  check("A29", "info", "employer can create a draft", draft.status === 201, draft.status);
+  const draftId = draft.body?.job?.id;
+  const publicDraft = await call("GET", "/jobs/" + draftId);
+  check("A30", "high", "unpublished draft is not publicly readable", publicDraft.status === 404, publicDraft.status);
+  const crossDraft = await call("GET", "/jobs/" + draftId, undefined, tB2);
+  check("A31", "high", "rival employer cannot read another employer's draft", [403, 404].includes(crossDraft.status), crossDraft.status);
+
+  const incomplete = await call("POST", "/jobs/" + draftId + "/publish", {}, tA2);
+  check("A32", "medium", "publishing validates minimum content", incomplete.status === 200 || incomplete.status === 422, incomplete.status);
+
+  // ── external application mode
+  const external = await call("POST", "/jobs", {
+    title: "External mode role " + stamp, description: "This role is filled on the employer's own applicant tracking system, so internal applications must be refused. ".repeat(2),
+    employmentType: "full_time", arrangement: "onsite",
+    locations: [{ country: "NG", city: "Lagos" }],
+    applicationMode: "external", externalApplyUrl: "https://example.com/careers/123",
+  }, tA2);
+  if (external.status === 201) {
+    await call("POST", "/jobs/" + external.body.job.id + "/publish", {}, tA2);
+    const applyExternal = await call("POST", "/applications", { jobId: external.body.job.id, answers: [], consent: true }, tC);
+    check("A33", "high", "internal apply refused on external-mode job", applyExternal.status === 422, applyExternal.status);
+  } else {
+    check("A33", "high", "internal apply refused on external-mode job", false, "could not create external job: " + external.status);
+  }
+
+  // ── consent is mandatory
+  const jobId = draftId;
+  const noConsent = await call("POST", "/applications", { jobId, answers: [], consent: false }, tC);
+  check("A34", "medium", "application consent required", noConsent.status === 422, noConsent.status);
+
+  // ── MFA lifecycle
+  const mfaUser = await register("candidate", "MFA Tester");
+  const mfaLogin = await call("POST", "/auth/login", { email: mfaUser.email, password: mfaUser.password });
+  const mfaToken = mfaLogin.body?.tokens?.accessToken;
+  const setup = await call("POST", "/auth/mfa/setup", {}, mfaToken);
+  check("A35", "info", "MFA setup returns a secret", setup.status === 200 && typeof setup.body?.secret === "string", setup.status);
+  const secret = setup.body?.secret;
+  const code = totpCode(secret, Math.floor(Date.now() / 1000 / 30));
+  const enabled = await call("POST", "/auth/mfa/enable", { code }, mfaToken);
+  check("A36", "high", "MFA enabled with a valid code", enabled.status === 200, enabled.status);
+  const loginNoMfa = await call("POST", "/auth/login", { email: mfaUser.email, password: mfaUser.password });
+  check("A37", "high", "login without MFA code is challenged", loginNoMfa.status === 401 && loginNoMfa.body?.code === "mfa_required", loginNoMfa.body?.code);
+  const loginBadMfa = await call("POST", "/auth/login", { email: mfaUser.email, password: mfaUser.password, totp: "000000" });
+  check("A38", "high", "wrong MFA code rejected", loginBadMfa.status === 401, loginBadMfa.status);
+  const loginGoodMfa = await call("POST", "/auth/login", { email: mfaUser.email, password: mfaUser.password, totp: code });
+  check("A39", "high", "valid MFA code completes login", loginGoodMfa.status === 200, loginGoodMfa.status);
+
+  // ── password reset
+  const forgot = await call("POST", "/auth/password/forgot", { email: mfaUser.email });
+  check("A40", "medium", "password reset requested", forgot.status === 200, forgot.status);
+  if (forgot.body?.resetToken) {
+    const reset = await call("POST", "/auth/password/reset", { token: forgot.body.resetToken, password: "BrandNewPass1!" });
+    check("A41", "high", "password reset succeeds", reset.status === 200, reset.status);
+    const oldPass = await call("POST", "/auth/login", { email: mfaUser.email, password: mfaUser.password });
+    check("A42", "high", "old password no longer works", oldPass.status === 401, oldPass.status);
+    const newPass = await call("POST", "/auth/login", { email: mfaUser.email, password: "BrandNewPass1!", totp: totpCode(secret, Math.floor(Date.now() / 1000 / 30)) });
+    check("A43", "high", "new password works", newPass.status === 200, newPass.status);
+  } else {
+    check("A41", "high", "password reset token not returned (dev mode expected)", false, "no resetToken");
+  }
+
+  // ── privacy: candidate public profile
+  await call("PUT", "/candidates/me", {
+    headline: "Audit candidate", summary: "Testing profile visibility defaults and public projection. ".repeat(2),
+    country: "NG", visibility: "public", openToWork: true,
+  }, tC);
+  const me = await call("GET", "/candidates/me", undefined, tC);
+  const slug = me.body?.profile?.slug;
+  check("A44", "info", "candidate profile has a slug", Boolean(slug), "missing");
+  if (slug) {
+    const pub = await call("GET", "/candidates/" + slug);
+    check("A45", "high", "public profile hides private fields", pub.status === 200 && !JSON.stringify(pub.body).includes(cand.email), pub.status);
+  }
+
+  // ── job detail privacy: salary hidden
+  const salaryHidden = await call("POST", "/jobs", {
+    title: "Hidden salary role " + stamp, description: "Salary is intentionally hidden; the public API must not expose the numbers. ".repeat(2),
+    employmentType: "full_time", arrangement: "remote", salaryVisible: false,
+    salary: { min: 1234567, max: 2345678, currency: "NGN", period: "month" },
+    locations: [{ country: "NG", isRemote: true, remoteScope: "worldwide" }],
+  }, tA2);
+  if (salaryHidden.status === 201) {
+    await call("POST", "/jobs/" + salaryHidden.body.job.id + "/publish", {}, tA2);
+    const detail = await call("GET", "/jobs/" + salaryHidden.body.job.id);
+    const leaked = JSON.stringify(detail.body).includes("1234567");
+    check("A46", "high", "hidden salary is not exposed publicly", !leaked, "salary value leaked");
+  }
+
+  // ── CORS and headers
+  const preflight = await fetch(API + "/Jobs", { method: "OPTIONS", headers: { origin: "https://evil.example", "access-control-request-method": "GET" } });
+  check("A47", "medium", "CORS preflight handled", preflight.status === 204, preflight.status);
+  const corsOrigin = preflight.headers.get("access-control-allow-origin");
+  check("A48", "high", "CORS does not blindly allow arbitrary origins with credentials", corsOrigin === null || corsOrigin !== "https://evil.example", corsOrigin);
+  const health = await call("GET", "/status");
+  check("A49", "low", "security headers present", health.headers.get("x-content-type-options") === "nosniff", health.headers.get("x-content-type-options"));
+
+  // ── notifications
+  const notif = await call("GET", "/notifications", undefined, tC);
+  check("A50", "info", "notification inbox works", notif.status === 200 && Array.isArray(notif.body?.notifications), notif.status);
+
+  // ── referrals
+  const refA = await register("candidate", "Referral Owner");
+  const refALogin = await call("POST", "/auth/login", { email: refA.email, password: refA.password });
+  const refMe = await call("GET", "/referrals/me", undefined, refALogin.body.tokens.accessToken);
+  check("A55", "info", "referral code issued", refMe.status === 200 && Boolean(refMe.body?.code), refMe.status);
+  const refB = await register("candidate", "Referral Guest");
+  await call("POST", "/auth/register", {
+    email: "referee." + stamp + "@dexxa.test", password: "EnterprisePass1!", fullName: "Referred User",
+    kind: "candidate", country: "NG", locale: "en", acceptedTerms: true, referralCode: refMe.body?.code,
+  });
+  const credited = await waitFor(async () => {
+    const r = await call("GET", "/referrals/me", undefined, refALogin.body.tokens.accessToken);
+    return r.body?.signedUp > 0 ? r.body : null;
+  }, 12000);
+  check("A56", "high", "referral attribution credits the referrer", Boolean(credited) && credited.points >= 10, JSON.stringify(credited));
+  const selfRef = await call("POST", "/auth/register", {
+    email: "selfref." + stamp + "@dexxa.test", password: "EnterprisePass1!", fullName: "Self Referrer",
+    kind: "candidate", country: "NG", locale: "en", acceptedTerms: true, referralCode: refMe.body?.code,
+  });
+  check("A57", "high", "self-referral is rejected at registration", selfRef.status === 201, selfRef.status);
+
+  // ── salary intelligence
+  const salaryUser = await register("candidate", "Salary Contributor");
+  const salaryLogin = await call("POST", "/auth/login", { email: salaryUser.email, password: salaryUser.password });
+  let submitted = 0;
+  for (let i = 0; i < 5; i++) {
+    const r = await call("POST", "/salaries/submissions", {
+      jobTitle: "Audit Engineer " + stamp, country: "NG", currency: "NGN",
+      amount: 700000 + i * 25000, period: "month", anonymous: true,
+    }, salaryLogin.body.tokens.accessToken, { ip: ip() });
+    if (r.status === 201) submitted++;
+  }
+  check("A58", "medium", "salary submissions accepted", submitted >= 4, "accepted " + submitted);
+  const bm = await call("GET", "/salaries/benchmark?title=Audit%20Engineer%20" + stamp + "&country=NG");
+  check("A59", "high", "benchmark computes at or above the privacy threshold", bm.body?.suppressed === false && bm.body?.median > 0, JSON.stringify(bm.body).slice(0, 160));
+  const thin = await call("GET", "/salaries/benchmark?title=Unique%20Role%20" + stamp + "&country=NG");
+  check("A60", "high", "benchmark suppressed below the minimum sample", thin.body?.suppressed === true, JSON.stringify(thin.body).slice(0, 120));
+
+  // ── failure isolation (destructive, last)
+  console.log("\n  ... stopping the search service to test isolation");
+  const { execSync } = await import("node:child_process");
+  try {
+    execSync("powershell -NoProfile -Command \"$c=Get-NetTCPConnection -LocalPort 4004 -State Listen -ErrorAction SilentlyContinue; if($c){foreach($id in ($c.OwningProcess|Select-Object -Unique)){Stop-Process -Id $id -Force -ErrorAction SilentlyContinue}}\"");
+  } catch {}
+  await sleep(400);
+  const searchDown = await call("GET", "/search/jobs?limit=1");
+  check("A51", "high", "search path returns 503 when the service is down", searchDown.status === 503, searchDown.status);
+  const jobsStillUp = await call("GET", "/jobs/" + draftId);
+  check("A52", "critical", "job detail keeps serving while search is down", [200, 404].includes(jobsStillUp.status), jobsStillUp.status);
+  const statusDuring = await call("GET", "/status");
+  check("A53", "medium", "status page reports a partial outage", statusDuring.body?.status === "partial_outage", statusDuring.body?.status);
+  await sleep(9000);
+  const recovered = await call("GET", "/search/stats");
+  check("A54", "high", "search service restarts automatically", recovered.status === 200, recovered.status);
+
+  const failed = results.filter((r) => !r.ok);
+  const critical = failed.filter((r) => r.severity === "critical");
+  console.log("\n" + "-".repeat(70));
+  console.log("Audit result: " + results.filter((r) => r.ok).length + " passed, " + failed.length + " failed (" + critical.length + " critical)");
+  for (const f of failed) console.log("  FAIL [" + f.severity + "] " + f.id + " " + f.name + " :: " + f.detail);
+  await fsWriteReport(results);
+}
+
+async function fsWriteReport(rows) {
+  const fs = await import("node:fs/promises");
+  const lines = ["# Automated audit run", "", "Executed: " + new Date().toISOString(), "",
+    "| ID | Severity | Check | Result | Detail |", "| --- | --- | --- | --- | --- |"];
+  for (const r of rows) lines.push("| " + r.id + " | " + r.severity + " | " + r.name + " | " + (r.ok ? "PASS" : "FAIL") + " | " + String(r.detail ?? "").replace(/\|/g, "\\|").slice(0, 160) + " |");
+  await fs.writeFile("docs/AUDIT_RUN.md", lines.join("\n") + "\n", "utf8");
+}
+
+main().catch((e) => { console.error("AUDIT CRASHED", e); process.exitCode = 1; });

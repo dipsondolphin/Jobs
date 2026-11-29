@@ -1,0 +1,19 @@
+{
+  "name": "@dexxa/gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Edge API gateway, routing and failure isolation",
+  "main": "src/main.ts",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@dexxa/contracts": "*",
+    "@dexxa/kernel": "*",
+    "fastify": "^5.2.1",
+    "zod": "^3.24.1"
+  }
+}

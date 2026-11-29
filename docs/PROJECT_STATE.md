@@ -1,0 +1,68 @@
+# Project state
+
+_Last updated: 2026-11-29 (session 1)._
+
+## Delivered and verified in this session
+
+- Monorepo with 12 independently runnable services, shared kernel and contracts.
+- Schema-per-service PostgreSQL with checksum-verified migrations and shared infrastructure tables.
+- Transactional outbox, signed event bus, retries, dead letters, idempotent consumers.
+- Identity: Argon2id, rotating refresh sessions, RS256 + JWKS, TOTP MFA, RBAC, audit.
+- Employers: event-driven organisation provisioning, verification workflow, reviews and moderation.
+- Jobs: structured creation, validation, publish, pause, close, expiry, version history.
+- Search: PostgreSQL FTS read model fed by events, facets, autocomplete, trending.
+- Candidates: profile depth, skills, education, experience, secure document upload, completeness.
+- ATS: applications, guarded pipeline transitions, interviews, offers, onboarding event.
+- Universities: directory, programmes, cohorts, invite codes, privacy-thresholded analytics.
+- Career: passport, weighted readiness, milestones, sharing.
+- Notifications: in-app inbox, unread counts, preferences, email outbox.
+- Billing: versioned pricing, tax, discounts, quotes, subscriptions, invoices, signed webhook.
+- Gateway with health aggregation, merged OpenAPI, per-path failure isolation.
+- Web: design tokens, dark mode, home, jobs, job detail, companies, universities, students, pricing,
+  status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
+- Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
+
+## Delivered after the audit (2026-11-29)
+
+- Web session refresh middleware + refresh-on-401 in the action proxy; logout control; real applied-state.
+- **Referrals service** (port 4012): codes, invites, event-driven attribution, self-referral block, wallet/ledger, leaderboard.
+- **Salary intelligence service** (port 4013): submissions, job-salary ingestion, percentiles, privacy threshold.
+- 14 processes, 12 gateway services, 61/61 adversarial checks, 29/29 E2E.
+
+## Audit outcome (2026-11-29)
+
+- 55/55 adversarial checks pass after remediation.
+- 5 defects were found and fixed; 8 remain open (see [AUDIT_REPORT.md](AUDIT_REPORT.md) §3).
+- **Specification coverage ≈37%.** This is a hardened vertical slice, not the complete platform.
+
+## Active work (next)
+
+1. Candidate profile editor and CV studio (Sprints 05, 14).
+2. Saved searches, job alerts, recommendations (Sprint 08).
+3. Referral ledger and ambassador programme (Sprint 16).
+4. Salary intelligence and benchmarks (Sprint 19).
+5. Production deployment rehearsal, backup drill, load test (Sprints 40–43).
+
+## Gaps that must be closed before launch
+
+- Real payment provider credentials and reconciliation (mock only).
+- Email/SMS provider credentials (email outbox only).
+- Legal review: Nigeria NDPA, GDPR, UK GDPR, employment advertising rules.
+- University dataset licensing and importer execution.
+- Formal accessibility audit (WCAG 2.2 AA) and penetration test.
+- Backup restore drill and load test against the 4 GB profile.
+- Localisation packs and RTL audit.
+
+## Metrics of record
+
+| Metric | Value |
+| --- | --- |
+| Services running | 12 |
+| End-to-end checks | 29 passing |
+| Unit tests | 22 passing |
+| Public pages | 10 |
+| Authenticated surfaces | 3 (candidate, employer, ATS) |
+| Event types defined | 31 |
+| Database tables | 49 |
+| Production build | Passing — 18 routes, 103 kB shared JS |
+| Web routes verified | 12/12 returning 200 |

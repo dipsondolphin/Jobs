@@ -1,0 +1,210 @@
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { z } from "zod";
+import {
+  authHelpers, createDatabase, createService, createTokenVerifier, emitEvent, envInt, loadDotEnv,
+  newId, notFound, optionalEnv, parse, registerInbox, runMigrations, sharedTablesSQL,
+  startOutboxPublisher, createLogger, randomToken, badRequest,
+} from "@dexxa/kernel";
+
+loadDotEnv();
+const log = createLogger("career");
+const PORT = envInt("CAREER_PORT", 4008);
+const SCHEMA = "career";
+const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "migrations");
+
+const DEFAULT_MILESTONES: Array<[string, string, number]> = [
+  ["profile", "Complete professional profile", 15],
+  ["cv", "Create your first CV", 15],
+  ["assessment", "Complete a career assessment", 15],
+  ["mock_interview", "Complete a mock interview", 15],
+  ["apply", "Apply to a graduate opportunity", 20],
+  ["interview_ready", "Attend your first interview", 10],
+  ["employed", "Accept your first offer", 10],
+];
+
+const PASSPORT_SELECT = "SELECT user_id, institution_id, institution_name, programme, level, expected_graduation, " +
+  "readiness, visibility, created_at, updated_at FROM career.passports";
+
+async function main() {
+  const db = await createDatabase({ service: SCHEMA, dataDir: path.resolve("var/data/career") });
+  await runMigrations(db, migrationsDir, SCHEMA);
+  await db.exec(sharedTablesSQL(SCHEMA));
+
+  const issuer = optionalEnv("JWT_ISSUER") ?? "http://127.0.0.1:4001";
+  const identityUrl = optionalEnv("IDENTITY_URL") ?? "http://127.0.0.1:4001";
+  const internalSecret = optionalEnv("EVENT_SIGNING_SECRET") ?? "dev-only-secret";
+  const busUrl = optionalEnv("BUS_URL") ?? "http://127.0.0.1:4011";
+  const verifier = createTokenVerifier({ issuer, jwksUrl: identityUrl + "/.well-known/jwks.json" });
+  const publisher = startOutboxPublisher({ db, schema: SCHEMA, service: SCHEMA, busUrl, secret: internalSecret });
+
+  async function ensurePassport(userId: string) {
+    const existing = await db.query<any>(PASSPORT_SELECT + " WHERE user_id = $1", [userId]);
+    if (existing[0]) return existing[0];
+    await db.query("INSERT INTO career.passports (user_id) VALUES ($1) ON CONFLICT DO NOTHING", [userId]);
+    for (const [key, label, weight] of DEFAULT_MILESTONES) {
+      await db.query(
+        "INSERT INTO career.milestones (id, user_id, key, label, weight) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
+        [newId("ms"), userId, key, label, weight],
+      );
+    }
+    const rows = await db.query<any>(PASSPORT_SELECT + " WHERE user_id = $1", [userId]);
+    return rows[0];
+  }
+
+  async function recompute(userId: string) {
+    const rows = await db.query<any>(
+      "SELECT weight, status FROM career.milestones WHERE user_id = $1", [userId],
+    );
+    const total = rows.reduce((sum, r) => sum + r.weight, 0) || 1;
+    const done = rows.filter((r) => r.status === "completed").reduce((sum, r) => sum + r.weight, 0);
+    const readiness = Math.round((done / total) * 100);
+    await db.query("UPDATE career.passports SET readiness = $2, updated_at = now() WHERE user_id = $1", [userId, readiness]);
+    return readiness;
+  }
+
+  async function completeMilestone(userId: string, key: string) {
+    await ensurePassport(userId);
+    await db.query(
+      "UPDATE career.milestones SET status = 'completed', completed_at = COALESCE(completed_at, now()) WHERE user_id = $1 AND key = $2",
+      [userId, key],
+    );
+    return recompute(userId);
+  }
+
+  const service = await createService({
+    name: "career",
+    version: "1.0.0",
+    port: PORT,
+    description: "Student career passports, readiness scoring, milestones and career plans.",
+    checks: [{ name: "database", check: () => db.ping() }],
+    onShutdown: async () => { publisher.stop(); await db.close(); },
+    register: async (app) => {
+      const helpers = authHelpers(verifier);
+
+      registerInbox(app, {
+        db, schema: SCHEMA, secret: internalSecret, service: SCHEMA,
+        handlers: {
+          "user.registered": async (evt) => {
+            if (evt.payload.kind !== "student") return;
+            await ensurePassport(evt.payload.userId as string);
+          },
+          "application.submitted": async (evt) => {
+            await completeMilestone(evt.payload.candidateId as string, "apply");
+          },
+          "interview.scheduled": async (evt) => {
+            await completeMilestone(evt.payload.candidateId as string, "interview_ready");
+          },
+          "offer.accepted": async (evt) => {
+            await completeMilestone(evt.payload.candidateId as string, "employed");
+          },
+        },
+      });
+
+      app.get("/v1/career/passport", {
+        schema: { tags: ["career"], summary: "My career passport" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const passport = await ensurePassport(principal.userId);
+          await recompute(principal.userId);
+          const milestones = await db.query(
+            "SELECT key, label, weight, status, completed_at FROM career.milestones WHERE user_id = $1 ORDER BY weight DESC", [principal.userId],
+          );
+          const plan = await db.query("SELECT stage, goals FROM career.career_plans WHERE user_id = $1", [principal.userId]);
+          const fresh = await db.query<any>(PASSPORT_SELECT + " WHERE user_id = $1", [principal.userId]);
+          return {
+            passport: { ...fresh[0], readinessExplanation: "Readiness is the weighted share of completed career milestones. It is a preparation indicator, not a judgement of employability." },
+            milestones, careerPlan: plan[0] ?? null,
+          };
+        },
+      });
+
+      app.put("/v1/career/passport", {
+        schema: { tags: ["career"], summary: "Update passport academic details" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          await ensurePassport(principal.userId);
+          const input = parse(z.object({
+            institutionId: z.string().optional(),
+            institutionName: z.string().max(200).optional(),
+            programme: z.string().max(160).optional(),
+            level: z.string().max(60).optional(),
+            expectedGraduation: z.string().optional(),
+            visibility: z.enum(["private", "link", "public"]).optional(),
+          }), req.body);
+          await db.query(
+            "UPDATE career.passports SET institution_id = COALESCE($2, institution_id), institution_name = COALESCE($3, institution_name), " +
+              "programme = COALESCE($4, programme), level = COALESCE($5, level), expected_graduation = COALESCE($6::date, expected_graduation), " +
+              "visibility = COALESCE($7, visibility), updated_at = now() WHERE user_id = $1",
+            [principal.userId, input.institutionId ?? null, input.institutionName ?? null, input.programme ?? null,
+             input.level ?? null, input.expectedGraduation ?? null, input.visibility ?? null],
+          );
+          return { ok: true };
+        },
+      });
+
+      app.post("/v1/career/milestones/:key/complete", {
+        schema: { tags: ["career"], summary: "Mark a milestone complete" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const { key } = req.params as { key: string };
+          const readiness = await completeMilestone(principal.userId, key);
+          return { readiness };
+        },
+      });
+
+      app.post("/v1/career/passport/share", {
+        schema: { tags: ["career"], summary: "Create a shareable passport token" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const passport = await ensurePassport(principal.userId);
+          let token = passport.share_token;
+          if (!token) {
+            token = randomToken(18);
+            await db.query("UPDATE career.passports SET share_token = $2, visibility = 'link', updated_at = now() WHERE user_id = $1", [principal.userId, token]);
+            await db.transaction(async (tx) => {
+              await emitEvent(tx, SCHEMA, SCHEMA, {
+                type: "student.career_passport.created", aggregateType: "passport", aggregateId: principal.userId,
+                payload: { userId: principal.userId },
+              });
+            });
+          }
+          return { token, url: "/passport/" + token };
+        },
+      });
+
+      app.get("/v1/career/passport/public/:token", {
+        schema: { tags: ["career"], summary: "Public passport by share token", security: [] },
+        handler: async (req) => {
+          const { token } = req.params as { token: string };
+          const rows = await db.query<any>(PASSPORT_SELECT + " WHERE share_token = $1", [token]);
+          if (!rows[0] || rows[0].visibility === "private") throw notFound("Passport not available");
+          const milestones = await db.query(
+            "SELECT key, label, status FROM career.milestones WHERE user_id = $1", [rows[0].user_id],
+          );
+          return { passport: { ...rows[0], user_id: undefined }, milestones };
+        },
+      });
+
+      app.put("/v1/career/plan", {
+        schema: { tags: ["career"], summary: "Save a personalised career plan" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({
+            stage: z.enum(["year_1", "year_2", "penultimate", "final_year", "first_year_after", "first_five_years"]),
+            goals: z.array(z.object({ title: z.string().max(160), due: z.string().optional(), done: z.boolean().default(false) })).max(20),
+          }), req.body);
+          await db.query(
+            "INSERT INTO career.career_plans (id, user_id, stage, goals) VALUES ($1,$2,$3,$4::jsonb) " +
+              "ON CONFLICT (id) DO UPDATE SET goals = $4::jsonb, updated_at = now()",
+            [newId("plan"), principal.userId, input.stage, JSON.stringify(input.goals)],
+          );
+          return { ok: true };
+        },
+      });
+    },
+  });
+  service.app.log.info("career ready");
+}
+
+main().catch((err) => { log.error({ err }, "career failed to start"); process.exit(1); });
