@@ -1446,6 +1446,106 @@ async function main() {
         },
       });
 
+      app.get("/v1/org/assessment-templates", {
+        schema: { tags: ["assessments"], summary: "Assessment templates" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          return { templates: await db.query("SELECT id, title, description, duration_minutes, pass_score, jsonb_array_length(questions) AS question_count, created_at FROM ats.assessment_templates WHERE organisation_id = $1 ORDER BY created_at DESC", [principal.organisationId]) };
+        },
+      });
+
+      app.post("/v1/org/assessment-templates", {
+        schema: { tags: ["assessments"], summary: "Create an assessment template" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          const input = parse(z.object({
+            title: z.string().min(2).max(160), description: z.string().max(2000).optional(),
+            durationMinutes: z.number().int().min(5).max(240).default(30), passScore: z.number().int().min(0).max(100).default(60),
+            questions: z.array(z.object({ id: z.string().max(40), prompt: z.string().min(2).max(1000), type: z.enum(["single", "multiple", "boolean"]).default("single"), options: z.array(z.string().max(200)).max(10).default([]), answer: z.union([z.string(), z.array(z.string())]), points: z.number().int().min(1).max(10).default(1) })).min(1).max(100),
+          }), req.body);
+          const id = newId("atm");
+          await db.query("INSERT INTO ats.assessment_templates (id, organisation_id, title, description, duration_minutes, pass_score, questions, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)",
+            [id, principal.organisationId, input.title, input.description ?? null, input.durationMinutes, input.passScore, JSON.stringify(input.questions), principal.userId]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.get("/v1/org/assessment-attempts", {
+        schema: { tags: ["assessments"], summary: "Assessment attempts and results" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          return { attempts: await db.query("SELECT a.id, a.application_id, a.candidate_id, a.status, a.score, a.submitted_at, t.title FROM ats.assessment_attempts a JOIN ats.assessment_templates t ON t.id = a.template_id WHERE a.organisation_id = $1 ORDER BY a.created_at DESC", [principal.organisationId]) };
+        },
+      });
+
+      app.post("/v1/org/assessment-attempts", {
+        schema: { tags: ["assessments"], summary: "Invite a candidate to an assessment" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          const input = parse(z.object({ applicationId: z.string(), templateId: z.string() }), req.body);
+          const app = await db.query<any>("SELECT id, candidate_id, organisation_id FROM ats.applications WHERE id = $1", [input.applicationId]);
+          if (!app[0] || app[0].organisation_id !== principal.organisationId) throw forbidden("Not your application");
+          const template = await db.query<any>("SELECT id FROM ats.assessment_templates WHERE id = $1 AND organisation_id = $2", [input.templateId, principal.organisationId]);
+          if (!template[0]) throw notFound("Template not found");
+          const id = newId("atr");
+          await db.query("INSERT INTO ats.assessment_attempts (id, template_id, application_id, candidate_id, organisation_id) VALUES ($1,$2,$3,$4,$5)", [id, input.templateId, input.applicationId, app[0].candidate_id, principal.organisationId]);
+          reply.code(201);
+          return { id, status: "invited" };
+        },
+      });
+
+      app.get("/v1/assessments/me", {
+        schema: { tags: ["assessments"], summary: "My assessments" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          return { assessments: await db.query("SELECT a.id, a.status, a.score, a.started_at, a.submitted_at, t.title, t.duration_minutes, t.pass_score FROM ats.assessment_attempts a JOIN ats.assessment_templates t ON t.id = a.template_id WHERE a.candidate_id = $1 ORDER BY a.created_at DESC", [principal.userId]) };
+        },
+      });
+
+      app.post("/v1/assessments/:id/start", {
+        schema: { tags: ["assessments"], summary: "Start an assessment" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query<any>("SELECT a.*, t.questions, t.duration_minutes FROM ats.assessment_attempts a JOIN ats.assessment_templates t ON t.id = a.template_id WHERE a.id = $1", [(req.params as any).id]);
+          const attempt = rows[0];
+          if (!attempt || attempt.candidate_id !== principal.userId) throw forbidden("Not your assessment");
+          if (attempt.status === "completed") throw badRequest("Assessment already submitted");
+          await db.query("UPDATE ats.assessment_attempts SET status = 'in_progress', started_at = COALESCE(started_at, now()) WHERE id = $1", [attempt.id]);
+          const questions = (attempt.questions ?? []).map((question: any) => ({ id: question.id, prompt: question.prompt, type: question.type, options: question.options, points: question.points }));
+          return { id: attempt.id, questions, durationMinutes: attempt.duration_minutes, startedAt: attempt.started_at ?? new Date().toISOString() };
+        },
+      });
+
+      app.post("/v1/assessments/:id/submit", {
+        schema: { tags: ["assessments"], summary: "Submit assessment answers" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ answers: z.record(z.union([z.string(), z.array(z.string())])) }), req.body);
+          const rows = await db.query<any>("SELECT a.*, t.questions, t.pass_score FROM ats.assessment_attempts a JOIN ats.assessment_templates t ON t.id = a.template_id WHERE a.id = $1", [(req.params as any).id]);
+          const attempt = rows[0];
+          if (!attempt || attempt.candidate_id !== principal.userId) throw forbidden("Not your assessment");
+          if (attempt.status === "completed") throw badRequest("Assessment already submitted");
+          const questions = attempt.questions ?? [];
+          let earned = 0;
+          let total = 0;
+          for (const question of questions) {
+            total += Number(question.points ?? 1);
+            const given = input.answers[question.id];
+            const expected = question.answer;
+            const correct = Array.isArray(expected) ? Array.isArray(given) && expected.length === given.length && expected.every((value: string) => given.includes(value)) : String(given) === String(expected);
+            if (correct) earned += Number(question.points ?? 1);
+          }
+          const score = total > 0 ? Math.round((earned / total) * 100) : 0;
+          await db.query("UPDATE ats.assessment_attempts SET status = 'completed', score = $2, answers = $3::jsonb, submitted_at = now() WHERE id = $1", [attempt.id, score, JSON.stringify(input.answers)]);
+          return { score, passed: score >= Number(attempt.pass_score ?? 60) };
+        },
+      });
+
       app.post("/v1/interviews", {
         schema: { tags: ["ats"], summary: "Schedule an interview" },
         handler: async (req, reply) => {
