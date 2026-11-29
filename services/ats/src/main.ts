@@ -1133,6 +1133,48 @@ async function main() {
         },
       });
 
+      app.get("/v1/interviews/me", {
+        schema: { tags: ["interviews"], summary: "My upcoming interviews" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query(
+            "SELECT i.id, i.scheduled_at, i.mode, i.candidate_response, a.job_title, a.organisation_id FROM ats.interviews i " +
+              "JOIN ats.applications a ON a.id = i.application_id WHERE a.candidate_id = $1 AND i.scheduled_at >= now() - interval '1 day' ORDER BY i.scheduled_at",
+            [principal.userId],
+          );
+          return { interviews: rows };
+        },
+      });
+
+      app.get("/v1/applications/me/assessments", {
+        schema: { tags: ["applications"], summary: "My assessments across applications" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query(
+            "SELECT s.id, s.title, s.due_at, s.status, s.score, a.job_title, a.id AS application_id FROM ats.assessments s " +
+              "JOIN ats.applications a ON a.id = s.application_id WHERE a.candidate_id = $1 AND s.status <> 'submitted' ORDER BY s.due_at NULLS LAST",
+            [principal.userId],
+          );
+          return { assessments: rows };
+        },
+      });
+
+      app.get("/v1/applications/me/messages", {
+        schema: { tags: ["applications"], summary: "My application message threads" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query(
+            "SELECT t.id AS thread_id, t.application_id, a.job_title, " +
+              "(SELECT count(*)::int FROM ats.messages m WHERE m.thread_id = t.id AND m.read_at IS NULL AND m.sender_role <> 'candidate') AS unread, " +
+              "(SELECT body FROM ats.messages m WHERE m.thread_id = t.id ORDER BY created_at DESC LIMIT 1) AS last_message, " +
+              "(SELECT created_at FROM ats.messages m WHERE m.thread_id = t.id ORDER BY created_at DESC LIMIT 1) AS last_at " +
+              "FROM ats.message_threads t JOIN ats.applications a ON a.id = t.application_id WHERE t.candidate_id = $1 ORDER BY last_at DESC NULLS LAST",
+            [principal.userId],
+          );
+          return { threads: rows };
+        },
+      });
+
       app.post("/v1/interviews", {
         schema: { tags: ["ats"], summary: "Schedule an interview" },
         handler: async (req, reply) => {

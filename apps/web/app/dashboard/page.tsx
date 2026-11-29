@@ -17,13 +17,23 @@ export default async function DashboardPage() {
   if (!session) redirect("/login?next=/dashboard");
   const token = session.token;
 
-  const [applications, candidate, passport, notifications, saved] = await Promise.all([
+  const [applications, candidate, passport, notifications, saved, interviews, assessments, threads, savedJobsResult, referrals, passkeys] = await Promise.all([
     apiGetSafe<{ applications: any[] }>("/applications/me", { applications: [] }, { token }),
     apiGetSafe<any>("/candidates/me", { completeness: { score: 0, missing: [] }, profile: null, documents: [] }, { token }),
     apiGetSafe<any>("/career/passport", { passport: null, milestones: [] }, { token }),
     apiGetSafe<{ notifications: any[]; unread?: number }>("/notifications", { notifications: [] }, { token }),
     apiGetSafe<{ savedSearches: any[] }>("/search/saved", { savedSearches: [] }, { token }),
+    apiGetSafe<{ interviews: any[] }>("/interviews/me", { interviews: [] }, { token }),
+    apiGetSafe<{ assessments: any[] }>("/applications/me/assessments", { assessments: [] }, { token }),
+    apiGetSafe<{ threads: any[] }>("/applications/me/messages", { threads: [] }, { token }),
+    apiGetSafe<{ jobIds: string[] }>("/candidates/me/saved-jobs", { jobIds: [] }, { token }),
+    apiGetSafe<any>("/referrals/me", { referral: null }, { token }),
+    apiGetSafe<{ passkeys: any[] }>("/auth/passkeys", { passkeys: [] }, { token }),
   ]);
+  const savedJobDetails = (await Promise.all(savedJobsResult.jobIds.slice(0, 4).map((jobId) => apiGetSafe<any>("/jobs/" + jobId, { job: null })))).map((result) => result.job).filter(Boolean);
+  const salaryInsight = candidate.profile?.headline
+    ? await apiGetSafe<any>("/salaries/benchmark?title=" + encodeURIComponent(candidate.profile.headline) + "&country=" + (candidate.profile.country ?? "NG"), { suppressed: true }, { token })
+    : { suppressed: true };
 
   const unread = notifications.notifications.filter((n) => !n.read_at).length;
 
@@ -137,6 +147,40 @@ export default async function DashboardPage() {
             </ul>
           </section>
         </aside>
+      </div>
+      <div className="mt-6 grid gap-4 lg:grid-cols-3">
+        <section className="card p-5">
+          <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Upcoming interviews</h2>
+          {interviews.interviews.length === 0 ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>No interviews scheduled.</p> : interviews.interviews.slice(0, 4).map((interview) => (
+            <p key={interview.id} className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>{interview.job_title} · {new Date(interview.scheduled_at).toLocaleString("en-GB")}</p>
+          ))}
+        </section>
+        <section className="card p-5">
+          <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Assessments</h2>
+          {assessments.assessments.length === 0 ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>No pending assessments.</p> : assessments.assessments.slice(0, 4).map((assessment) => (
+            <p key={assessment.id} className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>{assessment.title} · {assessment.job_title}</p>
+          ))}
+        </section>
+        <section className="card p-5">
+          <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Messages</h2>
+          {threads.threads.length === 0 ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>No employer messages.</p> : threads.threads.slice(0, 4).map((thread) => (
+            <p key={thread.thread_id} className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>{thread.job_title} · {thread.unread > 0 ? thread.unread + " unread" : "read"}</p>
+          ))}
+        </section>
+        <section className="card p-5 lg:col-span-2">
+          <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Saved jobs</h2>
+          {savedJobDetails.length === 0 ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>Save jobs from any vacancy page.</p> : (
+            <ul className="mt-2 space-y-2">{savedJobDetails.map((job: any) => <li key={job.id} className="text-sm"><Link className="link" href={"/jobs/" + job.id}>{job.title}</Link> <span style={{ color: "var(--text-muted)" }}>· {job.companyName}</span></li>)}</ul>
+          )}
+        </section>
+        <section className="card p-5">
+          <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Salary insight</h2>
+          {salaryInsight?.suppressed ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>Add a headline and more data to see market pay.</p> : (
+            <p className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>Median {salaryInsight.median?.toLocaleString()} {salaryInsight.currency} · p75 {salaryInsight.p75?.toLocaleString()}</p>
+          )}
+          <p className="mt-2 text-xs" style={{ color: "var(--text-muted)" }}>Referral code: {referrals.referral?.code ?? "—"}{referrals.referral?.conversions ? " · " + referrals.referral.conversions + " conversions" : ""}</p>
+          <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>Passkeys: {passkeys.passkeys.length} · <Link className="link" href="/settings/security">manage security</Link></p>
+        </section>
       </div>
     </div>
   );

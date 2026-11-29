@@ -61,7 +61,7 @@
       "id": "CND",
       "name": "Candidate dashboard",
       "verdict": "PARTIAL",
-      "coveragePercent": 45,
+      "coveragePercent": 70,
       "implemented": "Applications list, statuses, profile completeness, career readiness milestones, notifications, unread count",
       "missing": "Recommended/recent/saved jobs, saved-job store, interview/assessment widgets, messages, recruiter invitations, skills gap, salary insights, referral stats, calendar, activity, security summary, subscription, document summary, widget customisation",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
