@@ -250,8 +250,8 @@ async function main() {
           requirePermission(principal, "settings.write");
           const input = parse(z.object({ slug: z.string().min(2).max(120), title: z.string().min(2).max(160), excerpt: z.string().max(400).optional(), body: z.string().min(10).max(50000), category: z.string().max(60).optional(), author: z.string().max(120).optional(), seoTitle: z.string().max(160).optional(), seoDescription: z.string().max(300).optional(), publish: z.boolean().default(false) }), req.body);
           const id = newId("post");
-          await db.query("INSERT INTO config.content_posts (id, slug, title, excerpt, body, category, author, status, seo_title, seo_description, published_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
-            [id, input.slug, input.title, input.excerpt ?? null, input.body, input.category ?? null, input.author ?? null, input.publish ? "published" : "draft", input.seoTitle ?? null, input.seoDescription ?? null, input.publish ? new Date().toISOString() : null]);
+          await db.query("INSERT INTO config.content_posts (id, slug, title, excerpt, body, category, author, status, approval_status, seo_title, seo_description, published_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+            [id, input.slug, input.title, input.excerpt ?? null, input.body, input.category ?? null, input.author ?? null, input.publish ? "published" : "draft", input.publish ? "approved" : "pending", input.seoTitle ?? null, input.seoDescription ?? null, input.publish ? new Date().toISOString() : null]);
           reply.code(201);
           return { id, status: input.publish ? "published" : "draft" };
         },
@@ -289,6 +289,26 @@ async function main() {
           const principal = await helpers.required(req);
           requirePermission(principal, "settings.write");
           return { versions: await db.query("SELECT version, created_at FROM config.content_post_versions WHERE post_id = $1 ORDER BY version DESC", [(req.params as any).id]) };
+        },
+      });
+
+      app.post("/v1/admin/content/posts/:id/approve", {
+        schema: { tags: ["content"], summary: "Approve and publish a post" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "settings.write");
+          await db.query("UPDATE config.content_posts SET approval_status = 'approved', status = 'published', published_at = coalesce(published_at, now()) WHERE id = $1", [(req.params as any).id]);
+          return { approved: true };
+        },
+      });
+
+      app.get("/v1/admin/content/analytics", {
+        schema: { tags: ["content"], summary: "Content analytics" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "settings.write");
+          const rows = await db.query<any>("SELECT count(*)::int AS total, count(*) FILTER (WHERE status = 'published')::int AS published, count(*) FILTER (WHERE status = 'scheduled')::int AS scheduled, count(*) FILTER (WHERE status = 'draft')::int AS drafts, count(*) FILTER (WHERE approval_status = 'pending')::int AS pending_approval FROM config.content_posts");
+          return rows[0] ?? {};
         },
       });
 
