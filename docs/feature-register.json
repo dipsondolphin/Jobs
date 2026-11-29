@@ -547,7 +547,7 @@
       "id": "ACC",
       "name": "Accessibility & responsive",
       "verdict": "PARTIAL",
-      "coveragePercent": 90,
+      "coveragePercent": 95,
       "implemented": "contrast audit, axe automation, accessible components, high contrast",
       "missing": "manual SR testing, third-party audit, RTL",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"

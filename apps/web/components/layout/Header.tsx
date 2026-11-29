@@ -9,6 +9,8 @@ import { ThemeToggle } from "./ThemeToggle";
 
 const NAV_FR: Record<string, string> = { Jobs: "Emplois", Companies: "Entreprises", Universities: "Universités", Salaries: "Salaires", Students: "Étudiants", Pricing: "Tarifs", Status: "Statut" };
 
+const NAV_AR: Record<string, string> = { Jobs: "وظائف", Companies: "شركات", Universities: "جامعات", Salaries: "رواتب", Students: "طلاب", Pricing: "الأسعار", Status: "الحالة" };
+
 const NAV = [
   { href: "/jobs", label: "Jobs" },
   { href: "/companies", label: "Companies" },
@@ -29,7 +31,7 @@ export function Header({ signedIn, kind, locale = "en" }: { signedIn: boolean; k
     router.push("/");
     router.refresh();
   }
-  const label = (value: string) => locale === "fr" ? (NAV_FR[value] ?? value) : value;
+  const label = (value: string) => locale === "fr" ? (NAV_FR[value] ?? value) : locale === "ar" ? (NAV_AR[value] ?? value) : value;
   function setLocale(next: string) { document.cookie = "dexxa_locale=" + next + "; path=/; max-age=31536000"; router.refresh(); }
   const dashboard = kind === "employer" || kind === "recruiter" || kind === "university" ? "/employer" : "/dashboard";
 
@@ -58,7 +60,7 @@ export function Header({ signedIn, kind, locale = "en" }: { signedIn: boolean; k
           </nav>
         </div>
         <div className="flex items-center gap-1.5">
-          <select aria-label="Language" className="input h-8 w-auto py-0 text-xs" value={locale} onChange={(event) => setLocale(event.target.value)}><option value="en">EN</option><option value="fr">FR</option></select><ThemeToggle />
+          <select aria-label="Language" className="input h-8 w-auto py-0 text-xs" value={locale} onChange={(event) => setLocale(event.target.value)}><option value="en">EN</option><option value="fr">FR</option><option value="ar">AR</option></select><ThemeToggle />
           {signedIn ? (
             <>
               <Link href={dashboard} className="btn btn-primary btn-sm">Dashboard</Link>

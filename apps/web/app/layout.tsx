@@ -23,10 +23,12 @@ const themeScript = `(function(){try{var t=localStorage.getItem('dexxa-theme')||
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const cookieStore = await cookies();
-  const locale = cookieStore.get("dexxa_locale")?.value === "fr" ? "fr" : "en";
+  const requested = cookieStore.get("dexxa_locale")?.value;
+  const locale = requested === "fr" || requested === "ar" ? requested : "en";
+  const direction = locale === "ar" ? "rtl" : "ltr";
   const session = await getSession();
   return (
-    <html lang={locale} suppressHydrationWarning>
+    <html lang={locale} dir={direction} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <link rel="preconnect" href="https://jobs.dexxabyte.com" />

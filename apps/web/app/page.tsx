@@ -12,8 +12,8 @@ import type { JobCardData, Organisation, SearchResponse } from "@/lib/types";
 export const revalidate = 60;
 
 export default async function HomePage() {
-  const locale = (await cookies()).get("dexxa_locale")?.value === "fr" ? "fr" : "en";
-  const copy = locale === "fr" ? { badge: "Approuvé par les employeurs et les universités", find: "Trouvez votre", next: "prochain emploi", sub: "Découvrez des opportunités, développez votre carrière et travaillez avec de grandes entreprises. Employeurs vérifiés, salaires transparents et un passeport de carrière qui vous suit du campus au conseil d’administration.", cta: "Voir les emplois", browse: "Parcourir les entreprises", live: "offres actives", trusted: "Employeurs vérifiés", free: "Aucun frais de candidature" } : { badge: "{copy.badge}", find: "Find Your", next: "Next Job", sub: "", cta: "Browse jobs", browse: "Browse companies", live: "live vacancies", trusted: "{copy.trusted}", free: "{copy.free}" };
+  const locale: string = (await cookies()).get("dexxa_locale")?.value === "fr" ? "fr" : (await cookies()).get("dexxa_locale")?.value === "ar" ? "ar" : "en";
+  const copy = locale === "ar" ? { badge: "موثوق من أصحاب العمل والجامعات", find: "اعثر على", next: "وظيفتك القادمة", sub: "اكتشف الفرص وطوّر مسارك المهني واعمل مع شركات رائدة. أصحاب عمل موثّقون ورواتب شفافة وجواز سفر مهني يرافقك من الجامعة إلى مجلس الإدارة.", cta: "تصفح الوظائف", browse: "تصفح الشركات", live: "وظيفة متاحة", trusted: "أصحاب عمل موثّقون", free: "لا رسوم للتقديم" } : locale === "fr" ? { badge: "Approuvé par les employeurs et les universités", find: "Trouvez votre", next: "prochain emploi", sub: "Découvrez des opportunités, développez votre carrière et travaillez avec de grandes entreprises. Employeurs vérifiés, salaires transparents et un passeport de carrière qui vous suit du campus au conseil d’administration.", cta: "Voir les emplois", browse: "Parcourir les entreprises", live: "offres actives", trusted: "Employeurs vérifiés", free: "Aucun frais de candidature" } : { badge: "{copy.badge}", find: "Find Your", next: "Next Job", sub: "", cta: "Browse jobs", browse: "Browse companies", live: "live vacancies", trusted: "{copy.trusted}", free: "{copy.free}" };
   const [search, companies] = await Promise.all([
     apiGetSafe<SearchResponse>("/search/jobs?limit=6&sort=recent", { jobs: [], facets: { employmentType: [], arrangement: [], experienceLevel: [], country: [], industry: [] }, total: 0, nextCursor: null }),
     apiGetSafe<{ organisations: Organisation[] }>("/employers?limit=6", { organisations: [] }),
@@ -34,7 +34,7 @@ export default async function HomePage() {
               <span style={{ color: "var(--brand-primary)" }}>{copy.next}</span>
             </h1>
             <p className="mt-4 max-w-lg text-base" style={{ color: "var(--text-secondary)" }}>
-              {copy.sub || "Discover opportunities, grow your career, and work with great companies. Verified employers, transparent salaries and a career passport that follows you from campus to boardroom."}
+              {copy.sub || copy.sub}
             </p>
             <div className="mt-6">
               <SearchBar large />
