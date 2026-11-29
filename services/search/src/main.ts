@@ -3,7 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 import {
   createDatabase, createService, createTokenVerifier, authHelpers, emitEvent, envInt, loadDotEnv,
-  optionalEnv, registerInbox, runMigrations, sharedTablesSQL, startOutboxPublisher,
+  optionalEnv, registerInbox, runMigrations, requirePermission, sharedTablesSQL, startOutboxPublisher,
   createLogger, decodeCursor, encodeCursor, newId, parse, unauthorized,
 } from "@dexxa/kernel";
 
@@ -24,7 +24,11 @@ interface SearchFilters {
   currency?: string;
   salaryPeriod?: string;
   visaSponsorship?: boolean;
+  relocationSupport?: boolean;
+  companyVerified?: boolean;
+  maxSalary?: number;
   graduateFriendly?: boolean;
+  tsQuery?: string;
   industry?: string;
   postedWithinHours?: number;
   sort?: "relevance" | "recent" | "salary";
@@ -35,7 +39,8 @@ function buildWhere(f: SearchFilters): { clause: string; params: unknown[] } {
   const parts: string[] = [];
   const add = (sql: string, value: unknown) => { params.push(value); parts.push(sql.replace("$?", "$" + params.length)); };
 
-  if (f.q) add("d.search_vector @@ websearch_to_tsquery('simple', $?)", f.q);
+  if (f.tsQuery) add("d.search_vector @@ to_tsquery('simple', $?)", f.tsQuery);
+  else if (f.q) add("d.search_vector @@ websearch_to_tsquery('simple', $?)", f.q);
   if (f.country) add("d.country = $?", f.country);
   if (f.city) add("lower(d.city) = lower($?)", f.city);
   if (f.remote === true) parts.push("d.is_remote = true");
@@ -46,11 +51,44 @@ function buildWhere(f: SearchFilters): { clause: string; params: unknown[] } {
   if (f.currency) add("d.currency = $?", f.currency);
   if (f.salaryPeriod) add("d.salary_period = $?", f.salaryPeriod);
   if (f.visaSponsorship) parts.push("d.visa_sponsorship = true");
+  if (f.relocationSupport) parts.push("(d.payload->>'relocationSupport')::boolean = true");
+  if (f.companyVerified) parts.push("d.company_verified = true");
+  if (f.maxSalary !== undefined) add("COALESCE(d.salary_min, d.salary_max) <= $?", f.maxSalary);
   if (f.graduateFriendly) parts.push("d.is_graduate_friendly = true");
   if (f.postedWithinHours) add("d.posted_at > now() - ($? || ' hours')::interval", String(f.postedWithinHours));
   parts.push("(d.closes_at IS NULL OR d.closes_at > now())");
 
   return { clause: "WHERE " + parts.join(" AND "), params };
+}
+
+const SYNONYM_SEED: Array<[string, string[]]> = [
+  ["developer", ["engineer", "programmer", "software engineer"]],
+  ["engineer", ["developer", "programmer"]],
+  ["software engineer", ["developer", "engineer"]],
+  ["dev", ["developer", "engineer"]],
+  ["accountant", ["accounting", "finance"]],
+  ["finance", ["accountant", "accounting"]],
+  ["sales", ["business development", "account executive"]],
+  ["nurse", ["nursing", "clinician"]],
+  ["driver", ["chauffeur", "logistics"]],
+  ["teacher", ["tutor", "educator"]],
+  ["designer", ["ux", "ui", "product designer"]],
+  ["product manager", ["product owner", "pm"]],
+  ["marketer", ["marketing", "growth"]],
+  ["hr", ["human resources", "people"]],
+  ["data analyst", ["analytics", "business intelligence"]],
+  ["devops", ["sre", "platform engineer", "infrastructure"]],
+];
+
+function levenshtein(a: string, b: string): number {
+  const rows = a.length + 1; const cols = b.length + 1;
+  const matrix = Array.from({ length: rows }, () => new Array<number>(cols).fill(0));
+  for (let i = 1; i < rows; i++) matrix[i]![0] = i;
+  for (let j = 1; j < cols; j++) matrix[0]![j] = j;
+  for (let i = 1; i < rows; i++) for (let j = 1; j < cols; j++) {
+    matrix[i]![j] = Math.min(matrix[i - 1]![j]! + 1, matrix[i]![j - 1]! + 1, matrix[i - 1]![j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+  }
+  return matrix[rows - 1]![cols - 1]!;
 }
 
 async function main() {
@@ -62,6 +100,10 @@ async function main() {
   const identityUrl = optionalEnv("IDENTITY_URL") ?? "http://127.0.0.1:4001";
   const internalSecret = optionalEnv("EVENT_SIGNING_SECRET") ?? "dev-only-secret";
   const busUrl = optionalEnv("BUS_URL") ?? "http://127.0.0.1:4011";
+  for (const [term, expansion] of SYNONYM_SEED) {
+    await db.query("INSERT INTO search.synonyms (id, term, expansion) VALUES ($1,$2,$3) ON CONFLICT (term, locale) DO NOTHING", [newId("syn"), term, expansion]);
+  }
+
   const verifier = createTokenVerifier({ issuer, jwksUrl: identityUrl + "/.well-known/jwks.json" });
   const publisher = startOutboxPublisher({ db, schema: SCHEMA, service: SCHEMA, busUrl, secret: internalSecret });
 
@@ -125,6 +167,56 @@ async function main() {
               [evt.payload.organisationId, evt.payload.name ?? "Employer", Boolean(evt.payload.verified)],
             );
           },
+        },
+      });
+
+      app.get("/v1/admin/search/synonyms", {
+        schema: { tags: ["admin"], summary: "Search synonym dictionary" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.config");
+          return { synonyms: await db.query("SELECT id, term, expansion, locale FROM search.synonyms ORDER BY term") };
+        },
+      });
+
+      app.post("/v1/admin/search/synonyms", {
+        schema: { tags: ["admin"], summary: "Create or replace a synonym" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.config");
+          const input = parse(z.object({ term: z.string().min(2).max(60), expansion: z.array(z.string().min(2).max(60)).min(1).max(10), locale: z.string().min(2).max(10).default("en") }), req.body);
+          await db.query(
+            "INSERT INTO search.synonyms (id, term, expansion, locale) VALUES ($1,$2,$3,$4) ON CONFLICT (term, locale) DO UPDATE SET expansion = $3",
+            [newId("syn"), input.term.toLowerCase(), input.expansion.map((value) => value.toLowerCase()), input.locale]);
+          reply.code(201);
+          return { term: input.term.toLowerCase(), expansion: input.expansion };
+        },
+      });
+
+      app.get("/v1/admin/search/ranking", {
+        schema: { tags: ["admin"], summary: "Ranking weights" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.config");
+          const rows = await db.query<any>("SELECT weights FROM search.ranking_config LIMIT 1");
+          return { weights: rows[0]?.weights ?? { title: 1.0, company: 0.6, description: 0.3, recencyBoost: 0.15, recencyDays: 14 } };
+        },
+      });
+
+      app.put("/v1/admin/search/ranking", {
+        schema: { tags: ["admin"], summary: "Update ranking weights" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.config");
+          const input = parse(z.object({
+            title: z.number().min(0).max(5).default(1), company: z.number().min(0).max(5).default(0.6),
+            description: z.number().min(0).max(5).default(0.3), recencyBoost: z.number().min(0).max(2).default(0.15),
+            recencyDays: z.number().int().min(1).max(365).default(14),
+          }), req.body);
+          await db.query(
+            "INSERT INTO search.ranking_config (id, weights) VALUES ('default', $1::jsonb) ON CONFLICT (id) DO UPDATE SET weights = $1::jsonb, updated_at = now()",
+            [JSON.stringify(input)]);
+          return { weights: input };
         },
       });
 
@@ -257,8 +349,36 @@ async function main() {
             graduateFriendly: q.graduateFriendly === "true",
             industry: q.industry,
             postedWithinHours: q.postedWithinHours ? Number(q.postedWithinHours) : undefined,
+            relocationSupport: q.relocationSupport === "true",
+            companyVerified: q.companyVerified === "true",
+            maxSalary: q.maxSalary ? Number(q.maxSalary) : undefined,
             sort: (q.sort as SearchFilters["sort"]) ?? "relevance",
           };
+          if (filters.q) {
+            const synonyms = await db.query<any>("SELECT term, expansion FROM search.synonyms WHERE locale = 'en'");
+            const map = new Map<string, string[]>();
+            for (const row of synonyms) map.set(String(row.term).toLowerCase(), (row.expansion ?? []).map((value: string) => value.toLowerCase()));
+            const vocabRows = await db.query<any>("SELECT DISTINCT lower(x.word) AS word FROM search.job_documents d, LATERAL regexp_split_to_table(d.title, '\\s+') AS x(word) LIMIT 2000").catch(() => []);
+            const vocabulary = vocabRows.map((row: any) => String(row.word)).filter((word: string) => word.length > 3);
+            const terms = filters.q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
+            const expandedTerms = terms.map((term) => {
+              let corrected = term;
+              if (vocabulary.length && !vocabulary.includes(term)) {
+                let best = term; let distance = 3;
+                for (const candidate of vocabulary) {
+                  const current = levenshtein(term, candidate);
+                  if (current < distance) { distance = current; best = candidate; }
+                }
+                if (distance <= 2) corrected = best;
+              }
+              const alternatives = [corrected, ...(map.get(corrected) ?? [])];
+              return "(" + Array.from(new Set(alternatives)).map((value) => value.replace(/[^a-z0-9]/g, "")).filter((value) => value.length > 1).map((value) => value + ":*").join(" | ") + ")";
+            }).filter((value) => value !== "()");
+            if (expandedTerms.length) {
+              filters.tsQuery = expandedTerms.join(" & ");
+              filters.q = undefined;
+            }
+          }
           const limit = Math.min(Number(q.limit) || 20, 50);
           const cursor = decodeCursor<{ offset: number }>(q.cursor);
           const offset = cursor?.offset ?? 0;
@@ -267,8 +387,8 @@ async function main() {
           const orderBy =
             filters.sort === "recent" ? "d.posted_at DESC"
             : filters.sort === "salary" ? "COALESCE(d.salary_max, d.salary_min) DESC NULLS LAST, d.posted_at DESC"
-            : filters.q
-              ? "ts_rank_cd(d.search_vector, websearch_to_tsquery('simple', $1)) DESC, d.company_verified DESC, d.posted_at DESC"
+            : (filters.tsQuery || filters.q)
+              ? "ts_rank_cd(d.search_vector, to_tsquery('simple', $1)) DESC, d.company_verified DESC, d.posted_at DESC"
               : "d.company_verified DESC, d.posted_at DESC";
 
           const rows = await db.query<any>(
