@@ -954,6 +954,12 @@ async function main() {
   const reviewFinalList = reviewOrg ? await call("GET", "/employers/" + reviewOrg + "/reviews") : { status: 0 };
   check("A208", "high", "review disputes can be filed and resolved", dispute.status === 201 && disputeList.status === 200 && resolved.status === 200 && !(reviewFinalList.body?.reviews ?? []).some((item) => item.id === reviewCreate.body?.reviewId), JSON.stringify({ dispute: dispute.status, resolved: resolved.status }));
 
+  const ratingConfig = reviewOrg ? await call("PUT", "/employers/" + reviewOrg + "/reviews/config", { weights: { workLifeBalance: 2, compensation: 1, management: 1, careerGrowth: 1 }, minReviews: 2 }, atsToken) : { status: 0 };
+  const ratingConfigRead = reviewOrg ? await call("GET", "/employers/" + reviewOrg + "/reviews/config") : { status: 0 };
+  check("A209", "medium", "rating configuration persists", ratingConfig.status === 200 && ratingConfigRead.status === 200 && ratingConfigRead.body?.minReviews === 2, JSON.stringify({ put: ratingConfig.status, min: ratingConfigRead.body?.minReviews }));
+  const anomalies = await call("GET", "/admin/review-anomalies", undefined, cfgToken);
+  check("A210", "medium", "review anomaly detection responds", anomalies.status === 200 && Array.isArray(anomalies.body?.anomalies), anomalies.status);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

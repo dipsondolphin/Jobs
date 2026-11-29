@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SessionList } from "@/components/settings/SessionList";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { PasskeyManager } from "./PasskeyManager";
@@ -15,6 +16,7 @@ export default async function SecuritySettingsPage() {
       <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--text-primary)" }}>Security</h1>
       <p className="mt-1 text-sm" style={{ color: "var(--text-muted)" }}>Passkeys let you sign in with your device instead of a password.</p>
       <PasskeyManager />
+      <SessionList />
     </div>
   );
 }
