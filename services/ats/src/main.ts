@@ -1175,6 +1175,64 @@ async function main() {
         },
       });
 
+      app.post("/v1/org/invitations", {
+        schema: { tags: ["ats"], summary: "Invite a candidate to apply" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          const input = parse(z.object({ candidateId: z.string().min(2), jobId: z.string().optional(), jobTitle: z.string().min(2).max(160), message: z.string().max(1000).optional() }), req.body);
+          const id = newId("inv");
+          await db.query("INSERT INTO ats.recruiter_invitations (id, organisation_id, candidate_id, job_id, job_title, message, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+            [id, principal.organisationId, input.candidateId, input.jobId ?? null, input.jobTitle, input.message ?? null, principal.userId]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.get("/v1/org/invitations", {
+        schema: { tags: ["ats"], summary: "Invitations sent by my organisation" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          return { invitations: await db.query("SELECT id, candidate_id, job_id, job_title, message, status, created_at FROM ats.recruiter_invitations WHERE organisation_id = $1 ORDER BY created_at DESC", [principal.organisationId]) };
+        },
+      });
+
+      app.get("/v1/invitations/me", {
+        schema: { tags: ["invitations"], summary: "My recruiter invitations" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          return { invitations: await db.query("SELECT id, organisation_id, job_id, job_title, message, status, created_at FROM ats.recruiter_invitations WHERE candidate_id = $1 ORDER BY created_at DESC", [principal.userId]) };
+        },
+      });
+
+      app.post("/v1/invitations/:id/respond", {
+        schema: { tags: ["invitations"], summary: "Accept or decline an invitation" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ action: z.enum(["accept", "decline"]) }), req.body);
+          const rows = await db.query<any>("SELECT * FROM ats.recruiter_invitations WHERE id = $1 AND candidate_id = $2", [(req.params as any).id, principal.userId]);
+          const invitation = rows[0];
+          if (!invitation) throw notFound("Invitation not found");
+          if (invitation.status !== "pending") throw badRequest("Invitation already answered");
+          await db.transaction(async (tx) => {
+            await tx.query("UPDATE ats.recruiter_invitations SET status = $2, responded_at = now() WHERE id = $1", [invitation.id, input.action === "accept" ? "accepted" : "declined"]);
+            if (input.action === "accept" && invitation.job_id) {
+              await tx.query(
+                "INSERT INTO ats.applications (id, job_id, job_title, organisation_id, candidate_id, status, stage, source, cover_letter) " +
+                  "VALUES ($1,$2,$3,$4,$5,'submitted','applied','invitation',$6) ON CONFLICT (job_id, candidate_id) DO NOTHING",
+                [newId("app"), invitation.job_id, invitation.job_title, invitation.organisation_id, principal.userId, "Application via recruiter invitation"],
+              );
+              await emitEvent(tx, SCHEMA, SCHEMA, {
+                type: "application.submitted", aggregateType: "application", aggregateId: invitation.job_id,
+                payload: { jobId: invitation.job_id, candidateId: principal.userId, organisationId: invitation.organisation_id, jobTitle: invitation.job_title, source: "invitation" },
+              });
+            }
+          });
+          return { id: invitation.id, status: input.action === "accept" ? "accepted" : "declined" };
+        },
+      });
+
       app.post("/v1/interviews", {
         schema: { tags: ["ats"], summary: "Schedule an interview" },
         handler: async (req, reply) => {

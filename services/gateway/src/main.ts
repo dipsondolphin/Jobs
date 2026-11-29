@@ -30,6 +30,7 @@ const ROUTES: Array<{ prefix: string; service: ServiceName; strip: string }> = [
   { prefix: "/api/v1/organisations", service: "jobs", strip: "/api/v1/organisations" },
   { prefix: "/api/v1/jobs", service: "jobs", strip: "/api/v1/jobs" },
   { prefix: "/api/v1/applications", service: "ats", strip: "/api/v1/applications" },
+  { prefix: "/api/v1/invitations", service: "ats", strip: "/api/v1/invitations" },
   { prefix: "/api/v1/interviews", service: "ats", strip: "/api/v1/interviews" },
   { prefix: "/api/v1/offers", service: "ats", strip: "/api/v1/offers" },
   { prefix: "/api/v1/org/questions", service: "jobs", strip: "/api/v1/org/questions" },

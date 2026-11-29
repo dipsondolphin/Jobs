@@ -918,6 +918,12 @@ async function main() {
   const reportJob = flowJob.body?.job?.id ? await call("POST", "/jobs/" + flowJob.body.job.id + "/report", { reason: "misleading" }, atsCandidateToken) : { status: 0 };
   check("A198", "medium", "vacancies can be reported", reportJob.status === 201, reportJob.status);
 
+  // ── candidate dashboard / invitations
+  const invitation = await call("POST", "/org/invitations", { candidateId: "usr_audit_invitee", jobTitle: "Audit Invitation", message: "Please apply" }, atsToken);
+  check("A199", "medium", "recruiters can invite candidates", invitation.status === 201, invitation.status);
+  const myInvitations = await call("GET", "/invitations/me", undefined, atsCandidateToken);
+  check("A200", "medium", "candidate invitation inbox responds", myInvitations.status === 200 && Array.isArray(myInvitations.body?.invitations), myInvitations.status);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

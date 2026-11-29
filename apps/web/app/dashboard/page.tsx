@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/dashboard/StatusBadge";
 import { MilestoneList } from "@/components/dashboard/MilestoneList";
 import { timeAgo } from "@/lib/format";
 import { SavedSearches } from "@/components/dashboard/SavedSearches";
+import { InvitationActions } from "@/components/dashboard/InvitationActions";
 
 export const metadata: Metadata = { title: "Candidate dashboard" };
 export const dynamic = "force-dynamic";
@@ -17,7 +18,7 @@ export default async function DashboardPage() {
   if (!session) redirect("/login?next=/dashboard");
   const token = session.token;
 
-  const [applications, candidate, passport, notifications, saved, interviews, assessments, threads, savedJobsResult, referrals, passkeys] = await Promise.all([
+  const [applications, candidate, passport, notifications, saved, interviews, assessments, threads, savedJobsResult, referrals, passkeys, invitations] = await Promise.all([
     apiGetSafe<{ applications: any[] }>("/applications/me", { applications: [] }, { token }),
     apiGetSafe<any>("/candidates/me", { completeness: { score: 0, missing: [] }, profile: null, documents: [] }, { token }),
     apiGetSafe<any>("/career/passport", { passport: null, milestones: [] }, { token }),
@@ -29,7 +30,10 @@ export default async function DashboardPage() {
     apiGetSafe<{ jobIds: string[] }>("/candidates/me/saved-jobs", { jobIds: [] }, { token }),
     apiGetSafe<any>("/referrals/me", { referral: null }, { token }),
     apiGetSafe<{ passkeys: any[] }>("/auth/passkeys", { passkeys: [] }, { token }),
+    apiGetSafe<{ invitations: any[] }>("/invitations/me", { invitations: [] }, { token }),
   ]);
+  const topSkill = candidate.skills?.[0]?.skill ?? candidate.profile?.headline?.split(" ")[0];
+  const recommendations = topSkill ? await apiGetSafe<{ jobs: any[] }>("/search/jobs?q=" + encodeURIComponent(topSkill) + "&limit=4", { jobs: [] }, { token }) : { jobs: [] };
   const savedJobDetails = (await Promise.all(savedJobsResult.jobIds.slice(0, 4).map((jobId) => apiGetSafe<any>("/jobs/" + jobId, { job: null })))).map((result) => result.job).filter(Boolean);
   const salaryInsight = candidate.profile?.headline
     ? await apiGetSafe<any>("/salaries/benchmark?title=" + encodeURIComponent(candidate.profile.headline) + "&country=" + (candidate.profile.country ?? "NG"), { suppressed: true }, { token })
@@ -180,6 +184,30 @@ export default async function DashboardPage() {
           )}
           <p className="mt-2 text-xs" style={{ color: "var(--text-muted)" }}>Referral code: {referrals.referral?.code ?? "—"}{referrals.referral?.conversions ? " · " + referrals.referral.conversions + " conversions" : ""}</p>
           <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>Passkeys: {passkeys.passkeys.length} · <Link className="link" href="/settings/security">manage security</Link></p>
+        </section>
+        <section className="card p-5 lg:col-span-2">
+          <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Recommended jobs</h2>
+          {recommendations.jobs.length === 0 ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>Add skills to unlock recommendations.</p> : (
+            <ul className="mt-2 space-y-2">{recommendations.jobs.map((job: any) => <li key={job.id} className="text-sm"><Link className="link" href={"/jobs/" + job.id}>{job.title}</Link> <span style={{ color: "var(--text-muted)" }}>· {job.companyName} · {job.location?.city ?? job.location?.country ?? ""}</span></li>)}</ul>
+          )}
+        </section>
+        <section className="card p-5">
+          <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Invitations</h2>
+          {invitations.invitations.length === 0 ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>No recruiter invitations.</p> : invitations.invitations.slice(0, 4).map((invitation) => (
+            <div key={invitation.id} className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>
+              <p>{invitation.job_title}</p>
+              {invitation.status === "pending" ? <InvitationActions invitationId={invitation.id} /> : <span className="text-xs" style={{ color: "var(--text-muted)" }}>{invitation.status}</span>}
+            </div>
+          ))}
+        </section>
+        <section className="card p-5">
+          <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Documents</h2>
+          {(candidate.documents ?? []).length === 0 ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>Upload a CV in the document studio.</p> : (candidate.documents ?? []).slice(0, 4).map((document: any) => <p key={document.id} className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>{document.filename} · {document.kind}</p>)}
+          <Link href="/cv" className="link mt-2 inline-block text-xs">Open document studio</Link>
+        </section>
+        <section className="card p-5 lg:col-span-2">
+          <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Recent activity</h2>
+          {notifications.notifications.length === 0 ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>No recent activity.</p> : notifications.notifications.slice(0, 5).map((item: any) => <p key={item.id} className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>{item.title}</p>)}
         </section>
       </div>
     </div>
