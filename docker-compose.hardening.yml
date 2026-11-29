@@ -1,0 +1,33 @@
+services:
+  gateway:
+    pids_limit: 256
+  identity:
+    pids_limit: 256
+  employers:
+    pids_limit: 256
+  jobs:
+    pids_limit: 256
+  search:
+    pids_limit: 256
+  candidates:
+    pids_limit: 256
+  ats:
+    pids_limit: 256
+  universities:
+    pids_limit: 256
+  career:
+    pids_limit: 256
+  notifications:
+    pids_limit: 256
+  billing:
+    pids_limit: 256
+  bus:
+    pids_limit: 256
+  referrals:
+    pids_limit: 256
+  salaries:
+    pids_limit: 256
+  config:
+    pids_limit: 256
+  web:
+    pids_limit: 256
