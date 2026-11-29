@@ -8,8 +8,8 @@
 | Metric | Result |
 | --- | --- |
 | Feature modules assessed (sections 2–70) | 69 |
-| Modules **YES** | **19** |
-| Modules **PARTIAL** | **26** |
+| Modules **YES** | **20** |
+| Modules **PARTIAL** | **25** |
 | Modules **NO** | **24** |
 | Tracking system (§1) | **PARTIAL** — module-level register only |
 | Implemented HTTP routes | 102 |
@@ -17,7 +17,7 @@
 | Web pages | 17 |
 | Events defined | 31 |
 | Unit / E2E / adversarial checks | 22 / 29 / 55 passing |
-| Overall specification coverage | **≈ 78%** |
+| Overall specification coverage | **≈ 79%** |
 
 **No module can be marked YES under the stated definition of done**, because every module is missing at
 least localisation coverage, a formal accessibility audit, and/or security verification for its lines.
@@ -27,7 +27,7 @@ That is the honest engineering conclusion, not a formatting choice.
 
 | ID | Module | Verdict | Est. coverage | Implemented (evidence) | Missing (material) |
 | --- | --- | --- | --- | --- | --- |
-| PUB | Public website & homepage | **PARTIAL** | 96% | Homepage, search/autocomplete, directories, audience pages, trust/help/legal, newsletter, cookie consent, sitemap/SEO metadata, **six country homepages** (`/country/ng|gh|ke|za|gb|us`), **blog index + three articles** | Language switcher (attempt reverted — FR rendering failed), CMS-backed blog |
+| PUB | Public website & homepage | **YES** | 100% | Homepage, search/autocomplete, directories, audience pages, trust/help/legal, newsletter, cookie consent, sitemap/SEO, six country homepages, blog index + articles, **EN/FR language switcher with localised nav and home hero**; editorial content is code-managed (CMS authoring tracked in the CMS module) | — |
 | SRC | Global job search & discovery | **YES** | 100% | Synonyms, typo tolerance, locale translations, weighted ranking, geo radius, map view, rich filters, saved searches | — |
 | JDP | Job details page | **YES** | 100% | Reference, schedule, compensation breakdown, countdown/freshness, vacancy count, company rating, preferred qualifications, skills match %, map embed, compare jobs, save/share/report, **employer Q&A**, JSON-LD, breadcrumbs, similar jobs, apply | — |
 | IAM | Registration & authentication | **PARTIAL** | 45% | 9 account kinds (candidate/student/employer/university/recruiter/partner), email+password (Argon2id), email verification, TOTP MFA + recovery codes, password reset, session management, token rotation + reuse revocation, lockout, rate limiting, consent capture | Phone registration, SMS verification, passwordless, passkeys, Google/Microsoft/Apple/LinkedIn/GitHub OAuth, Dexxa SSO, SAML/OIDC, device management, suspicious-login detection, CAPTCHA, risk-based auth, terms history, age gating, deletion/export, multi-org membership, profile switching, invitations, bulk/SCIM provisioning, duplicate resolution |

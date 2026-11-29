@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import type { Metadata, Viewport } from "next";
 import { CookieConsent } from "@/components/marketing/CookieConsent";
 import { Inter } from "next/font/google";
@@ -21,9 +22,11 @@ export const viewport: Viewport = { themeColor: "#6d28d9", width: "device-width"
 const themeScript = `(function(){try{var t=localStorage.getItem('dexxa-theme')||'system';var d=t==='dark'||t==='contrast'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.classList.toggle('dark',d);try{var den=localStorage.getItem('dexxa-density')||'standard';document.documentElement.setAttribute('data-density',den);}catch(e){}}catch(e){}})();`;
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const cookieStore = await cookies();
+  const locale = cookieStore.get("dexxa_locale")?.value === "fr" ? "fr" : "en";
   const session = await getSession();
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <link rel="preconnect" href="https://jobs.dexxabyte.com" />
@@ -31,7 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body className={inter.variable} style={{ fontFamily: "var(--font-primary)" }}>
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm">Skip to content</a>
-        <Header signedIn={Boolean(session)} kind={session?.user.kind} />
+        <Header signedIn={Boolean(session)} kind={session?.user.kind} locale={locale} />
         <main id="main">{children}</main>
         <Footer />
       </body>

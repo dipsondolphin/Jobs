@@ -5,12 +5,15 @@ import { JobCard } from "@/components/jobs/JobCard";
 import { CategoryGrid } from "@/components/CategoryGrid";
 import { PromoCarousel } from "@/components/PromoCarousel";
 import { CompanyLogo } from "@/components/Logo";
+import { cookies } from "next/headers";
 import { apiGetSafe } from "@/lib/api";
 import type { JobCardData, Organisation, SearchResponse } from "@/lib/types";
 
 export const revalidate = 60;
 
 export default async function HomePage() {
+  const locale = (await cookies()).get("dexxa_locale")?.value === "fr" ? "fr" : "en";
+  const copy = locale === "fr" ? { badge: "Approuvé par les employeurs et les universités", find: "Trouvez votre", next: "prochain emploi", sub: "Découvrez des opportunités, développez votre carrière et travaillez avec de grandes entreprises. Employeurs vérifiés, salaires transparents et un passeport de carrière qui vous suit du campus au conseil d’administration.", cta: "Voir les emplois", browse: "Parcourir les entreprises", live: "offres actives", trusted: "Employeurs vérifiés", free: "Aucun frais de candidature" } : { badge: "{copy.badge}", find: "Find Your", next: "Next Job", sub: "", cta: "Browse jobs", browse: "Browse companies", live: "live vacancies", trusted: "{copy.trusted}", free: "{copy.free}" };
   const [search, companies] = await Promise.all([
     apiGetSafe<SearchResponse>("/search/jobs?limit=6&sort=recent", { jobs: [], facets: { employmentType: [], arrangement: [], experienceLevel: [], country: [], industry: [] }, total: 0, nextCursor: null }),
     apiGetSafe<{ organisations: Organisation[] }>("/employers?limit=6", { organisations: [] }),
@@ -27,17 +30,17 @@ export default async function HomePage() {
           <div>
             <span className="badge badge-brand">Trusted by employers and universities</span>
             <h1 className="mt-4 text-4xl font-bold leading-[1.1] tracking-tight md:text-5xl" style={{ color: "var(--text-primary)" }}>
-              Find Your<br />
-              <span style={{ color: "var(--brand-primary)" }}>Next Job</span>
+              {copy.find}<br />
+              <span style={{ color: "var(--brand-primary)" }}>{copy.next}</span>
             </h1>
             <p className="mt-4 max-w-lg text-base" style={{ color: "var(--text-secondary)" }}>
-              Discover opportunities, grow your career, and work with great companies. Verified employers, transparent salaries and a career passport that follows you from campus to boardroom.
+              {copy.sub || "Discover opportunities, grow your career, and work with great companies. Verified employers, transparent salaries and a career passport that follows you from campus to boardroom."}
             </p>
             <div className="mt-6">
               <SearchBar large />
             </div>
             <div className="mt-6 flex flex-wrap gap-x-8 gap-y-3 text-xs" style={{ color: "var(--text-muted)" }}>
-              <div className="flex items-center gap-1.5"><Briefcase size={14} />{search.total} live vacancies</div>
+              <div className="flex items-center gap-1.5"><Briefcase size={14} />{search.total} {copy.live}</div>
               <div className="flex items-center gap-1.5"><BadgeCheck size={14} />Verification-first employers</div>
               <div className="flex items-center gap-1.5"><ShieldCheck size={14} />No fees to apply, ever</div>
             </div>

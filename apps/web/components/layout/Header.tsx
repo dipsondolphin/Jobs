@@ -7,6 +7,8 @@ import { Menu, X, BriefcaseBusiness } from "lucide-react";
 import clsx from "clsx";
 import { ThemeToggle } from "./ThemeToggle";
 
+const NAV_FR: Record<string, string> = { Jobs: "Emplois", Companies: "Entreprises", Universities: "Universités", Salaries: "Salaires", Students: "Étudiants", Pricing: "Tarifs", Status: "Statut" };
+
 const NAV = [
   { href: "/jobs", label: "Jobs" },
   { href: "/companies", label: "Companies" },
@@ -17,7 +19,7 @@ const NAV = [
   { href: "/status", label: "Status" },
 ];
 
-export function Header({ signedIn, kind }: { signedIn: boolean; kind?: string }) {
+export function Header({ signedIn, kind, locale = "en" }: { signedIn: boolean; kind?: string; locale?: string }) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -27,6 +29,8 @@ export function Header({ signedIn, kind }: { signedIn: boolean; kind?: string })
     router.push("/");
     router.refresh();
   }
+  const label = (value: string) => locale === "fr" ? (NAV_FR[value] ?? value) : value;
+  function setLocale(next: string) { document.cookie = "dexxa_locale=" + next + "; path=/; max-age=31536000"; router.refresh(); }
   const dashboard = kind === "employer" || kind === "recruiter" || kind === "university" ? "/employer" : "/dashboard";
 
   return (
@@ -47,14 +51,14 @@ export function Header({ signedIn, kind }: { signedIn: boolean; kind?: string })
                 <Link key={item.href} href={item.href} className={clsx("rounded-md px-3 py-2 text-sm font-medium transition-colors", active && "text-[var(--brand-primary)]")}
                   style={{ color: active ? undefined : "var(--text-secondary)", background: active ? "var(--brand-subtle)" : undefined }}
                   aria-current={active ? "page" : undefined}>
-                  {item.label}
+                  {label(item.label)}
                 </Link>
               );
             })}
           </nav>
         </div>
         <div className="flex items-center gap-1.5">
-          <ThemeToggle />
+          <select aria-label="Language" className="input h-8 w-auto py-0 text-xs" value={locale} onChange={(event) => setLocale(event.target.value)}><option value="en">EN</option><option value="fr">FR</option></select><ThemeToggle />
           {signedIn ? (
             <>
               <Link href={dashboard} className="btn btn-primary btn-sm">Dashboard</Link>
