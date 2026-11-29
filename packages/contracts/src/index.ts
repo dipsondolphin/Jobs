@@ -95,10 +95,12 @@ export const RegisterInput = z.object({
   referralCode: z.string().max(40).optional(),
   acceptedTerms: z.literal(true),
   dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  captchaToken: z.string().max(200).optional(),
 });
 export type RegisterInput = z.infer<typeof RegisterInput>;
 
 export const LoginInput = z.object({
+  captchaToken: z.string().max(200).optional(),
   email: Email,
   password: z.string().min(1).max(200),
   totp: z.string().regex(/^\d{6}$/).optional(),

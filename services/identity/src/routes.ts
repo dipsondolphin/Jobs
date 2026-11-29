@@ -43,6 +43,7 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
     config: { rateLimit: { max: Number(process.env.REGISTER_RATE_LIMIT_MAX ?? 20), timeWindow: "1 minute" } },
     handler: async (req, reply) => {
       const input = parse(RegisterInput, req.body);
+      await verifyCaptcha(req, input.captchaToken);
       if (input.dateOfBirth) {
         const birth = new Date(input.dateOfBirth);
         const age = (Date.now() - birth.getTime()) / (365.25 * 86_400_000);
@@ -74,13 +75,17 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
     config: { rateLimit: { max: Number(process.env.LOGIN_RATE_LIMIT_MAX ?? 10), timeWindow: "1 minute" } },
     handler: async (req) => {
       const input = parse(LoginInput, req.body);
+      await verifyCaptcha(req, input.captchaToken);
       const ip = clientIp(req.headers as any, req.ip) ?? null;
       const userAgent = req.headers["user-agent"] ?? null;
       const result = await auth.login(input, { ip, userAgent, requestId: req.id });
       const prior = await db.query("SELECT 1 FROM identity.login_events WHERE user_id = $1 AND ip IS NOT DISTINCT FROM $2 AND created_at > now() - interval '30 days' LIMIT 1", [result.user.id, ip]);
       const newIp = prior.length === 0;
       await db.query("INSERT INTO identity.login_events (id, user_id, ip, user_agent, new_ip) VALUES ($1,$2,$3,$4,$5)", [newId("login"), result.user.id, ip, userAgent, newIp]);
-      return newIp ? { ...result, security: { newIp: true } } : result;
+      const riskScore = (newIp ? 40 : 0) + (userAgent ? 0 : 10);
+      const risk = { score: riskScore, level: riskScore >= 40 ? "medium" : "low", newIp };
+      await audit(db, "identity", { actorId: result.user.id, action: "auth.login", resourceType: "session", resourceId: result.tokens.accessToken.slice(0, 12), ip, requestId: req.id });
+      return { ...result, security: { newIp }, risk };
     },
   });
 
@@ -794,6 +799,18 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
       return { events: rows };
     },
   });
+
+  async function verifyCaptcha(req: any, token: string | undefined) {
+    const secret = optionalEnv("TURNSTILE_SECRET");
+    if (!secret) return;
+    if (!token) throw badRequest("Captcha verification is required");
+    const body = new URLSearchParams({ secret, response: token });
+    const ip = clientIp(req.headers as any, req.ip);
+    if (ip) body.set("remoteip", ip);
+    const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body });
+    const data = await res.json().catch(() => ({ success: false }));
+    if (!data.success) throw forbidden("Captcha verification failed");
+  }
 
   app.get("/v1/auth/consents", {
     schema: { tags: ["privacy"], summary: "My consent records" },
