@@ -1,3 +1,4 @@
+import { emitEvent } from "@dexxa/kernel";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { LoginInput, RegisterInput } from "@dexxa/contracts";
@@ -42,11 +43,18 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
     config: { rateLimit: { max: Number(process.env.REGISTER_RATE_LIMIT_MAX ?? 20), timeWindow: "1 minute" } },
     handler: async (req, reply) => {
       const input = parse(RegisterInput, req.body);
+      if (input.dateOfBirth) {
+        const birth = new Date(input.dateOfBirth);
+        const age = (Date.now() - birth.getTime()) / (365.25 * 86_400_000);
+        if (age < 16) throw badRequest("You must be at least 16 to create an account");
+      }
       const result = await auth.register(input, {
         ip: clientIp(req.headers as any, req.ip),
         userAgent: req.headers["user-agent"],
         requestId: req.id,
       });
+      await db.query("INSERT INTO identity.terms_acceptances (id, user_id, terms_version, ip, user_agent) VALUES ($1,$2,$3,$4,$5)",
+        [newId("trm"), result.user.id, "2026-11-01", clientIp(req.headers as any, req.ip) ?? null, req.headers["user-agent"] ?? null]);
       await audit(db, "identity", {
         actorId: result.user.id,
         tenantId: result.user.tenantId,
@@ -606,6 +614,48 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
         [principal.userId],
       );
       return { events: rows };
+    },
+  });
+
+  app.get("/v1/auth/terms-history", {
+    schema: { tags: ["auth"], summary: "Terms acceptance history" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      return { acceptances: await db.query("SELECT id, terms_version, accepted_at, ip FROM identity.terms_acceptances WHERE user_id = $1 ORDER BY accepted_at DESC", [principal.userId]) };
+    },
+  });
+
+  app.get("/v1/auth/export", {
+    schema: { tags: ["auth"], summary: "Export my account data" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      const [user] = await db.query<any>("SELECT id, email, full_name, kind, country, locale, status, email_verified_at, created_at FROM identity.users WHERE id = $1", [principal.userId]);
+      const roles = await db.query("SELECT role FROM identity.user_roles WHERE user_id = $1", [principal.userId]);
+      const sessions = await db.query("SELECT id, user_agent, ip, created_at FROM identity.sessions WHERE user_id = $1", [principal.userId]);
+      const terms = await db.query("SELECT terms_version, accepted_at FROM identity.terms_acceptances WHERE user_id = $1", [principal.userId]);
+      const apiKeys = await db.query("SELECT name, prefix, scopes, created_at FROM identity.api_keys WHERE user_id = $1", [principal.userId]);
+      return { exportedAt: new Date().toISOString(), user, roles, sessions, terms, apiKeys };
+    },
+  });
+
+  app.post("/v1/auth/delete-account", {
+    schema: { tags: ["auth"], summary: "Delete my account" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      const input = parse(z.object({ password: z.string().min(1).max(200), confirmation: z.literal("DELETE") }), req.body);
+      const [user] = await db.query<any>("SELECT id, email, tenant_id FROM identity.users WHERE id = $1", [principal.userId]);
+      if (!user) throw notFound("User not found");
+      await auth.login({ email: user.email, password: input.password }, { ip: clientIp(req.headers as any, req.ip), userAgent: req.headers["user-agent"], requestId: req.id });
+      await db.transaction(async (tx) => {
+        await tx.query("UPDATE identity.users SET status = 'deleted', deleted_at = now() WHERE id = $1", [principal.userId]);
+        await tx.query("UPDATE identity.sessions SET revoked_at = now(), revoked_reason = 'account_deleted' WHERE user_id = $1 AND revoked_at IS NULL", [principal.userId]);
+        await emitEvent(tx, "identity", "identity", {
+          type: "user.deleted", aggregateType: "user", aggregateId: principal.userId,
+          payload: { userId: principal.userId, tenantId: user.tenant_id, requestedAt: new Date().toISOString() },
+        });
+      });
+      await audit(db, "identity", { actorId: principal.userId, action: "user.deleted", resourceType: "user", resourceId: principal.userId, requestId: req.id });
+      return { deleted: true };
     },
   });
 

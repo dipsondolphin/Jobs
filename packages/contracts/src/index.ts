@@ -94,6 +94,7 @@ export const RegisterInput = z.object({
   locale: z.string().min(2).max(12).default("en"),
   referralCode: z.string().max(40).optional(),
   acceptedTerms: z.literal(true),
+  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 export type RegisterInput = z.infer<typeof RegisterInput>;
 

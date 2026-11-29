@@ -960,6 +960,17 @@ async function main() {
   const anomalies = await call("GET", "/admin/review-anomalies", undefined, cfgToken);
   check("A210", "medium", "review anomaly detection responds", anomalies.status === 200 && Array.isArray(anomalies.body?.anomalies), anomalies.status);
 
+  const privacyEmail = "privacy" + Date.now() + "@audit.test";
+  const privacyReg = await call("POST", "/auth/register", { email: privacyEmail, password: "Passw0rdStrong1!", fullName: "Privacy Audit", kind: "candidate", country: "NG", locale: "en", acceptedTerms: true });
+  const privacyToken = privacyReg.body?.tokens?.accessToken;
+  const termsHistory = privacyToken ? await call("GET", "/auth/terms-history", undefined, privacyToken) : { status: 0 };
+  check("A211", "medium", "terms acceptance is recorded", termsHistory.status === 200 && (termsHistory.body?.acceptances ?? []).length >= 1, termsHistory.status);
+  const dataExport = privacyToken ? await call("GET", "/auth/export", undefined, privacyToken) : { status: 0 };
+  check("A212", "high", "account data can be exported", dataExport.status === 200 && dataExport.body?.user?.email === privacyEmail, dataExport.status);
+  const deletedAccount = privacyToken ? await call("POST", "/auth/delete-account", { password: "Passw0rdStrong1!", confirmation: "DELETE" }, privacyToken) : { status: 0 };
+  const loginDeleted = await call("POST", "/auth/login", { email: privacyEmail, password: "Passw0rdStrong1!" });
+  check("A213", "critical", "account deletion revokes access", deletedAccount.status === 200 && loginDeleted.status === 401, JSON.stringify({ delete: deletedAccount.status, login: loginDeleted.status }));
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");
