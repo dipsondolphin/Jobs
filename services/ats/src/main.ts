@@ -1537,7 +1537,7 @@ async function main() {
         handler: async (req) => {
           const principal = await helpers.required(req);
           requirePermission(principal, "ats.read");
-          return { attempts: await db.query("SELECT a.id, a.application_id, a.candidate_id, a.status, a.score, a.submitted_at, t.title FROM ats.assessment_attempts a JOIN ats.assessment_templates t ON t.id = a.template_id WHERE a.organisation_id = $1 ORDER BY a.created_at DESC", [principal.organisationId]) };
+          return { attempts: await db.query("SELECT a.id, a.application_id, a.candidate_id, a.status, a.score, a.submitted_at, t.title, (SELECT count(*)::int FROM ats.assessment_integrity_events e WHERE e.attempt_id = a.id) AS integrity_events, (SELECT count(*)::int FROM ats.assessment_appeals ap WHERE ap.attempt_id = a.id) AS appeals FROM ats.assessment_attempts a JOIN ats.assessment_templates t ON t.id = a.template_id WHERE a.organisation_id = $1 ORDER BY a.created_at DESC", [principal.organisationId]) };
         },
       });
 
@@ -1594,6 +1594,53 @@ async function main() {
           const input = parse(z.object({ extraMinutes: z.number().int().min(0).max(120) }), req.body);
           await db.query("UPDATE ats.assessment_attempts SET extra_time_minutes = $3 WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId, input.extraMinutes]);
           return { extraMinutes: input.extraMinutes };
+        },
+      });
+
+      app.post("/v1/assessments/:id/integrity", {
+        schema: { tags: ["assessments"], summary: "Record an integrity event" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ type: z.enum(["tab_blur", "copy", "paste", "focus_loss", "multiple_faces", "noise"]) }), req.body);
+          const rows = await db.query<any>("SELECT candidate_id FROM ats.assessment_attempts WHERE id = $1", [(req.params as any).id]);
+          if (!rows[0] || rows[0].candidate_id !== principal.userId) throw forbidden("Not your assessment");
+          await db.query("INSERT INTO ats.assessment_integrity_events (id, attempt_id, type) VALUES ($1,$2,$3)", [newId("iev"), (req.params as any).id, input.type]);
+          return { recorded: true };
+        },
+      });
+
+      app.post("/v1/assessments/:id/appeal", {
+        schema: { tags: ["assessments"], summary: "Appeal an assessment result" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ reason: z.string().min(10).max(2000) }), req.body);
+          const rows = await db.query<any>("SELECT candidate_id, status FROM ats.assessment_attempts WHERE id = $1", [(req.params as any).id]);
+          if (!rows[0] || rows[0].candidate_id !== principal.userId) throw forbidden("Not your assessment");
+          if (rows[0].status !== "completed" && rows[0].status !== "expired") throw badRequest("Only completed assessments can be appealed");
+          const id = newId("apl");
+          await db.query("INSERT INTO ats.assessment_appeals (id, attempt_id, candidate_id, reason) VALUES ($1,$2,$3,$4)", [id, (req.params as any).id, principal.userId, input.reason]);
+          reply.code(201);
+          return { id, status: "open" };
+        },
+      });
+
+      app.get("/v1/org/assessment-appeals", {
+        schema: { tags: ["assessments"], summary: "Assessment appeals" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          return { appeals: await db.query("SELECT ap.id, ap.attempt_id, ap.candidate_id, ap.reason, ap.status, ap.resolution, ap.created_at FROM ats.assessment_appeals ap JOIN ats.assessment_attempts a ON a.id = ap.attempt_id WHERE a.organisation_id = $1 ORDER BY ap.created_at DESC", [principal.organisationId]) };
+        },
+      });
+
+      app.post("/v1/org/assessment-appeals/:id/resolve", {
+        schema: { tags: ["assessments"], summary: "Resolve an assessment appeal" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          const input = parse(z.object({ status: z.enum(["upheld", "rejected"]), resolution: z.string().max(2000).optional() }), req.body);
+          await db.query("UPDATE ats.assessment_appeals ap SET status = $2, resolution = $3, resolved_at = now() FROM ats.assessment_attempts a WHERE ap.id = $1 AND a.id = ap.attempt_id AND a.organisation_id = $4", [(req.params as any).id, input.status, input.resolution ?? null, principal.organisationId]);
+          return { updated: true };
         },
       });
 
