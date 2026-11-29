@@ -324,6 +324,7 @@ async function main() {
           const id = newId("prc");
           await db.query("INSERT INTO billing.pricing_rules (id, country, code, name, currency, amount, unit, segment, industry, category, priority, stackable, min_amount, max_amount, version, approval_status, active) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'pending',false)",
             [id, input.country.toUpperCase(), input.code, input.name, input.currency.toUpperCase(), input.amount, input.unit, input.segment ?? null, input.industry ?? null, input.category ?? null, input.priority, input.stackable, input.minAmount ?? null, input.maxAmount ?? null, (maxVersion[0]?.v ?? 0) + 1]);
+          await audit(db, SCHEMA, { actorId: principal.userId, tenantId: principal.tenantId, action: "pricing.rule_created", resourceType: "pricing_rule", resourceId: id, requestId: req.id });
           reply.code(201);
           return { id, approvalStatus: "pending" };
         },
@@ -336,6 +337,7 @@ async function main() {
           requirePermission(principal, "billing.write");
           const input = parse(z.object({ approved: z.boolean() }), req.body);
           await db.query("UPDATE billing.pricing_rules SET approval_status = $2, active = $2 = 'approved' WHERE id = $1", [(req.params as any).id, input.approved ? "approved" : "rejected"]);
+          await audit(db, SCHEMA, { actorId: principal.userId, tenantId: principal.tenantId, action: "pricing.rule_decided", resourceType: "pricing_rule", resourceId: (req.params as any).id, requestId: req.id });
           return { approvalStatus: input.approved ? "approved" : "rejected" };
         },
       });
@@ -390,7 +392,12 @@ async function main() {
           const discounted = base * (1 - discountPercent / 100);
           const capped = Math.min(rule.max_amount ?? Number.MAX_SAFE_INTEGER, Math.max(rule.min_amount ?? 0, discounted));
           const rounded = Math.round(capped / input.roundTo) * input.roundTo;
-          return { rule: { code: rule.code, version: rule.version, priority: rule.priority, segment: rule.segment }, quantity: input.quantity, base, discountPercent, total: rounded, currency: rule.currency, taxRate: rule.tax_rate };
+          const quoteId = newId("qte");
+          const tax = Math.round(rounded * Number(rule.tax_rate ?? 0));
+          await db.query("INSERT INTO billing.quotes (id, organisation_id, country, currency, line_items, subtotal, discount, tax, total, pricing_version, expires_at) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10, now() + interval '7 days')",
+            [quoteId, principal.organisationId ?? null, input.country.toUpperCase(), rule.currency, JSON.stringify([{ code: rule.code, quantity: input.quantity, amount: rule.amount, priority: rule.priority }]), base, base - discounted, tax, rounded + tax, rule.version]);
+          const quoteRow = await db.query<any>("SELECT expires_at FROM billing.quotes WHERE id = $1", [quoteId]);
+          return { quoteId, expiresAt: quoteRow[0]?.expires_at, rule: { code: rule.code, version: rule.version, priority: rule.priority, segment: rule.segment }, quantity: input.quantity, base, discountPercent, total: rounded, tax, currency: rule.currency, taxRate: rule.tax_rate };
         },
       });
 
@@ -412,7 +419,20 @@ async function main() {
               "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,'approved')",
             [id, prev.country, prev.code, prev.name, prev.currency, prev.amount, prev.unit, prev.tax_rate, true, prev.effective_from, prev.effective_to, (maxVersion[0]?.v ?? rule.version) + 1, prev.segment, prev.industry, prev.category, prev.priority, prev.stackable, prev.min_amount, prev.max_amount],
           );
+          await audit(db, SCHEMA, { actorId: principal.userId, tenantId: principal.tenantId, action: "pricing.rule_rolled_back", resourceType: "pricing_rule", resourceId: id, requestId: req.id });
           return { id, version: (maxVersion[0]?.v ?? rule.version) + 1, rolledBackFrom: rule.version };
+        },
+      });
+
+      app.get("/v1/billing/quotes/:id", {
+        schema: { tags: ["billing"], summary: "Retrieve a stored quote and its expiry" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query<any>("SELECT * FROM billing.quotes WHERE id = $1", [(req.params as any).id]);
+          const quote = rows[0];
+          if (!quote) throw notFound("Quote not found");
+          if (quote.organisation_id && principal.organisationId && quote.organisation_id !== principal.organisationId) throw forbidden("Not your quote");
+          return { quote, expired: new Date(quote.expires_at).getTime() < Date.now() };
         },
       });
 
