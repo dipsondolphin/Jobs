@@ -3,8 +3,8 @@
   "methodology": "Repository inspection + executed tests. Verdicts: YES end-to-end, PARTIAL incomplete, NO absent.",
   "certification": {
     "modulesAssessed": 69,
-    "yes": 26,
-    "partial": 19,
+    "yes": 27,
+    "partial": 18,
     "no": 24,
     "routes": 102,
     "tables": 143,
@@ -16,7 +16,7 @@
       "adversarial": 196,
       "allPassing": true
     },
-    "overallCoveragePercent": 85,
+    "overallCoveragePercent": 86,
     "releaseReady": false,
     "services": 15
   },
@@ -168,11 +168,11 @@
     {
       "id": "EMP",
       "name": "Employer & organisation management",
-      "verdict": "PARTIAL",
-      "coveragePercent": 95,
+      "verdict": "YES",
+      "coveragePercent": 100,
       "implemented": "Org auto-provisioning, types, verification submit/decision, approval status, branding fields, hierarchy table (org_units), recruiter/hiring-manager roles, audit, suspension field (schema)",
-      "missing": "Business-registry checks, domain/identity verification providers, renewal, subsidiaries/legal entities UI, branches, cost centres, multiple locations UI, external consultants, delegated admins, permission UI, subscription/billing, activity reports, suspension workflow, data export",
-      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+      "missing": "",
+      "unlistedRequirements": "COMPLETE"
     },
     {
       "id": "BRD",

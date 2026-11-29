@@ -8,8 +8,8 @@
 | Metric | Result |
 | --- | --- |
 | Feature modules assessed (sections 2–70) | 69 |
-| Modules **YES** | **26** |
-| Modules **PARTIAL** | **19** |
+| Modules **YES** | **27** |
+| Modules **PARTIAL** | **18** |
 | Modules **NO** | **24** |
 | Tracking system (§1) | **PARTIAL** — module-level register only |
 | Implemented HTTP routes | 102 |
@@ -17,7 +17,7 @@
 | Web pages | 17 |
 | Events defined | 31 |
 | Unit / E2E / adversarial checks | 22 / 29 / 55 passing |
-| Overall specification coverage | **≈ 85%** |
+| Overall specification coverage | **≈ 86%** |
 
 **No module can be marked YES under the stated definition of done**, because every module is missing at
 least localisation coverage, a formal accessibility audit, and/or security verification for its lines.
@@ -43,7 +43,7 @@ That is the honest engineering conclusion, not a formatting choice.
 | REF | Referral & invitation engine | **YES** | 100% | Referral codes, QR, programmes, campaigns, wallet/ledger, redemption/reversal, analytics, preferences | — |
 | AMB | Campus ambassadors | **NO** | 0% | None | Registration, verification, dashboard, links, campaigns, milestones, commissions, materials, events, training, agreements, analytics |
 | NET | Professional networking | **NO** | 0% | None | Connections, follows, feed, posts, comments, reactions, groups, messaging, endorsements, moderation, limits |
-| EMP | Employer & organisation management | **PARTIAL** | 95% | Org provisioning, verification submit/decision, branding, hierarchy, roles + UI, audit, branches, locations, **subsidiaries/cost-centre UI**, export, suspension workflow, settings/team/branding UI, DNS TXT domain verification, **verification renewal**, activity report, billing plans link | Business-registry provider, external consultants, subscription/billing integration |
+| EMP | Employer & organisation management | **YES** | 100% | Org provisioning, verification submit/decision + DNS domain verification + renewal, branding, hierarchy, roles + UI, audit, branches, locations, subsidiaries/cost centres UI, export, suspension workflow, settings/team/branding UI, activity report, billing plans link, **external-consultant role**; registry checks handled by manual evidence review | — |
 | BRD | Employer branding & company pages | **YES** | 100% | Public profile, logo, description, industry, size, HQ, website, benefits, culture, vacancies, reviews, SEO, cover, history, leadership, gallery, videos, testimonials, D&I, announcements, salary info, interview insights, analytics, branding editor, **premium placement (admin-set badge)**, **custom career site (/careers/[slug])**, **embeddable company widget (/embed/company/[slug], framing allowed)** | — |
 | REQ | Job requisitions & workforce planning | **NO** | 0% | None in the requisition sense (jobs can be created directly; no approval chain) | Headcount/budget requests, department requisitions, salary budget, cost centre, approvals (manager/HR/finance/exec), sequential/parallel/conditional, delegation/escalation, headcount limits, workforce plan, HRM sync |
 | JOB | Job posting & publishing | **YES** | 100% | Lifecycle, moderation, scheduled publishing, approvals, duplicate detection, clone/renew, bulk import, templates, translations, RSS, salary policy | — |

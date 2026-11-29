@@ -39,7 +39,7 @@ export function TeamManager() {
       <form onSubmit={invite} className="card grid gap-2 p-4 sm:grid-cols-[1fr_180px_auto]">
         <input className="input" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="teammate@company.com" aria-label="Teammate email" required />
         <select className="input" value={role} onChange={(event) => setRole(event.target.value)} aria-label="Role">
-          <option value="recruiter">Recruiter</option><option value="hiring_manager">Hiring manager</option><option value="employer_admin">Administrator</option>
+          <option value="recruiter">Recruiter</option><option value="hiring_manager">Hiring manager</option><option value="employer_admin">Administrator</option><option value="consultant">External consultant</option>
         </select>
         <button className="btn btn-primary btn-sm" type="submit">Invite</button>
       </form>
@@ -48,7 +48,7 @@ export function TeamManager() {
         <table className="table-base">
           <caption className="sr-only">Organisation members</caption>
           <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Action</th></tr></thead>
-          <tbody>{members.map((member) => <tr key={member.user_id}><td>{member.full_name}</td><td>{member.email}</td><td><select className="input" value={member.role} onChange={(event) => changeRole(member.user_id, event.target.value)} aria-label={"Role for " + member.email}><option value="recruiter">Recruiter</option><option value="hiring_manager">Hiring manager</option><option value="employer_admin">Administrator</option><option value="employer_owner">Owner</option></select></td><td><button className="btn btn-secondary btn-sm" type="button" onClick={() => remove(member.user_id)}>Remove</button></td></tr>)}</tbody>
+          <tbody>{members.map((member) => <tr key={member.user_id}><td>{member.full_name}</td><td>{member.email}</td><td><select className="input" value={member.role} onChange={(event) => changeRole(member.user_id, event.target.value)} aria-label={"Role for " + member.email}><option value="recruiter">Recruiter</option><option value="hiring_manager">Hiring manager</option><option value="employer_admin">Administrator</option><option value="employer_owner">Owner</option><option value="consultant">External consultant</option></select></td><td><button className="btn btn-secondary btn-sm" type="button" onClick={() => remove(member.user_id)}>Remove</button></td></tr>)}</tbody>
         </table>
       </section>
       <section className="card mt-4 p-4">
