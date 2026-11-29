@@ -400,11 +400,11 @@ async function main() {
         handler: async (req, reply) => {
           const principal = await helpers.required(req);
           if (!principal.organisationId) throw forbidden("Organisation required");
-          const input = parse(z.object({ title: z.string().min(3).max(160), type: z.enum(["job_fair", "webinar", "campus", "meetup"]).default("job_fair"), description: z.string().max(5000).optional(), location: z.string().max(200).optional(), virtualUrl: z.string().url().max(500).optional(), startsAt: z.string(), endsAt: z.string().optional(), capacity: z.number().int().positive().optional() }), req.body);
+          const input = parse(z.object({ title: z.string().min(3).max(160), type: z.enum(["job_fair", "webinar", "campus", "meetup"]).default("job_fair"), description: z.string().max(5000).optional(), location: z.string().max(200).optional(), virtualUrl: z.string().url().max(500).optional(), startsAt: z.string(), endsAt: z.string().optional(), capacity: z.number().int().positive().optional(), price: z.number().int().min(0).default(0), currency: z.string().length(3).default("NGN") }), req.body);
           const slug = input.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + "-" + Date.now().toString(36);
           const id = newId("evt");
-          await db.query("INSERT INTO career.events (id, organisation_id, title, slug, type, description, location, virtual_url, starts_at, ends_at, capacity, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
-            [id, principal.organisationId, input.title, slug, input.type, input.description ?? null, input.location ?? null, input.virtualUrl ?? null, input.startsAt, input.endsAt ?? null, input.capacity ?? null, principal.userId]);
+          await db.query("INSERT INTO career.events (id, organisation_id, title, slug, type, description, location, virtual_url, starts_at, ends_at, capacity, created_by, price, currency) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)",
+            [id, principal.organisationId, input.title, slug, input.type, input.description ?? null, input.location ?? null, input.virtualUrl ?? null, input.startsAt, input.endsAt ?? null, input.capacity ?? null, principal.userId, input.price, input.currency.toUpperCase()]);
           reply.code(201);
           return { id, slug };
         },
