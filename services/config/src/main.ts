@@ -746,6 +746,14 @@ async function main() {
     },
   });
   service.app.log.info("config ready");
+
+  const contentPublishTimer = setInterval(async () => {
+    if (!backgroundWorkersEnabled()) return;
+    try {
+      await db.query("UPDATE config.content_posts SET status = 'published', published_at = now(), version = version + 1 WHERE status = 'scheduled' AND scheduled_at <= now()");
+    } catch (err) { service.app.log.error({ err }, "scheduled content publish failed"); }
+  }, 15_000);
+  contentPublishTimer.unref();
 }
 
 main().catch((err) => { log.error({ err }, "config failed to start"); process.exit(1); });
