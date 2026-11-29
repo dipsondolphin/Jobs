@@ -599,7 +599,7 @@ async function main() {
           await db.transaction(async (tx) => {
             await tx.query("INSERT INTO notifications.support_tickets (id, user_id, subject, category, source, from_email) VALUES ($1,$2,$3,'general','email',$4)", [id, userId, input.subject, input.from]);
             await tx.query("INSERT INTO notifications.support_messages (id, ticket_id, author_id, author_role, body) VALUES ($1,$2,$3,'customer',$4)", [newId("msg"), id, userId, input.body]);
-          });
+          }).catch(async (error: any) => { await (await import("node:fs/promises")).appendFile("var/support-email-error.log", String(error?.stack ?? error) + "\n").catch(() => undefined); throw error; });
           reply.code(201);
           return { id };
         },
