@@ -22,6 +22,11 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## CVB advanced (2026-11-29)
+
+CV document studio: six templates, font/accent/margin, section ordering, versions, duplication, PDF/DOCX/TXT exports, quality/ATS analysis, cover letter and bio generators, password-protected expiring shares with download limits and access log. 138/138 adversarial.
+Not complete: parsing, external import, AI/translation.
+
 ## UIX completed (2026-11-29)
 
 Sixth **YES** module. High-contrast theme, compact/standard/comfortable density, tenant/white-label theme administration with WCAG contrast validation, theme versioning and rollback, expanded z-index tokens and updated showcase.

@@ -4,14 +4,15 @@ import { z } from "zod";
 import {
   audit, authHelpers, createDatabase, createService, createTokenVerifier, createLocalStorage,
   emitEvent, envInt, loadDotEnv, newId, notFound, optionalEnv, parse, registerInbox,
-  requirePermission, runMigrations, sharedTablesSQL, slugify, shortCode, startOutboxPublisher,
+  requirePermission, runMigrations, sharedTablesSQL, slugify, shortCode, startOutboxPublisher, hashPassword, verifyPassword, randomToken,
   createLogger, forbidden, badRequest,
 } from "@dexxa/kernel";
 
 loadDotEnv();
 const log = createLogger("candidates");
 const PORT = envInt("CANDIDATES_PORT", 4005);
-import { buildCvPdf } from "./pdf.ts";
+import { buildCvPdf, type CvLine } from "./pdf.ts";
+import { buildDocx } from "./docx.ts";
 import QRCode from "qrcode";
 
 const SCHEMA = "candidates";
@@ -749,6 +750,422 @@ async function main() {
             [userId, input.approve ? "verified" : "rejected"],
           );
           return { status: input.approve ? "verified" : "rejected" };
+        },
+      });
+
+      const CV_TEMPLATES = ["classic", "modern", "ats", "academic", "executive", "europass"] as const;
+      const hexToRgb = (hex: string): [number, number, number] => {
+        const match = /^#?([0-9a-f]{6})$/i.exec(hex) ?? ["000000", "000000"];
+        const value = match[1] ?? "6d28d9";
+        return [parseInt(value.slice(0, 2), 16) / 255, parseInt(value.slice(2, 4), 16) / 255, parseInt(value.slice(4, 6), 16) / 255];
+      };
+
+      async function snapshotFor(userId: string) {
+        const [profile, experiences, educations, skills, certifications, projects, sections] = await Promise.all([
+          db.query<any>("SELECT full_name, headline, summary, phone, country, city, github_url, linkedin_url, website_url, languages FROM candidates.profiles WHERE user_id = $1", [userId]),
+          db.query<any>("SELECT title, company, location, start_date, end_date, is_current, description FROM candidates.experiences WHERE user_id = $1 ORDER BY is_current DESC, start_date DESC", [userId]),
+          db.query<any>("SELECT institution, qualification, field_of_study, start_year, end_year FROM candidates.educations WHERE user_id = $1 ORDER BY end_year DESC NULLS LAST", [userId]),
+          db.query<any>("SELECT skill, level FROM candidates.skills WHERE user_id = $1 ORDER BY skill", [userId]),
+          db.query<any>("SELECT name, issuer, issued_year FROM candidates.certifications WHERE user_id = $1", [userId]),
+          db.query<any>("SELECT name, description, url, technologies FROM candidates.projects WHERE user_id = $1", [userId]),
+          db.query<any>("SELECT kind, title, subtitle, year FROM candidates.profile_sections WHERE user_id = $1 ORDER BY year DESC NULLS LAST", [userId]),
+        ]);
+        return { profile: profile[0] ?? {}, experiences, educations, skills, certifications, projects, sections };
+      }
+
+      function cvLines(snapshot: any, document: any): CvLine[] {
+        const accent = hexToRgb(document.accent ?? "#6d28d9");
+        const heading = (text: string): CvLine => ({ text: text.toUpperCase(), size: 9, bold: true, color: accent, gap: 3 });
+        const profile = snapshot.profile ?? {};
+        const lines: CvLine[] = [];
+        lines.push({ text: profile.full_name ?? "Candidate", size: document.template === "executive" ? 22 : 20, bold: true, gap: 2 });
+        if (profile.headline) lines.push({ text: profile.headline, size: 12, gap: 2 });
+        const contact = [profile.city, profile.country, profile.phone, profile.linkedin_url, profile.github_url, profile.website_url].filter(Boolean).join("  ·  ");
+        if (contact) lines.push({ text: contact, size: 9, gap: 4 });
+        if (document.template !== "ats") lines.push({ text: "", rule: true, gap: 6 });
+
+        const order: string[] = Array.isArray(document.section_order) && document.section_order.length
+          ? document.section_order
+          : ["summary", "experience", "education", "skills", "certifications", "projects", "sections"];
+        const academic = document.template === "academic";
+        if (academic) { const index = order.indexOf("education"); if (index > 0) { order.splice(index, 1); order.unshift("education"); } }
+
+        const month = (value: any) => (value ? new Date(value).toISOString().slice(0, 7) : "");
+        for (const section of order) {
+          if (section === "summary" && profile.summary) {
+            lines.push(heading("Profile"));
+            lines.push({ text: profile.summary, size: 10, gap: 8 });
+          }
+          if (section === "experience" && snapshot.experiences?.length) {
+            lines.push(heading("Experience"));
+            for (const experience of snapshot.experiences) {
+              lines.push({ text: experience.title + " — " + experience.company + "  (" + month(experience.start_date) + " – " + (experience.is_current ? "Present" : month(experience.end_date)) + ")", size: 10, bold: true, gap: 1 });
+              if (experience.description) lines.push({ text: experience.description, size: 9.5, gap: 5 });
+            }
+          }
+          if (section === "education" && snapshot.educations?.length) {
+            lines.push(heading("Education"));
+            for (const education of snapshot.educations) {
+              lines.push({ text: education.qualification + ", " + education.institution + (education.end_year ? " (" + education.end_year + ")" : "") + (education.field_of_study ? " — " + education.field_of_study : ""), size: 10, gap: 2 });
+            }
+          }
+          if (section === "skills" && snapshot.skills?.length) {
+            lines.push(heading("Skills"));
+            lines.push({ text: snapshot.skills.map((skill: any) => skill.skill + (document.template === "ats" ? "" : " (" + skill.level + ")")).join(", "), size: 9.5, gap: 8 });
+          }
+          if (section === "certifications" && snapshot.certifications?.length) {
+            lines.push(heading("Certifications"));
+            for (const certification of snapshot.certifications) lines.push({ text: certification.name + (certification.issuer ? " — " + certification.issuer : "") + (certification.issued_year ? " (" + certification.issued_year + ")" : ""), size: 9.5, gap: 2 });
+          }
+          if (section === "projects" && snapshot.projects?.length) {
+            lines.push(heading("Projects"));
+            for (const project of snapshot.projects) {
+              lines.push({ text: project.name + (project.technologies?.length ? " [" + project.technologies.join(", ") + "]" : ""), size: 9.5, bold: true, gap: 1 });
+              if (project.description) lines.push({ text: project.description, size: 9, gap: 3 });
+            }
+          }
+          if (section === "sections" && snapshot.sections?.length) {
+            const groups = new Map<string, any[]>();
+            for (const item of snapshot.sections) { const list = groups.get(item.kind) ?? []; list.push(item); groups.set(item.kind, list); }
+            for (const [kind, items] of groups) {
+              lines.push(heading(kind.replace(/_/g, " ")));
+              for (const item of items) lines.push({ text: item.title + (item.subtitle ? " — " + item.subtitle : "") + (item.year ? " (" + item.year + ")" : ""), size: 9.5, gap: 2 });
+            }
+          }
+        }
+        return lines;
+      }
+
+      function analyseCv(snapshot: any, document: any) {
+        const profile = snapshot.profile ?? {};
+        const issues: string[] = [];
+        const missing: string[] = [];
+        if (!profile.full_name) missing.push("full name");
+        if (!profile.headline) missing.push("headline");
+        if (!profile.summary) missing.push("summary");
+        if (!snapshot.experiences?.length) missing.push("experience");
+        if (!snapshot.educations?.length) missing.push("education");
+        if ((snapshot.skills?.length ?? 0) < 3) missing.push("at least 3 skills");
+        if (!profile.phone && !profile.linkedin_url && !profile.github_url) missing.push("contact channel");
+        const descriptionText = (snapshot.experiences ?? []).map((item: any) => item.description ?? "").join(" ");
+        if (!/\d/.test(descriptionText)) issues.push("Add quantified achievements (numbers, percentages, scale) to experience bullets.");
+        if ((profile.summary?.length ?? 0) > 0 && profile.summary.length < 80) issues.push("Summary is short; aim for 2–4 lines.");
+        if ((snapshot.experiences?.length ?? 0) > 6) issues.push("Consider trimming older roles to keep the CV to two pages.");
+        const atsFriendly = document.template === "ats" || document.template === "classic";
+        if (!atsFriendly) issues.push("This template uses accent colour; choose ATS or Classic for strict parsers.");
+        const score = Math.max(0, 100 - missing.length * 12 - issues.length * 6);
+        return { score, issues, missing, atsFriendly, pageEstimate: Math.max(1, Math.ceil((snapshot.experiences?.length ?? 0) / 3) + 1) };
+      }
+
+      async function loadCv(userId: string, id: string) {
+        const rows = await db.query<any>("SELECT * FROM candidates.cv_documents WHERE id = $1 AND user_id = $2", [id, userId]);
+        return rows[0] ?? null;
+      }
+
+      app.post("/v1/candidates/me/cv", {
+        schema: { tags: ["cv"], summary: "Create a CV document from the profile" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({
+            name: z.string().min(2).max(80),
+            template: z.enum(CV_TEMPLATES).default("classic"),
+            font: z.enum(["helvetica", "times"]).default("helvetica"),
+            accent: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#6d28d9"),
+            margin: z.number().int().min(20).max(90).default(50),
+            sectionOrder: z.array(z.string().max(40)).max(20).default([]),
+          }), req.body);
+          await ensureProfile(principal.userId, principal.email);
+          const snapshot = await snapshotFor(principal.userId);
+          const id = newId("cv");
+          await db.transaction(async (tx) => {
+            await tx.query(
+              "INSERT INTO candidates.cv_documents (id, user_id, name, template, font, accent, margin, section_order, snapshot) " +
+                "VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb)",
+              [id, principal.userId, input.name, input.template, input.font, input.accent, input.margin,
+               JSON.stringify(input.sectionOrder), JSON.stringify(snapshot)],
+            );
+            await tx.query(
+              "INSERT INTO candidates.cv_versions (id, document_id, version, snapshot) VALUES ($1,$2,1,$3::jsonb)",
+              [newId("cvv"), id, JSON.stringify(snapshot)],
+            );
+          });
+          reply.code(201);
+          return { id, version: 1 };
+        },
+      });
+
+      app.get("/v1/candidates/me/cv", {
+        schema: { tags: ["cv"], summary: "My CV documents" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query(
+            "SELECT id, name, template, font, accent, margin, version, verified, updated_at FROM candidates.cv_documents WHERE user_id = $1 ORDER BY updated_at DESC",
+            [principal.userId],
+          );
+          return { documents: rows };
+        },
+      });
+
+      app.get("/v1/candidates/me/cv/:id", {
+        schema: { tags: ["cv"], summary: "CV document detail" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const document = await loadCv(principal.userId, (req.params as any).id);
+          if (!document) throw notFound("CV not found");
+          return { document };
+        },
+      });
+
+      app.put("/v1/candidates/me/cv/:id", {
+        schema: { tags: ["cv"], summary: "Update a CV and create a new version" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const { id } = req.params as { id: string };
+          const document = await loadCv(principal.userId, id);
+          if (!document) throw notFound("CV not found");
+          const input = parse(z.object({
+            name: z.string().min(2).max(80).optional(),
+            template: z.enum(CV_TEMPLATES).optional(),
+            font: z.enum(["helvetica", "times"]).optional(),
+            accent: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+            margin: z.number().int().min(20).max(90).optional(),
+            sectionOrder: z.array(z.string().max(40)).max(20).optional(),
+          }), req.body);
+          const snapshot = await snapshotFor(principal.userId);
+          const version = document.version + 1;
+          await db.transaction(async (tx) => {
+            await tx.query(
+              "UPDATE candidates.cv_documents SET name = COALESCE($2,name), template = COALESCE($3,template), font = COALESCE($4,font), " +
+                "accent = COALESCE($5,accent), margin = COALESCE($6,margin), section_order = COALESCE($7::jsonb, section_order), " +
+                "snapshot = $8::jsonb, version = $9, updated_at = now() WHERE id = $1",
+              [id, input.name ?? null, input.template ?? null, input.font ?? null, input.accent ?? null, input.margin ?? null,
+               input.sectionOrder ? JSON.stringify(input.sectionOrder) : null, JSON.stringify(snapshot), version],
+            );
+            await tx.query(
+              "INSERT INTO candidates.cv_versions (id, document_id, version, snapshot) VALUES ($1,$2,$3,$4::jsonb)",
+              [newId("cvv"), id, version, JSON.stringify(snapshot)],
+            );
+          });
+          return { id, version };
+        },
+      });
+
+      app.delete("/v1/candidates/me/cv/:id", {
+        schema: { tags: ["cv"], summary: "Delete a CV" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          await db.query("DELETE FROM candidates.cv_documents WHERE id = $1 AND user_id = $2", [(req.params as any).id, principal.userId]);
+          return { ok: true };
+        },
+      });
+
+      app.post("/v1/candidates/me/cv/:id/duplicate", {
+        schema: { tags: ["cv"], summary: "Duplicate a CV" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const document = await loadCv(principal.userId, (req.params as any).id);
+          if (!document) throw notFound("CV not found");
+          const id = newId("cv");
+          await db.query(
+            "INSERT INTO candidates.cv_documents (id, user_id, name, template, font, accent, margin, section_order, snapshot) " +
+              "VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb)",
+            [id, principal.userId, document.name + " (copy)", document.template, document.font, document.accent, document.margin,
+             JSON.stringify(document.section_order), JSON.stringify(document.snapshot)],
+          );
+          await db.query("INSERT INTO candidates.cv_versions (id, document_id, version, snapshot) VALUES ($1,$2,1,$3::jsonb)",
+            [newId("cvv"), id, JSON.stringify(document.snapshot)]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.get("/v1/candidates/me/cv/:id/versions", {
+        schema: { tags: ["cv"], summary: "CV version history" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const document = await loadCv(principal.userId, (req.params as any).id);
+          if (!document) throw notFound("CV not found");
+          const rows = await db.query("SELECT version, created_at FROM candidates.cv_versions WHERE document_id = $1 ORDER BY version DESC", [document.id]);
+          return { versions: rows };
+        },
+      });
+
+      app.get("/v1/candidates/me/cv/:id/export", {
+        schema: { tags: ["cv"], summary: "Export a CV as PDF, DOCX or plain text" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const document = await loadCv(principal.userId, (req.params as any).id);
+          if (!document) throw notFound("CV not found");
+          const format = String((req.query as any).format ?? "pdf");
+          const snapshot = document.snapshot ?? {};
+          const lines = cvLines(snapshot, document);
+          const safeName = String(document.name).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 60);
+          if (format === "txt") {
+            reply.header("content-type", "text/plain; charset=utf-8").header("content-disposition", 'attachment; filename="' + safeName + '.txt"');
+            return reply.send(lines.map((line) => line.text).join("\n"));
+          }
+          if (format === "docx") {
+            const buffer = buildDocx(lines.map((line) => ({ text: line.text, bold: line.bold, size: line.size })));
+            reply.header("content-type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+              .header("content-disposition", 'attachment; filename="' + safeName + '.docx"');
+            return reply.send(buffer);
+          }
+          const pdf = buildCvPdf(lines, { font: document.font, margin: document.margin });
+          reply.header("content-type", "application/pdf").header("content-disposition", 'attachment; filename="' + safeName + '.pdf"');
+          return reply.send(pdf);
+        },
+      });
+
+      app.post("/v1/candidates/me/cv/:id/analyse", {
+        schema: { tags: ["cv"], summary: "Quality, ATS and completeness analysis" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const document = await loadCv(principal.userId, (req.params as any).id);
+          if (!document) throw notFound("CV not found");
+          return { analysis: analyseCv(document.snapshot ?? {}, document) };
+        },
+      });
+
+      app.post("/v1/candidates/me/cv/:id/shares", {
+        schema: { tags: ["cv"], summary: "Create a protected, expiring CV share link" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const document = await loadCv(principal.userId, (req.params as any).id);
+          if (!document) throw notFound("CV not found");
+          const input = parse(z.object({
+            password: z.string().min(6).max(100).optional(),
+            expiresInDays: z.number().int().min(1).max(365).default(14),
+            maxDownloads: z.number().int().min(1).max(1000).default(25),
+          }), req.body);
+          const token = randomToken(18);
+          const passwordHash = input.password ? await hashPassword(input.password) : null;
+          const id = newId("sh");
+          await db.query(
+            "INSERT INTO candidates.cv_shares (id, document_id, token, password_hash, expires_at, max_downloads) VALUES ($1,$2,$3,$4, now() + ($5 || ' days')::interval, $6)",
+            [id, document.id, token, passwordHash, String(input.expiresInDays), input.maxDownloads],
+          );
+          reply.code(201);
+          return { id, token, url: "/cv/shared/" + token, expiresInDays: input.expiresInDays, passwordProtected: Boolean(passwordHash), maxDownloads: input.maxDownloads };
+        },
+      });
+
+      app.get("/v1/candidates/me/cv/:id/shares", {
+        schema: { tags: ["cv"], summary: "Shares for a CV" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const document = await loadCv(principal.userId, (req.params as any).id);
+          if (!document) throw notFound("CV not found");
+          const rows = await db.query(
+            "SELECT id, expires_at, max_downloads, downloads, revoked_at, created_at FROM candidates.cv_shares WHERE document_id = $1 ORDER BY created_at DESC",
+            [document.id],
+          );
+          return { shares: rows };
+        },
+      });
+
+      app.delete("/v1/candidates/me/cv/:id/shares/:shareId", {
+        schema: { tags: ["cv"], summary: "Revoke a CV share" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const document = await loadCv(principal.userId, (req.params as any).id);
+          if (!document) throw notFound("CV not found");
+          await db.query(
+            "UPDATE candidates.cv_shares SET revoked_at = now() WHERE id = $1 AND document_id = $2",
+            [(req.params as any).shareId, document.id],
+          );
+          return { revoked: true };
+        },
+      });
+
+      app.get("/v1/public/cv/:token", {
+        schema: { tags: ["cv"], summary: "Open a shared CV", security: [] },
+        handler: async (req, reply) => {
+          const token = (req.params as any).token as string;
+          const format = String((req.query as any).format ?? "json");
+          const password = (req.query as any).password as string | undefined;
+          const rows = await db.query<any>("SELECT * FROM candidates.cv_shares WHERE token = $1", [token]);
+          const share = rows[0];
+          const deny = async (outcome: string, status: number, message: string) => {
+            if (share) await db.query(
+              "INSERT INTO candidates.cv_share_access (id, share_id, ip, user_agent, outcome) VALUES ($1,$2,$3,$4,$5)",
+              [newId("acc"), share.id, (req.headers["x-forwarded-for"] as string) ?? req.ip ?? null, req.headers["user-agent"] ?? null, outcome],
+            );
+            reply.code(status);
+            return { code: outcome, detail: message };
+          };
+          if (!share) return deny("not_found", 404, "Share link not found");
+          if (share.revoked_at) return deny("revoked", 410, "This share link was revoked");
+          if (share.expires_at && new Date(share.expires_at).getTime() < Date.now()) return deny("expired", 410, "This share link expired");
+          if (share.max_downloads !== null && share.downloads >= share.max_downloads) return deny("limit_reached", 429, "Download limit reached");
+          if (share.password_hash) {
+            if (!password) return deny("password_required", 401, "This share link requires a password");
+            if (!(await verifyPassword(share.password_hash, password))) return deny("invalid_password", 401, "Incorrect password");
+          }
+          const documentRows = await db.query<any>("SELECT * FROM candidates.cv_documents WHERE id = $1", [share.document_id]);
+          const document = documentRows[0];
+          if (!document) return deny("not_found", 404, "CV not found");
+          const lines = cvLines(document.snapshot ?? {}, document);
+
+          if (format === "pdf") {
+            if (share.max_downloads !== null && share.downloads >= share.max_downloads) return deny("limit_reached", 429, "Download limit reached");
+            await db.query("UPDATE candidates.cv_shares SET downloads = downloads + 1 WHERE id = $1", [share.id]);
+            await db.query(
+              "INSERT INTO candidates.cv_share_access (id, share_id, ip, user_agent, outcome) VALUES ($1,$2,$3,$4,'downloaded')",
+              [newId("acc"), share.id, (req.headers["x-forwarded-for"] as string) ?? req.ip ?? null, req.headers["user-agent"] ?? null],
+            );
+            reply.header("content-type", "application/pdf").header("content-disposition", 'attachment; filename="cv.pdf"');
+            return reply.send(buildCvPdf(lines, { font: document.font, margin: document.margin }));
+          }
+          await db.query(
+            "INSERT INTO candidates.cv_share_access (id, share_id, ip, user_agent, outcome) VALUES ($1,$2,$3,$4,'viewed')",
+            [newId("acc"), share.id, (req.headers["x-forwarded-for"] as string) ?? req.ip ?? null, req.headers["user-agent"] ?? null],
+          );
+          return { document: { name: document.name, template: document.template, version: document.version }, lines: lines.map((line) => line.text) };
+        },
+      });
+
+      app.get("/v1/candidates/me/cover-letter", {
+        schema: { tags: ["cv"], summary: "Generate a cover letter as PDF or text" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const q = req.query as { jobTitle?: string; company?: string; format?: string };
+          if (!q.jobTitle) throw badRequest("jobTitle is required");
+          const profile = await ensureProfile(principal.userId, principal.email, undefined);
+          const experiences = await db.query<any>("SELECT title, company FROM candidates.experiences WHERE user_id = $1 ORDER BY is_current DESC LIMIT 1", [principal.userId]);
+          const latest = experiences[0];
+          const lines: CvLine[] = [
+            { text: profile.full_name ?? principal.email.split("@")[0], size: 16, bold: true, gap: 4 },
+            { text: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }), size: 9, gap: 10 },
+            { text: "Dear Hiring Team" + (q.company ? " at " + q.company : "") + ",", size: 10, gap: 10 },
+            { text: "I am writing to apply for the " + q.jobTitle + " role. " + (profile.summary ?? "I bring hands-on experience delivering reliable work in fast-moving teams."), size: 10, gap: 8 },
+            ...(latest ? [{ text: "Most recently I worked as " + latest.title + " at " + latest.company + ", where I focused on measurable outcomes and collaboration across disciplines.", size: 10, gap: 8 } as CvLine] : []),
+            { text: "I would welcome the opportunity to discuss how my experience matches your needs. Thank you for your time and consideration.", size: 10, gap: 12 },
+            { text: "Sincerely,", size: 10, gap: 2 },
+            { text: profile.full_name ?? principal.email.split("@")[0], size: 10, bold: true, gap: 2 },
+          ];
+          if (q.format === "txt") {
+            reply.header("content-type", "text/plain; charset=utf-8");
+            return reply.send(lines.map((line) => line.text).join("\n"));
+          }
+          reply.header("content-type", "application/pdf").header("content-disposition", 'attachment; filename="cover-letter.pdf"');
+          return reply.send(buildCvPdf(lines, { font: "helvetica" }));
+        },
+      });
+
+      app.get("/v1/candidates/me/bio", {
+        schema: { tags: ["cv"], summary: "Professional biography" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const profile = await ensureProfile(principal.userId, principal.email, undefined);
+          const experiences = await db.query<any>("SELECT title, company FROM candidates.experiences WHERE user_id = $1 ORDER BY is_current DESC LIMIT 2", [principal.userId]);
+          const skills = await db.query<{ skill: string }>("SELECT skill FROM candidates.skills WHERE user_id = $1 LIMIT 5", [principal.userId]);
+          const name = profile.full_name ?? principal.email.split("@")[0];
+          const current = experiences[0];
+          const bio = name + (profile.headline ? " is a " + profile.headline.toLowerCase() : "") + "." +
+            (current ? " Currently " + current.title + " at " + current.company + "." : "") +
+            (profile.summary ? " " + profile.summary : "") +
+            (skills.length ? " Core skills include " + skills.map((skill) => skill.skill).join(", ") + "." : "");
+          return { bio, length: bio.length };
         },
       });
 

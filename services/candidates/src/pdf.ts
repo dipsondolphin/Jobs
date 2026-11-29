@@ -1,9 +1,10 @@
 /** Minimal, dependency-free PDF writer for A4 CV exports (Helvetica core fonts). */
-export interface CvLine { text: string; size?: number; bold?: boolean; gap?: number; rule?: boolean }
+export interface CvLine { text: string; size?: number; bold?: boolean; gap?: number; rule?: boolean; color?: [number, number, number] }
+export interface CvOptions { font?: "helvetica" | "times"; margin?: number; accent?: string }
 
 const PAGE_W = 595.28;
 const PAGE_H = 841.89;
-const MARGIN = 50;
+const DEFAULT_MARGIN = 50;
 
 function esc(text: string): string {
   return text
@@ -27,7 +28,9 @@ function wrap(text: string, size: number, maxWidth: number): string[] {
   return lines.length ? lines : [""];
 }
 
-export function buildCvPdf(input: CvLine[]): Buffer {
+export function buildCvPdf(input: CvLine[], options: CvOptions = {}): Buffer {
+  const MARGIN = options.margin ?? DEFAULT_MARGIN;
+  const fontPair = options.font === "times" ? { regular: "/F3", bold: "/F4" } : { regular: "/F1", bold: "/F2" };
   const pages: string[] = [];
   let ops: string[] = [];
   let y = PAGE_H - MARGIN;
@@ -36,10 +39,11 @@ export function buildCvPdf(input: CvLine[]): Buffer {
 
   for (const line of input) {
     const size = line.size ?? 10;
-    const font = line.bold ? "/F2" : "/F1";
+    const font = line.bold ? fontPair.bold : fontPair.regular;
     for (const part of wrap(line.text, size, PAGE_W - MARGIN * 2)) {
       if (y < MARGIN + 24) flush();
-      ops.push("BT " + font + " " + size + " Tf " + MARGIN + " " + y.toFixed(2) + " Td (" + esc(part) + ") Tj ET");
+      const colour = line.color ? line.color.map((c) => c.toFixed(3)).join(" ") + " rg" : "0 0 0 rg";
+      ops.push("BT " + colour + " " + font + " " + size + " Tf " + MARGIN + " " + y.toFixed(2) + " Td (" + esc(part) + ") Tj ET");
       y -= size * 1.35;
     }
     if (line.rule) {
@@ -56,14 +60,16 @@ export function buildCvPdf(input: CvLine[]): Buffer {
   objects[2] = "";
   objects[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
   objects[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>";
+  objects[5] = "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>";
+  objects[6] = "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>";
 
   const pageIds: number[] = [];
   pages.forEach((stream, index) => {
-    const contentId = 5 + index * 2;
+    const contentId = 7 + index * 2;
     const pageId = contentId + 1;
     objects[contentId] = "<< /Length " + Buffer.byteLength(stream, "utf8") + " >>\nstream\n" + stream + "\nendstream";
     objects[pageId] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + PAGE_W + " " + PAGE_H +
-      "] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents " + contentId + " 0 R >>";
+      "] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> >> /Contents " + contentId + " 0 R >>";
     pageIds.push(pageId);
   });
   objects[2] = "<< /Type /Pages /Kids [" + pageIds.map((id) => id + " 0 R").join(" ") + "] /Count " + pageIds.length + " >>";

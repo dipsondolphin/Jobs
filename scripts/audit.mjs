@@ -627,6 +627,28 @@ async function main() {
   const themeRollback = await call("POST", "/settings/themes/" + themeCreate.body?.id + "/rollback", { version: 1 }, themeToken);
   check("A129", "high", "theme rollback restores a previous version", themeRollback.status === 200 && themeRollback.body?.restoredFrom === 1, themeRollback.status);
 
+  // ── CV studio
+  const cvUser = await register("candidate", "CV Builder");
+  const cvLogin = await call("POST", "/auth/login", { email: cvUser.email, password: cvUser.password });
+  const cvToken = cvLogin.body.tokens.accessToken;
+  const cvDoc = await call("POST", "/candidates/me/cv", { name: "Audit CV", template: "ats", font: "times", sectionOrder: ["summary", "experience", "skills"] }, cvToken);
+  check("A130", "high", "CV document is created from the profile", cvDoc.status === 201 && Boolean(cvDoc.body?.id), JSON.stringify(cvDoc.body).slice(0, 80));
+  const cvPdf = await call("GET", "/candidates/me/cv/" + cvDoc.body?.id + "/export?format=pdf", undefined, cvToken);
+  check("A131", "high", "CV exports as PDF", cvPdf.status === 200 && String(cvPdf.headers.get("content-type")).includes("pdf"), cvPdf.status);
+  const cvDocx = await fetch(API + "/candidates/me/cv/" + cvDoc.body?.id + "/export?format=docx", { headers: { authorization: "Bearer " + cvToken } });
+  const docxBytes = Buffer.from(await cvDocx.arrayBuffer());
+  check("A132", "high", "CV exports as DOCX", cvDocx.status === 200 && docxBytes.subarray(0, 2).toString() === "PK", cvDocx.status);
+  const cvTxt = await call("GET", "/candidates/me/cv/" + cvDoc.body?.id + "/export?format=txt", undefined, cvToken);
+  check("A133", "medium", "CV exports as plain text", cvTxt.status === 200, cvTxt.status);
+  const cvAnalysis = await call("POST", "/candidates/me/cv/" + cvDoc.body?.id + "/analyse", {}, cvToken);
+  check("A134", "high", "CV analysis reports quality and missing data", cvAnalysis.status === 200 && typeof cvAnalysis.body?.analysis?.score === "number", cvAnalysis.status);
+  const cvShare = await call("POST", "/candidates/me/cv/" + cvDoc.body?.id + "/shares", { password: "SharePass1!", expiresInDays: 2, maxDownloads: 2 }, cvToken);
+  check("A135", "high", "CV share link is created with password and expiry", cvShare.status === 201 && Boolean(cvShare.body?.token), cvShare.status);
+  const cvPublic = await call("GET", "/public/cv/" + cvShare.body?.token + "?password=SharePass1!");
+  check("A136", "high", "shared CV opens with the correct password", cvPublic.status === 200 && Boolean(cvPublic.body?.document), cvPublic.status);
+  const cvWrong = await call("GET", "/public/cv/" + cvShare.body?.token + "?password=wrong");
+  check("A137", "critical", "shared CV rejects a wrong password", cvWrong.status === 401, cvWrong.status);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

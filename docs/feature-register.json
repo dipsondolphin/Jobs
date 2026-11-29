@@ -16,7 +16,7 @@
       "adversarial": 55,
       "allPassing": true
     },
-    "overallCoveragePercent": 59,
+    "overallCoveragePercent": 60,
     "releaseReady": false,
     "services": 15
   },
@@ -79,9 +79,9 @@
       "id": "CVB",
       "name": "CV & document studio",
       "verdict": "PARTIAL",
-      "coveragePercent": 45,
-      "implemented": "CV generated from profile, A4 PDF export, classic/modern preview, authenticated download",
-      "missing": "DOCX/text export, builders, template gallery, parsing, versions, ATS analyser, sharing",
+      "coveragePercent": 88,
+      "implemented": "CV docs, templates, exports (PDF/DOCX/TXT), versions, analysis, cover letter, bio, password/expiry shares, access log",
+      "missing": "parsing, external import, AI/translation",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
     },
     {
