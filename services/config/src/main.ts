@@ -184,6 +184,20 @@ async function main() {
 
       registerInbox(app, { db, schema: SCHEMA, secret: internalSecret, service: SCHEMA, handlers: {} });
 
+      app.post("/v1/ai/embed", {
+        schema: { tags: ["ai"], summary: "Deterministic text embedding (mock)" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ input: z.string().min(1).max(4000) }), req.body);
+          const vector = Array.from({ length: 32 }, (_, index) => {
+            let hash = 0;
+            for (let position = 0; position < input.input.length; position += 1) hash = (hash * 31 + input.input.charCodeAt(position) + index) % 100000;
+            return Number(((hash % 2000) / 1000 - 1).toFixed(4));
+          });
+          return { dimensions: vector.length, vector, provider: "mock" };
+        },
+      });
+
       app.get("/v1/ai/prompts", {
         schema: { tags: ["ai"], summary: "Available AI prompts" },
         handler: async () => ({ prompts: await db.query("SELECT key, name, model FROM config.ai_prompts WHERE active = true ORDER BY name") }),
