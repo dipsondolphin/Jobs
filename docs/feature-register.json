@@ -16,7 +16,7 @@
       "adversarial": 55,
       "allPassing": true
     },
-    "overallCoveragePercent": 46,
+    "overallCoveragePercent": 47,
     "releaseReady": false,
     "services": 15
   },
@@ -268,9 +268,9 @@
       "id": "SAL",
       "name": "Global salary intelligence",
       "verdict": "PARTIAL",
-      "coveragePercent": 45,
-      "implemented": "submissions, job-salary ingestion, median/percentiles, annualisation, filters, privacy threshold, coverage overview",
-      "missing": "tax/net calculators, FX, cost-of-living, employer benchmarking, trends, premium reports",
+      "coveragePercent": 72,
+      "implemented": "submissions, ingestion, benchmarks, privacy threshold, trends, FX conversion, PAYE net calculator, cost-of-living, offer comparison",
+      "missing": "verified submissions, employer benchmarking, premium reports, live FX, per-country tax packs, SEO pages",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
     },
     {

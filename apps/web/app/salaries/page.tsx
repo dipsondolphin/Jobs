@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SalarySubmitForm } from "./SalarySubmitForm";
+import { SalaryTools } from "@/components/salaries/SalaryTools";
 import { apiGetSafe } from "@/lib/api";
 import { formatSalary } from "@/lib/format";
 
@@ -98,6 +99,11 @@ export default async function SalariesPage({ searchParams }: PageProps) {
 
         <SalarySubmitForm country={country} />
       </div>
+
+      <section className="mt-8">
+        <h2 className="section-title">Salary tools</h2>
+        <div className="mt-3"><SalaryTools /></div>
+      </section>
 
       <section className="mt-8">
         <h2 className="section-title">Coverage</h2>

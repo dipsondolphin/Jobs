@@ -1,4 +1,4 @@
-| REF | Referral & invitation engine | **YES** | 100% | Codes, links, QR SVG, 10 programmes, channel invites, campaign attribution, expiry, event-driven signup/hire conversion, self-referral + duplicate + preference guards, wallet + immutable ledger, leaderboards, redemption request/review, reward reversal, campaign CRUD, programme analytics (conversion + viral coefficient), consent toggle, rate limits, audit | Cross-cutting localisation and formal a11y audit tracked platform-wide |# Master feature register — audited
+| SAL | Global salary intelligence | **PARTIAL** | 72% | Submissions, job-salary ingestion, median/percentiles, annualisation, filters, privacy threshold, coverage, trends by month, currency conversion with disclosed static rates, gross-to-net PAYE calculator with rule version, cost-of-living index, offer comparison with percentile guidance, submission audit | Verified submissions, employer benchmarking, premium reports, live FX provider, per-country tax rule packs, negotiation simulator, salary SEO landing pages || REF | Referral & invitation engine | **YES** | 100% | Codes, links, QR SVG, 10 programmes, channel invites, campaign attribution, expiry, event-driven signup/hire conversion, self-referral + duplicate + preference guards, wallet + immutable ledger, leaderboards, redemption request/review, reward reversal, campaign CRUD, programme analytics (conversion + viral coefficient), consent toggle, rate limits, audit | Cross-cutting localisation and formal a11y audit tracked platform-wide |# Master feature register — audited
 
 **Audit date:** 2026-11-29 · **Method:** repository inspection + execution (22 unit, 29 E2E, 55 adversarial checks, production build)
 **Verdict rule:** YES = implemented end-to-end with execution evidence · PARTIAL = some of the requirement exists, materially incomplete · NO = no meaningful implementation.
@@ -17,7 +17,7 @@
 | Web pages | 17 |
 | Events defined | 31 |
 | Unit / E2E / adversarial checks | 22 / 29 / 55 passing |
-| Overall specification coverage | **≈ 46%** |
+| Overall specification coverage | **≈ 47%** |
 
 **No module can be marked YES under the stated definition of done**, because every module is missing at
 least localisation coverage, a formal accessibility audit, and/or security verification for its lines.

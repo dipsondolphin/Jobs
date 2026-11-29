@@ -165,6 +165,102 @@ async function main() {
         },
       });
 
+      app.get("/v1/salaries/trends", {
+        schema: { tags: ["salaries"], summary: "Monthly median trend", security: [] },
+        handler: async (req) => {
+          const q = req.query as { title?: string; country?: string; months?: string };
+          const months = Math.min(Math.max(Number(q.months) || 12, 3), 36);
+          const params: unknown[] = [];
+          let clause = "1=1";
+          if (q.title) { params.push("%" + normalize(q.title) + "%"); clause += " AND normalized_title LIKE $" + params.length; }
+          if (q.country) { params.push(q.country.toUpperCase()); clause += " AND country = $" + params.length; }
+          const rows = await db.query(
+            "SELECT to_char(date_trunc('month', created_at), 'YYYY-MM') AS month, count(*)::int AS n, " +
+              "round(percentile_cont(0.5) WITHIN GROUP (ORDER BY amount))::int AS median, " +
+              "mode() WITHIN GROUP (ORDER BY currency) AS currency " +
+              "FROM salaries.submissions WHERE " + clause + " AND created_at > now() - ($" + (params.length + 1) + " || ' months')::interval " +
+              "GROUP BY 1 ORDER BY 1",
+            [...params, String(months)],
+          );
+          return { months: rows, suppressed: rows.some((row: any) => row.n < 5), note: "Months with fewer than 5 submissions are shown for transparency but must not be treated as benchmarks." };
+        },
+      });
+
+      app.get("/v1/salaries/convert", {
+        schema: { tags: ["salaries"], summary: "Currency conversion with a disclosed static rate table", security: [] },
+        handler: async (req) => {
+          const q = req.query as { amount?: string; from?: string; to?: string };
+          const amount = Number(q.amount);
+          if (!Number.isFinite(amount) || amount <= 0) throw unprocessable("amount must be a positive number");
+          const from = String(q.from ?? "NGN").toUpperCase();
+          const to = String(q.to ?? "USD").toUpperCase();
+          const RATES: Record<string, number> = { USD: 1, NGN: 1600, GHS: 15, KES: 130, ZAR: 18, GBP: 0.79, EUR: 0.92 };
+          if (!RATES[from] || !RATES[to]) throw unprocessable("Unsupported currency pair");
+          const rate = RATES[to] / RATES[from];
+          return { amount, from, to, converted: Math.round(amount * rate * 100) / 100, rate: Math.round(rate * 10000) / 10000, asOf: "2026-01-01", source: "static_reference_table", note: "Reference rates only; a live FX provider is required before financial use." };
+        },
+      });
+
+      app.get("/v1/salaries/tax", {
+        schema: { tags: ["salaries"], summary: "Indicative gross-to-net calculation (Nigeria PAYE)", security: [] },
+        handler: async (req) => {
+          const q = req.query as { annual?: string; country?: string; pensionRate?: string };
+          const annual = Number(q.annual);
+          if (!Number.isFinite(annual) || annual < 0 || annual > 1_000_000_000) throw unprocessable("annual must be a non-negative number");
+          const country = String(q.country ?? "NG").toUpperCase();
+          if (country !== "NG") throw unprocessable("Only the Nigerian PAYE rules are configured; other jurisdictions need their own versioned rule pack");
+          const pensionRate = Math.min(Math.max(Number(q.pensionRate ?? 8), 0), 20) / 100;
+          const pension = Math.round(annual * pensionRate);
+          const taxable = Math.max(0, annual - pension);
+          const bands = [
+            { upTo: 300000, rate: 0.07 }, { upTo: 600000, rate: 0.11 }, { upTo: 1100000, rate: 0.15 },
+            { upTo: 1600000, rate: 0.19 }, { upTo: 3200000, rate: 0.21 }, { upTo: Infinity, rate: 0.24 },
+          ];
+          let remaining = taxable; let previous = 0; let tax = 0; const breakdown: any[] = [];
+          for (const band of bands) {
+            const slice = Math.max(0, Math.min(remaining, band.upTo - previous));
+            if (slice > 0) { const amount = Math.round(slice * band.rate); tax += amount; breakdown.push({ from: previous, to: band.upTo === Infinity ? null : band.upTo, rate: band.rate, taxable: slice, tax: amount }); }
+            remaining -= slice; previous = band.upTo;
+            if (remaining <= 0) break;
+          }
+          return {
+            country, annual, pensionRate, pension, taxableIncome: taxable, tax, net: annual - pension - tax,
+            monthlyNet: Math.round((annual - pension - tax) / 12), breakdown,
+            effectiveRate: annual ? Math.round((tax / annual) * 10000) / 10000 : 0,
+            ruleVersion: "NG-PAYE-2024", effectiveFrom: "2024-01-01",
+            note: "Indicative estimate using simplified consolidated relief assumptions. Not tax advice.",
+          };
+        },
+      });
+
+      app.get("/v1/salaries/compare", {
+        schema: { tags: ["salaries"], summary: "Where an offer sits against the market", security: [] },
+        handler: async (req) => {
+          const q = req.query as { title?: string; country?: string; amount?: string };
+          const amount = Number(q.amount);
+          if (!Number.isFinite(amount) || amount <= 0) throw unprocessable("amount must be positive");
+          const bm: any = await benchmark({ title: q.title, country: q.country?.toUpperCase() });
+          if (bm.suppressed) return { ...bm, comparison: null };
+          const position = amount <= bm.p25 ? "below_market" : amount >= bm.p75 ? "above_market" : "within_market";
+          return { ...bm, offer: amount, position, guidance: position === "below_market" ? "The offer sits below the 25th percentile for this market." : position === "above_market" ? "The offer sits above the 75th percentile for this market." : "The offer sits within the interquartile range." };
+        },
+      });
+
+      app.get("/v1/salaries/cost-of-living", {
+        schema: { tags: ["salaries"], summary: "Reference cost-of-living index", security: [] },
+        handler: async (req) => {
+          const city = String((req.query as any).city ?? "").toLowerCase();
+          const CITIES: Record<string, { country: string; index: number }> = {
+            lagos: { country: "NG", index: 52 }, abuja: { country: "NG", index: 50 }, accra: { country: "GH", index: 48 },
+            nairobi: { country: "KE", index: 45 }, "cape town": { country: "ZA", index: 58 }, london: { country: "GB", index: 100 },
+            "new york": { country: "US", index: 130 },
+          };
+          const match = CITIES[city];
+          if (!match) throw notFound("No cost-of-living reference for that city");
+          return { city, ...match, base: "London = 100", effectiveDate: "2026-01-01", note: "Reference index only; source data must be licensed before commercial use." };
+        },
+      });
+
       app.post("/v1/salaries/submissions", {
         schema: { tags: ["salaries"], summary: "Submit a salary (anonymous by default)" },
         config: { rateLimit: { max: 5, timeWindow: "1 hour" } },

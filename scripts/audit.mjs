@@ -424,7 +424,12 @@ async function main() {
     email: "referee2." + stamp + "@dexxa.test", password: "EnterprisePass1!", fullName: "Referred Two",
     kind: "candidate", country: "NG", locale: "en", acceptedTerms: true, referralCode: refMe2.body?.code,
   });
-  await sleep(2500);
+  let refPoints = 0;
+  for (let attempt = 0; attempt < 10 && refPoints < 10; attempt++) {
+    await sleep(1000);
+    const balance = await call("GET", "/referrals/wallet", undefined, refOwnerToken);
+    refPoints = balance.body?.points ?? 0;
+  }
   const qr = await call("GET", "/referrals/qr.svg", undefined, refOwnerToken);
   check("A79", "medium", "referral QR code renders as SVG", qr.status === 200 && String(qr.headers.get("content-type")).includes("svg") && qr.text.startsWith("<svg"), qr.status);
   const jobInvite = await call("POST", "/referrals/invite", { channel: "link", programme: "job" }, refOwnerToken);
@@ -446,6 +451,18 @@ async function main() {
   const redemptionQueue = await call("GET", "/admin/redemptions", undefined, refAdminToken);
   const review = redemption.body?.id ? await call("POST", "/admin/redemptions/" + redemption.body.id + "/review", { approve: true }, refAdminToken) : { status: 0 };
   check("A84", "high", "reward redemption is requested and approved", redemption.status === 201 && review.status === 200, redemption.status + "/" + review.status);
+
+  // ── salary tools
+  const converted = await call("GET", "/salaries/convert?amount=1000000&from=NGN&to=USD");
+  check("A85", "medium", "currency conversion returns a disclosed rate", converted.status === 200 && converted.body?.converted > 0 && converted.body?.source === "static_reference_table", JSON.stringify(converted.body).slice(0, 100));
+  const tax = await call("GET", "/salaries/tax?annual=12000000&country=NG");
+  check("A86", "high", "gross-to-net calculation returns net and rule version", tax.status === 200 && tax.body?.net > 0 && tax.body?.ruleVersion === "NG-PAYE-2024", tax.status);
+  const col = await call("GET", "/salaries/cost-of-living?city=Lagos");
+  check("A87", "low", "cost-of-living reference is available", col.status === 200 && col.body?.index > 0, col.status);
+  const compareUnknown = await call("GET", "/salaries/compare?title=Unknown%20Role%20" + stamp + "&country=NG&amount=500000");
+  check("A88", "high", "comparison suppresses thin samples", compareUnknown.status === 200 && compareUnknown.body?.suppressed === true, compareUnknown.status);
+  const trends = await call("GET", "/salaries/trends?title=Engineer&months=12");
+  check("A89", "medium", "salary trends endpoint responds", trends.status === 200 && Array.isArray(trends.body?.months), trends.status);
 
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");

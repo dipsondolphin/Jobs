@@ -22,6 +22,12 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## SAL advanced (2026-11-29)
+
+- Added monthly trends, currency conversion (static disclosed rates), PAYE gross-to-net calculator with rule version, cost-of-living reference, offer comparison with percentile guidance, and the salary tools UI.
+- Verification: 90/90 adversarial, 29/29 E2E.
+- Still partial: verified submissions, employer benchmarking, premium reports, live FX, per-country tax packs, SEO landing pages.
+
 ## REF completed (2026-11-29)
 
 First module marked **YES**: referral codes, QR, 10 programmes, campaigns, expiry, conversion events, wallet/ledger, redemptions with admin review, reward reversal, analytics and consent preferences.
