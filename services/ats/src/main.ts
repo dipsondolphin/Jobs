@@ -1291,6 +1291,84 @@ async function main() {
         },
       });
 
+      app.post("/v1/org/interviews/slots", {
+        schema: { tags: ["interviews"], summary: "Publish availability slots" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.interview");
+          const input = parse(z.object({ startsAt: z.string(), endsAt: z.string(), interviewerId: z.string().optional() }), req.body);
+          if (new Date(input.endsAt) <= new Date(input.startsAt)) throw badRequest("End must be after start");
+          const id = newId("slot");
+          await db.query("INSERT INTO ats.interview_slots (id, organisation_id, interviewer_id, starts_at, ends_at) VALUES ($1,$2,$3,$4,$5)",
+            [id, principal.organisationId, input.interviewerId ?? principal.userId, input.startsAt, input.endsAt]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.get("/v1/org/interviews/slots", {
+        schema: { tags: ["interviews"], summary: "Availability slots" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          return { slots: await db.query("SELECT id, interviewer_id, starts_at, ends_at, booked_interview_id FROM ats.interview_slots WHERE organisation_id = $1 AND starts_at > now() ORDER BY starts_at", [principal.organisationId]) };
+        },
+      });
+
+      app.delete("/v1/org/interviews/slots/:id", {
+        schema: { tags: ["interviews"], summary: "Remove an availability slot" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.interview");
+          await db.query("DELETE FROM ats.interview_slots WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
+          return { removed: true };
+        },
+      });
+
+      app.post("/v1/interviews/:id/reschedule", {
+        schema: { tags: ["interviews"], summary: "Reschedule an interview" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.interview");
+          const input = parse(z.object({ scheduledAt: z.string(), durationMinutes: z.number().int().min(15).max(480).optional(), mode: z.string().max(40).optional(), location: z.string().max(300).optional() }), req.body);
+          const rows = await db.query<any>("SELECT organisation_id FROM ats.interviews WHERE id = $1", [(req.params as any).id]);
+          if (!rows[0] || rows[0].organisation_id !== principal.organisationId) throw forbidden("Not your organisation");
+          await db.query("UPDATE ats.interviews SET scheduled_at = $2, duration_minutes = COALESCE($3, duration_minutes), mode = COALESCE($4, mode), location = COALESCE($5, location) WHERE id = $1",
+            [(req.params as any).id, input.scheduledAt, input.durationMinutes ?? null, input.mode ?? null, input.location ?? null]);
+          return { rescheduled: true, scheduledAt: input.scheduledAt };
+        },
+      });
+
+      app.post("/v1/interviews/:id/panel", {
+        schema: { tags: ["interviews"], summary: "Set interview panel" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.interview");
+          const input = parse(z.object({ interviewerIds: z.array(z.string().max(80)).max(20) }), req.body);
+          const rows = await db.query<any>("SELECT organisation_id, interviewer_ids FROM ats.interviews WHERE id = $1", [(req.params as any).id]);
+          if (!rows[0] || rows[0].organisation_id !== principal.organisationId) throw forbidden("Not your organisation");
+          await db.query("UPDATE ats.interviews SET interviewer_ids = $2::text[] WHERE id = $1", [(req.params as any).id, input.interviewerIds]);
+          return { interviewerIds: input.interviewerIds };
+        },
+      });
+
+      app.get("/v1/org/interviews/analytics", {
+        schema: { tags: ["interviews"], summary: "Interview analytics" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          const rows = await db.query<any>(
+            "SELECT count(*)::int AS total, count(*) FILTER (WHERE i.scheduled_at > now())::int AS upcoming, " +
+              "count(*) FILTER (WHERE i.status = 'completed')::int AS completed, count(*) FILTER (WHERE i.status = 'cancelled')::int AS cancelled, " +
+              "(SELECT count(*)::int FROM ats.interview_feedback f JOIN ats.interviews i2 ON i2.id = f.interview_id WHERE i2.organisation_id = $1) AS feedback, " +
+              "(SELECT round(avg(f.rating)::numeric, 2) FROM ats.interview_feedback f JOIN ats.interviews i2 ON i2.id = f.interview_id WHERE i2.organisation_id = $1) AS avg_rating " +
+              "FROM ats.interviews i WHERE i.organisation_id = $1",
+            [principal.organisationId],
+          );
+          return rows[0] ?? {};
+        },
+      });
+
       app.post("/v1/interviews", {
         schema: { tags: ["ats"], summary: "Schedule an interview" },
         handler: async (req, reply) => {

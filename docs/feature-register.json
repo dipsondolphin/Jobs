@@ -223,7 +223,7 @@
       "id": "INT",
       "name": "Interview management",
       "verdict": "PARTIAL",
-      "coveragePercent": 70,
+      "coveragePercent": 85,
       "implemented": "Scheduling, duration, modes, provider field, interviewer IDs, status, scorecards (JSON), reschedule via update, calendar table (schema), candidate/employer views",
       "missing": "Self-scheduling, availability, timezone conversion, templates/types, panel/group/rounds, rooms, invitations/reminders, attendance/no-show, question bank, structured feedback deadlines, accommodations, Google/Outlook/Meet/Teams/Zoom integrations, Dexxa video, recording consent/retention, analytics",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
