@@ -55,6 +55,10 @@ const ROUTES: Array<{ prefix: string; service: ServiceName; strip: string }> = [
   { prefix: "/api/v1/public", service: "candidates", strip: "/api/v1" },
   { prefix: "/api/v1/newsletter", service: "notifications", strip: "/api/v1/newsletter" },
   { prefix: "/api/v1/admin/search", service: "search", strip: "/api/v1/admin/search" },
+  { prefix: "/api/v1/admin/custom-roles", service: "identity", strip: "/api/v1/admin/custom-roles" },
+  { prefix: "/api/v1/admin/abac-policies", service: "identity", strip: "/api/v1/admin/abac-policies" },
+  { prefix: "/api/v1/admin/authorize", service: "identity", strip: "/api/v1/admin/authorize" },
+  { prefix: "/api/v1/admin/access-reviews", service: "identity", strip: "/api/v1/admin/access-reviews" },
 ];
 
 const HOP_BY_HOP = new Set(["host", "connection", "content-length", "accept-encoding", "transfer-encoding", "keep-alive"]);

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { LoginInput, RegisterInput } from "@dexxa/contracts";
-import { audit, clientIp, parse, badRequest, requirePermission, forbidden } from "@dexxa/kernel";
+import { audit, clientIp, parse, badRequest, requirePermission, forbidden, newId, notFound } from "@dexxa/kernel";
 import type { Database } from "@dexxa/kernel";
 import { authHelpers } from "@dexxa/kernel";
 import type { createAuthService } from "./auth-service.ts";
@@ -187,6 +187,152 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
       if (!rows[0] || rows[0].user_id !== principal.userId) throw badRequest("Session not found");
       await repo.revokeSession(db, id, "user_revoked");
       return { ok: true };
+    },
+  });
+
+  app.get("/v1/admin/custom-roles", {
+    schema: { tags: ["admin"], summary: "Custom roles" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "admin.users");
+      return { roles: await db.query("SELECT id, name, description, permissions, created_at FROM identity.custom_roles ORDER BY name") };
+    },
+  });
+
+  app.post("/v1/admin/custom-roles", {
+    schema: { tags: ["admin"], summary: "Create a custom role" },
+    handler: async (req, reply) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "admin.users");
+      const input = parse(z.object({ name: z.string().min(2).max(60), description: z.string().max(300).optional(), permissions: z.array(z.string().min(2).max(60)).min(1).max(50) }), req.body);
+      const id = newId("role");
+      await db.query("INSERT INTO identity.custom_roles (id, name, description, permissions, created_by) VALUES ($1,$2,$3,$4,$5)", [id, input.name, input.description ?? null, input.permissions, principal.userId]);
+      await audit(db, "identity", { actorId: principal.userId, action: "admin.custom_role_created", resourceType: "role", resourceId: id, requestId: req.id });
+      reply.code(201);
+      return { id, name: input.name, permissions: input.permissions };
+    },
+  });
+
+  app.post("/v1/admin/custom-roles/:id/assign", {
+    schema: { tags: ["admin"], summary: "Assign a custom role" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "admin.users");
+      const input = parse(z.object({ userId: z.string() }), req.body);
+      const roles = await db.query<any>("SELECT id FROM identity.custom_roles WHERE id = $1", [(req.params as any).id]);
+      if (!roles[0]) throw notFound("Role not found");
+      await db.query("INSERT INTO identity.user_custom_roles (user_id, role_id, assigned_by) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [input.userId, roles[0].id, principal.userId]);
+      return { assigned: true };
+    },
+  });
+
+  app.get("/v1/admin/abac-policies", {
+    schema: { tags: ["admin"], summary: "ABAC policies" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "admin.users");
+      return { policies: await db.query("SELECT id, name, effect, subject_role, action, resource, condition, enabled FROM identity.abac_policies ORDER BY created_at DESC") };
+    },
+  });
+
+  app.post("/v1/admin/abac-policies", {
+    schema: { tags: ["admin"], summary: "Create an ABAC policy" },
+    handler: async (req, reply) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "admin.users");
+      const input = parse(z.object({
+        name: z.string().min(2).max(80), effect: z.enum(["allow", "deny"]).default("allow"), subjectRole: z.string().max(60).default("*"),
+        action: z.string().min(2).max(80), resource: z.string().min(2).max(80), condition: z.record(z.union([z.string(), z.number(), z.boolean()])).default({}),
+      }), req.body);
+      const id = newId("abac");
+      await db.query("INSERT INTO identity.abac_policies (id, name, effect, subject_role, action, resource, condition, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)",
+        [id, input.name, input.effect, input.subjectRole, input.action, input.resource, JSON.stringify(input.condition), principal.userId]);
+      reply.code(201);
+      return { id };
+    },
+  });
+
+  app.post("/v1/admin/authorize", {
+    schema: { tags: ["admin"], summary: "Evaluate an ABAC decision" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      const input = parse(z.object({ action: z.string().min(2).max(80), resource: z.string().min(2).max(80), attributes: z.record(z.union([z.string(), z.number(), z.boolean()])).default({}) }), req.body);
+      const policies = await db.query<any>("SELECT * FROM identity.abac_policies WHERE enabled = true AND action = $1 AND resource = $2 AND subject_role = ANY($3::text[]) ORDER BY effect ASC",
+        [input.action, input.resource, [...(principal.roles ?? []), "*"]]);
+      let allowed = false; let matched: string | null = null;
+      for (const policy of policies) {
+        const condition = policy.condition ?? {};
+        if (!Object.entries(condition).every(([key, value]) => input.attributes[key] === value)) continue;
+        matched = policy.name; allowed = policy.effect === "allow"; break;
+      }
+      return { allowed, matched, evaluated: policies.length };
+    },
+  });
+
+  app.get("/v1/admin/access-reviews", {
+    schema: { tags: ["admin"], summary: "Access reviews" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "admin.users");
+      return { reviews: await db.query("SELECT id, name, status, created_at FROM identity.access_reviews ORDER BY created_at DESC") };
+    },
+  });
+
+  app.post("/v1/admin/access-reviews", {
+    schema: { tags: ["admin"], summary: "Start an access review" },
+    handler: async (req, reply) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "admin.users");
+      const input = parse(z.object({ name: z.string().min(2).max(100) }), req.body);
+      const id = newId("rev");
+      await db.transaction(async (tx) => {
+        await tx.query("INSERT INTO identity.access_reviews (id, name, created_by) VALUES ($1,$2,$3)", [id, input.name, principal.userId]);
+        await tx.query("INSERT INTO identity.access_review_items (id, review_id, user_id, role) SELECT t.id, $1, t.user_id, t.role FROM (SELECT 'ari_' || substr(md5(random()::text), 1, 20) AS id, user_id, role FROM identity.user_roles) t", [id]);
+      });
+      reply.code(201);
+      return { id };
+    },
+  });
+
+  app.post("/v1/admin/access-reviews/:id/items/:itemId/decide", {
+    schema: { tags: ["admin"], summary: "Decide an access review item" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "admin.users");
+      const input = parse(z.object({ decision: z.enum(["keep", "revoke"]) }), req.body);
+      const items = await db.query<any>("SELECT * FROM identity.access_review_items WHERE id = $1 AND review_id = $2", [(req.params as any).itemId, (req.params as any).id]);
+      if (!items[0]) throw notFound("Review item not found");
+      await db.transaction(async (tx) => {
+        await tx.query("UPDATE identity.access_review_items SET decision = $2, decided_by = $3, decided_at = now() WHERE id = $1", [items[0].id, input.decision, principal.userId]);
+        if (input.decision === "revoke") await tx.query("DELETE FROM identity.user_roles WHERE user_id = $1 AND role = $2", [items[0].user_id, items[0].role]);
+      });
+      return { id: items[0].id, decision: input.decision };
+    },
+  });
+
+  app.post("/v1/admin/users/:id/impersonate", {
+    schema: { tags: ["admin"], summary: "Issue a short-lived impersonation token" },
+    handler: async (req, reply) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "admin.users");
+      const targetId = (req.params as any).id;
+      if (targetId === principal.userId) throw badRequest("Cannot impersonate yourself");
+      const issued = await auth.impersonate(principal.userId, targetId, 900);
+      const id = newId("imp");
+      await db.query("INSERT INTO identity.impersonation_sessions (id, actor_id, target_id, session_id) VALUES ($1,$2,$3,$4)", [id, principal.userId, targetId, issued.sessionId]);
+      await audit(db, "identity", { actorId: principal.userId, action: "admin.impersonation_started", resourceType: "user", resourceId: targetId, requestId: req.id });
+      reply.code(201);
+      return { impersonationId: id, accessToken: issued.accessToken, expiresIn: issued.expiresIn };
+    },
+  });
+
+  app.post("/v1/admin/impersonation/:id/end", {
+    schema: { tags: ["admin"], summary: "End impersonation" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "admin.users");
+      await db.query("UPDATE identity.impersonation_sessions SET ended_at = now() WHERE id = $1", [(req.params as any).id]);
+      return { ended: true };
     },
   });
 

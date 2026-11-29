@@ -195,3 +195,12 @@ export async function consumeRecoveryCode(db: Database, userId: string, hash: st
   );
   return rows.length > 0;
 }
+
+export async function customPermissionsFor(db: Database, userId: string): Promise<string[]> {
+  const rows = await db.query<{ permission: string }>(
+    "SELECT DISTINCT unnest(r.permissions) AS permission FROM identity.custom_roles r " +
+      "JOIN identity.user_custom_roles ur ON ur.role_id = r.id WHERE ur.user_id = $1",
+    [userId],
+  );
+  return rows.map((row) => row.permission);
+}

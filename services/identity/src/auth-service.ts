@@ -30,6 +30,7 @@ const ORG_KINDS = new Set(["employer", "recruiter", "university", "partner"]);
 export function createAuthService(db: Database, cfg: AuthConfig) {
   async function claimsFor(user: UserRow, sessionId: string, mfaVerified: boolean) {
     const roles = await repo.rolesFor(db, user.id);
+    const customPermissions = await repo.customPermissionsFor(db, user.id);
     return {
       sub: user.id,
       email: user.email,
@@ -37,7 +38,7 @@ export function createAuthService(db: Database, cfg: AuthConfig) {
       tenant_id: user.tenant_id,
       org_id: user.organisation_id,
       roles,
-      perms: permissionsForRoles(roles),
+      perms: Array.from(new Set([...permissionsForRoles(roles), ...customPermissions])),
       mfa: mfaVerified || user.mfa_enabled,
       email_verified: Boolean(user.email_verified_at),
       sid: sessionId,
@@ -64,6 +65,22 @@ export function createAuthService(db: Database, cfg: AuthConfig) {
   }
 
   return {
+    async impersonate(actorId: string, targetId: string, ttlSeconds = 900) {
+      const target = await repo.findUserById(db, targetId);
+      if (!target) throw notFound("User not found");
+      const sessionId = newId("ses");
+      await repo.createSession(db, {
+        id: sessionId, userId: target.id, refreshHash: sha256("imp_" + randomToken(24)),
+        userAgent: "impersonation", ip: undefined, mfaVerified: true, ttlSeconds,
+      });
+      const claims = { ...(await claimsFor(target, sessionId, true)), act: actorId, impersonated: true };
+      const accessToken = await signAccessToken(
+        { issuer: cfg.issuer, privateKeyPem: cfg.keys.privatePem, ttlSeconds },
+        claims,
+      );
+      return { accessToken, expiresIn: ttlSeconds, targetUserId: target.id, sessionId };
+    },
+
     async register(input: {
       email: string; password: string; fullName: string; kind: string;
       country: string; locale: string; referralCode?: string;
