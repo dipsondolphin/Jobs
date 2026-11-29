@@ -50,8 +50,6 @@ services:
     depends_on: [web, gateway]
     ports: ["8443:8443"]
     volumes:
-  caddy_data:
-  caddy_config:
       - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
@@ -118,3 +116,5 @@ services:
 
 volumes:
   pgdata:
+  caddy_data:
+  caddy_config:
