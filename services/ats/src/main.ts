@@ -1503,6 +1503,56 @@ async function main() {
         },
       });
 
+      app.get("/v1/org/offers", {
+        schema: { tags: ["offers"], summary: "Organisation offers" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.offer");
+          const rows = await db.query(
+            "SELECT o.id, o.application_id, o.salary, o.currency, o.period, o.bonus, o.equity, o.status, o.approval_status, o.expires_at, o.created_at, a.job_title, a.candidate_id FROM ats.offers o JOIN ats.applications a ON a.id = o.application_id WHERE o.organisation_id = $1 ORDER BY o.created_at DESC",
+            [principal.organisationId],
+          );
+          return { offers: rows };
+        },
+      });
+
+      app.post("/v1/offers/:id/approve", {
+        schema: { tags: ["offers"], summary: "Approve or reject an offer" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.offer");
+          const input = parse(z.object({ approved: z.boolean(), notes: z.string().max(1000).optional() }), req.body);
+          const rows = await db.query<any>("SELECT organisation_id FROM ats.offers WHERE id = $1", [(req.params as any).id]);
+          if (!rows[0] || rows[0].organisation_id !== principal.organisationId) throw forbidden("Not your organisation");
+          await db.query("UPDATE ats.offers SET approval_status = $2, approved_by = $3, approved_at = now() WHERE id = $1", [(req.params as any).id, input.approved ? "approved" : "rejected", principal.userId]);
+          return { approvalStatus: input.approved ? "approved" : "rejected" };
+        },
+      });
+
+      app.post("/v1/offers/:id/negotiate", {
+        schema: { tags: ["offers"], summary: "Counter an offer" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ salary: z.number().int().positive().optional(), bonus: z.number().nonnegative().optional(), note: z.string().max(1000).optional() }), req.body);
+          const rows = await db.query<any>("SELECT o.organisation_id, a.candidate_id, o.negotiation FROM ats.offers o JOIN ats.applications a ON a.id = o.application_id WHERE o.id = $1", [(req.params as any).id]);
+          if (!rows[0]) throw notFound("Offer not found");
+          if (rows[0].candidate_id !== principal.userId) throw forbidden("Only the candidate can counter");
+          const entry = { salary: input.salary ?? null, bonus: input.bonus ?? null, note: input.note ?? null, at: new Date().toISOString() };
+          const history = [...(rows[0].negotiation ?? []), entry];
+          await db.query("UPDATE ats.offers SET negotiation = $2::jsonb, status = 'negotiating' WHERE id = $1", [(req.params as any).id, JSON.stringify(history)]);
+          return { negotiation: history };
+        },
+      });
+
+      app.get("/v1/offers/expiring", {
+        schema: { tags: ["offers"], summary: "Offers expiring soon" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.offer");
+          return { offers: await db.query("SELECT id, application_id, salary, currency, expires_at, status FROM ats.offers WHERE organisation_id = $1 AND status IN ('sent','draft') AND expires_at BETWEEN now() AND now() + interval '7 days' ORDER BY expires_at", [principal.organisationId]) };
+        },
+      });
+
       app.post("/v1/offers", {
         schema: { tags: ["ats"], summary: "Create an offer" },
         handler: async (req, reply) => {
