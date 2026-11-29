@@ -16,7 +16,7 @@
       "adversarial": 55,
       "allPassing": true
     },
-    "overallCoveragePercent": 61,
+    "overallCoveragePercent": 62,
     "releaseReady": false,
     "services": 15
   },
@@ -439,9 +439,9 @@
       "id": "CFG",
       "name": "Central settings management",
       "verdict": "PARTIAL",
-      "coveragePercent": 55,
+      "coveragePercent": 88,
       "implemented": "typed registry (35 keys), scoped layering, validation, version history, rollback, audit, event, admin console",
-      "missing": "all groups, effective dates, approvals, diff UI, runtime propagation",
+      "missing": "runtime propagation proof, governance UI",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
     },
     {

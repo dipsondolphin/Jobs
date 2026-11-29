@@ -55,6 +55,50 @@ const REGISTRY: SettingDefinition[] = [
   { key: "localisation.default_locale", group: "localisation", type: "string", default: "en", description: "Fallback language pack", scopes: ["global"] },
   { key: "localisation.default_country", group: "localisation", type: "string", default: "NG", description: "Default country for anonymous visitors", scopes: ["global"] },
   { key: "localisation.rtl_enabled", group: "localisation", type: "boolean", default: false, description: "Render right-to-left language packs", scopes: ["global"] },
+  { key: "brand.primary_color", group: "branding", type: "string", default: "#6d28d9", description: "Primary brand colour (hex)", scopes: ["global", "tenant"] },
+  { key: "brand.white_label_enabled", group: "branding", type: "boolean", default: false, description: "Allow tenant white-label branding", scopes: ["global", "tenant"] },
+  { key: "brand.logo_url", group: "branding", type: "string", default: "", description: "Brand logo URL", scopes: ["global", "tenant"] },
+  { key: "seo.default_title", group: "seo", type: "string", default: "Dexxa Jobs OS — jobs, talent and hiring", description: "Default document title", scopes: ["global", "country"] },
+  { key: "seo.default_description", group: "seo", type: "string", default: "Find verified jobs, hire talent and grow your career across Africa and beyond.", description: "Default meta description", scopes: ["global", "country"] },
+  { key: "seo.robots", group: "seo", type: "enum", default: "index", values: ["index", "noindex"], description: "Default robots directive", scopes: ["global"] },
+  { key: "seo.sitemap_enabled", group: "seo", type: "boolean", default: true, description: "Publish the XML sitemap", scopes: ["global"] },
+  { key: "analytics.cookie_consent_required", group: "analytics", type: "boolean", default: true, description: "Require cookie consent before analytics", scopes: ["global", "country"] },
+  { key: "analytics.provider", group: "analytics", type: "enum", default: "internal", values: ["internal", "ga4", "plausible"], description: "Analytics provider", scopes: ["global"] },
+  { key: "email.from_name", group: "email", type: "string", default: "Dexxa Jobs OS", description: "Default sender name", scopes: ["global"] },
+  { key: "email.from_address", group: "email", type: "string", default: "jobs@dexxabyte.com", description: "Default sender address", scopes: ["global"] },
+  { key: "email.marketing_enabled", group: "email", type: "boolean", default: false, description: "Enable marketing email (requires consent)", scopes: ["global"] },
+  { key: "sms.provider", group: "sms", type: "enum", default: "mock", values: ["mock", "termii", "twilio"], description: "SMS provider", scopes: ["global"] },
+  { key: "sms.sender_id", group: "sms", type: "string", default: "Dexxa", description: "SMS sender ID", scopes: ["global", "country"] },
+  { key: "storage.max_upload_mb", group: "storage", type: "integer", default: 8, min: 1, max: 100, description: "Maximum upload size in MB", scopes: ["global", "tenant"] },
+  { key: "storage.retention_days", group: "storage", type: "integer", default: 365, min: 30, max: 3650, description: "Document retention window", scopes: ["global", "tenant"] },
+  { key: "storage.allowed_types", group: "storage", type: "string", default: "pdf,docx,txt,png,jpg", description: "Permitted upload extensions", scopes: ["global"] },
+  { key: "payments.default_currency", group: "payments", type: "string", default: "NGN", description: "Default billing currency", scopes: ["global", "country"] },
+  { key: "payments.providers", group: "payments", type: "string", default: "paystack,stripe", description: "Enabled payment providers", scopes: ["global"] },
+  { key: "payments.refund_approval_threshold", group: "payments", type: "integer", default: 50000, min: 0, description: "Refunds above this require approval", scopes: ["global"] },
+  { key: "payments.tax_inclusive", group: "payments", type: "boolean", default: false, description: "Prices include tax", scopes: ["global", "country"] },
+  { key: "ai.enabled", group: "ai", type: "boolean", default: false, description: "Enable optional AI features", scopes: ["global"] },
+  { key: "ai.translation_enabled", group: "ai", type: "boolean", default: false, description: "Enable translation features", scopes: ["global"] },
+  { key: "security.session_minutes", group: "security", type: "integer", default: 30, min: 5, max: 720, description: "Access-token lifetime in minutes", scopes: ["global"] },
+  { key: "security.password_min_length", group: "security", type: "integer", default: 12, min: 8, max: 128, description: "Minimum password length", scopes: ["global"] },
+  { key: "security.mfa_required_roles", group: "security", type: "string", default: "super_admin,finance", description: "Roles that must enrol MFA", scopes: ["global"] },
+  { key: "security.ip_allowlist_enabled", group: "security", type: "boolean", default: false, description: "Restrict admin access by IP", scopes: ["global"] },
+  { key: "compliance.data_retention_days", group: "compliance", type: "integer", default: 730, min: 30, max: 3650, description: "Personal data retention window", scopes: ["global", "country"] },
+  { key: "compliance.cookie_banner_enabled", group: "compliance", type: "boolean", default: true, description: "Show the cookie consent banner", scopes: ["global", "country"] },
+  { key: "compliance.dpa_url", group: "compliance", type: "string", default: "/legal/dpa", description: "Data-processing agreement URL", scopes: ["global"] },
+  { key: "legal.terms_version", group: "legal", type: "string", default: "2026-01", description: "Current terms version", scopes: ["global"] },
+  { key: "legal.privacy_version", group: "legal", type: "string", default: "2026-01", description: "Current privacy version", scopes: ["global"] },
+  { key: "localisation.default_locale", group: "localisation", type: "enum", default: "en", values: ["en", "fr", "ar", "pt", "sw"], description: "Default locale", scopes: ["global", "country"] },
+  { key: "localisation.supported_locales", group: "localisation", type: "string", default: "en,fr,ar,pt,sw", description: "Enabled locales", scopes: ["global"] },
+  { key: "integrations.linkedin_enabled", group: "integrations", type: "boolean", default: false, description: "Enable LinkedIn import", scopes: ["global"] },
+  { key: "integrations.google_jobs_enabled", group: "integrations", type: "boolean", default: false, description: "Publish to Google Jobs", scopes: ["global"] },
+  { key: "integrations.webhook_retries", group: "integrations", type: "integer", default: 3, min: 0, max: 10, description: "Outbound webhook retries", scopes: ["global"] },
+  { key: "limits.api_rate_per_minute", group: "limits", type: "integer", default: 300, min: 10, max: 10000, description: "Gateway rate limit per minute", scopes: ["global", "tenant"] },
+  { key: "limits.export_rows", group: "limits", type: "integer", default: 5000, min: 100, max: 100000, description: "Maximum rows per export", scopes: ["global"] },
+  { key: "support.email", group: "support", type: "string", default: "support@dexxabyte.com", description: "Support email address", scopes: ["global"] },
+  { key: "support.hours", group: "support", type: "string", default: "Mon–Fri 09:00–18:00 WAT", description: "Support hours", scopes: ["global"] },
+  { key: "referrals.enabled", group: "referrals", type: "boolean", default: true, description: "Enable the referral programme", scopes: ["global"] },
+  { key: "notifications.digest_default", group: "notifications", type: "enum", default: "weekly", values: ["off", "daily", "weekly"], description: "Default digest frequency", scopes: ["global"] },
+  { key: "search.typo_tolerance", group: "search", type: "boolean", default: true, description: "Enable typo tolerance in search", scopes: ["global"] },
 ];
 
 const byKey = new Map(REGISTRY.map((definition) => [definition.key, definition]));
@@ -188,6 +232,17 @@ async function main() {
           if (input.scope !== "global" && !input.scopeValue) throw unprocessable("scopeValue is required for a " + input.scope + " setting");
           validateValue(definition, input.value);
 
+          const sensitiveGroups = ["security", "compliance", "payments", "ai", "legal"];
+          if (sensitiveGroups.includes(definition.group) && input.scope === "global") {
+            const approvalId = newId("apr");
+            await db.query(
+              "INSERT INTO config.setting_approvals (id, key, scope, scope_value, value, requested_by) VALUES ($1,$2,$3,$4,$5::jsonb,$6)",
+              [approvalId, input.key, input.scope, input.scopeValue, JSON.stringify(input.value), principal.userId],
+            );
+            await audit(db, SCHEMA, { actorId: principal.userId, action: "setting.approval_requested", resourceType: "setting", resourceId: input.key, requestId: req.id });
+            return { pendingApproval: true, approvalId };
+          }
+
           const existing = await db.query<any>(
             "SELECT id, version FROM config.settings WHERE key = $1 AND scope = $2 AND scope_value = $3",
             [input.key, input.scope, input.scopeValue],
@@ -295,6 +350,188 @@ async function main() {
             );
           });
           return { id, version, restoredFrom: input.version };
+        },
+      });
+
+      app.get("/v1/settings/search", {
+        schema: { tags: ["settings"], summary: "Search the settings registry" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.config");
+          const q = String((req.query as any).q ?? "").toLowerCase();
+          const matches = REGISTRY.filter((item) => !q || item.key.toLowerCase().includes(q) || item.group.includes(q) || item.description.toLowerCase().includes(q));
+          return { settings: matches.slice(0, 100) };
+        },
+      });
+
+      app.get("/v1/settings/diff", {
+        schema: { tags: ["settings"], summary: "Diff two versions of a setting" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.config");
+          const q = req.query as { key?: string; from?: string; to?: string };
+          if (!q.key) throw unprocessable("key is required");
+          const from = Number(q.from ?? 1); const to = Number(q.to ?? from);
+          const rows = await db.query<any>(
+            "SELECT version, value, changed_at, changed_by FROM config.setting_history WHERE key = $1 AND version IN ($2,$3)",
+            [q.key, from, to],
+          );
+          if (rows.length < 1) throw notFound("Version not found");
+          const before = rows.find((row) => row.version === from) ?? null;
+          const after = rows.find((row) => row.version === to) ?? null;
+          const changed: string[] = [];
+          if (before && after) {
+            const left = before.value; const right = after.value;
+            if (JSON.stringify(left) !== JSON.stringify(right)) {
+              if (left && right && typeof left === "object" && typeof right === "object") {
+                for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) {
+                  if (JSON.stringify((left as any)[key]) !== JSON.stringify((right as any)[key])) changed.push(key);
+                }
+              } else {
+                changed.push("value");
+              }
+            }
+          }
+          return { key: q.key, from: before, to: after, changed };
+        },
+      });
+
+      app.get("/v1/settings/export", {
+        schema: { tags: ["settings"], summary: "Export all settings" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.config");
+          const rows = await db.query("SELECT key, scope, scope_value, value, version FROM config.settings ORDER BY key, scope");
+          return { exportedAt: new Date().toISOString(), settings: rows };
+        },
+      });
+
+      app.post("/v1/settings/import", {
+        schema: { tags: ["settings"], summary: "Import settings (validated per key)" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.config");
+          const input = parse(z.object({ settings: z.array(z.object({
+            key: z.string(), scope: z.enum(["global", "country", "tenant"]).default("global"),
+            scopeValue: z.string().default(""), value: z.unknown(),
+          })).min(1).max(500) }), req.body);
+          let applied = 0; const skipped: string[] = [];
+          for (const item of input.settings) {
+            const definition = byKey.get(item.key);
+            if (!definition) { skipped.push(item.key); continue; }
+            try { validateValue(definition, item.value); } catch { skipped.push(item.key); continue; }
+            const existing = await db.query<any>("SELECT version FROM config.settings WHERE key = $1 AND scope = $2 AND scope_value = $3", [item.key, item.scope, item.scopeValue]);
+            const version = (existing[0]?.version ?? 0) + 1;
+            await db.query(
+              "INSERT INTO config.settings (id, key, scope, scope_value, value, version, updated_by) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7) " +
+                "ON CONFLICT (key, scope, scope_value) DO UPDATE SET value = $5::jsonb, version = $6, updated_by = $7, updated_at = now()",
+              [newId("set"), item.key, item.scope, item.scopeValue, JSON.stringify(item.value), version, principal.userId],
+            );
+            await db.query(
+              "INSERT INTO config.setting_history (id, key, scope, scope_value, value, version, changed_by) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7)",
+              [newId("hist"), item.key, item.scope, item.scopeValue, JSON.stringify(item.value), version, principal.userId],
+            );
+            applied++;
+          }
+          return { applied, skipped };
+        },
+      });
+
+      app.post("/v1/settings/schedule", {
+        schema: { tags: ["settings"], summary: "Schedule a setting change for a future effective date" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.config");
+          const input = parse(z.object({
+            key: z.string(), scope: z.enum(["global", "country", "tenant"]).default("global"),
+            scopeValue: z.string().default(""), value: z.unknown(), effectiveFrom: z.string().datetime(),
+          }), req.body);
+          const definition = byKey.get(input.key);
+          if (!definition) throw notFound("Unknown setting");
+          validateValue(definition, input.value);
+          const id = newId("sch");
+          await db.query(
+            "INSERT INTO config.scheduled_settings (id, key, scope, scope_value, value, effective_from, created_by) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7)",
+            [id, input.key, input.scope, input.scopeValue, JSON.stringify(input.value), input.effectiveFrom, principal.userId],
+          );
+          reply.code(201);
+          return { id, effectiveFrom: input.effectiveFrom };
+        },
+      });
+
+      app.get("/v1/settings/schedule", {
+        schema: { tags: ["settings"], summary: "Pending scheduled setting changes" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.config");
+          const rows = await db.query("SELECT id, key, scope, scope_value, value, effective_from, status FROM config.scheduled_settings ORDER BY effective_from");
+          return { scheduled: rows };
+        },
+      });
+
+      app.post("/v1/settings/schedule/run", {
+        schema: { tags: ["settings"], summary: "Apply due scheduled setting changes" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.config");
+          const due = await db.query<any>("SELECT * FROM config.scheduled_settings WHERE status = 'pending' AND effective_from <= now()");
+          for (const item of due) {
+            const existing = await db.query<any>("SELECT version FROM config.settings WHERE key = $1 AND scope = $2 AND scope_value = $3", [item.key, item.scope, item.scope_value]);
+            const version = (existing[0]?.version ?? 0) + 1;
+            await db.query(
+              "INSERT INTO config.settings (id, key, scope, scope_value, value, version, updated_by) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7) " +
+                "ON CONFLICT (key, scope, scope_value) DO UPDATE SET value = $5::jsonb, version = $6, updated_at = now()",
+              [newId("set"), item.key, item.scope, item.scope_value, JSON.stringify(item.value), version, item.created_by],
+            );
+            await db.query(
+              "INSERT INTO config.setting_history (id, key, scope, scope_value, value, version, changed_by) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7)",
+              [newId("hist"), item.key, item.scope, item.scope_value, JSON.stringify(item.value), version, item.created_by],
+            );
+            await db.query("UPDATE config.scheduled_settings SET status = 'applied', applied_at = now() WHERE id = $1", [item.id]);
+          }
+          return { applied: due.length };
+        },
+      });
+
+      app.get("/v1/settings/approvals", {
+        schema: { tags: ["settings"], summary: "Pending setting approvals" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.config");
+          const rows = await db.query("SELECT id, key, scope, scope_value, value, requested_by, created_at FROM config.setting_approvals WHERE status = 'pending' ORDER BY created_at");
+          return { approvals: rows };
+        },
+      });
+
+      app.post("/v1/settings/approvals/:id/decide", {
+        schema: { tags: ["settings"], summary: "Approve or reject a sensitive setting change" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.config");
+          const { id } = req.params as { id: string };
+          const input = parse(z.object({ approve: z.boolean() }), req.body);
+          const rows = await db.query<any>("SELECT * FROM config.setting_approvals WHERE id = $1", [id]);
+          const request = rows[0];
+          if (!request) throw notFound("Approval not found");
+          if (request.status !== "pending") throw unprocessable("Already decided");
+          if (input.approve) {
+            const definition = byKey.get(request.key);
+            if (!definition) throw notFound("Unknown setting");
+            validateValue(definition, request.value);
+            const existing = await db.query<any>("SELECT version FROM config.settings WHERE key = $1 AND scope = $2 AND scope_value = $3", [request.key, request.scope, request.scope_value]);
+            const version = (existing[0]?.version ?? 0) + 1;
+            await db.query(
+              "INSERT INTO config.settings (id, key, scope, scope_value, value, version, updated_by) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7) " +
+                "ON CONFLICT (key, scope, scope_value) DO UPDATE SET value = $5::jsonb, version = $6, updated_by = $7, updated_at = now()",
+              [newId("set"), request.key, request.scope, request.scope_value, JSON.stringify(request.value), version, principal.userId],
+            );
+            await db.query(
+              "INSERT INTO config.setting_history (id, key, scope, scope_value, value, version, changed_by) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7)",
+              [newId("hist"), request.key, request.scope, request.scope_value, JSON.stringify(request.value), version, principal.userId],
+            );
+          }
+          await db.query("UPDATE config.setting_approvals SET status = $2, decided_by = $3, decided_at = now() WHERE id = $1", [id, input.approve ? "approved" : "rejected", principal.userId]);
+          return { id, status: input.approve ? "approved" : "rejected" };
         },
       });
 
