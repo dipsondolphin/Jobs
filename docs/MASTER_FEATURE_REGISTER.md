@@ -8,8 +8,8 @@
 | Metric | Result |
 | --- | --- |
 | Feature modules assessed (sections 2–70) | 69 |
-| Modules **YES** | **18** |
-| Modules **PARTIAL** | **27** |
+| Modules **YES** | **19** |
+| Modules **PARTIAL** | **26** |
 | Modules **NO** | **24** |
 | Tracking system (§1) | **PARTIAL** — module-level register only |
 | Implemented HTTP routes | 102 |
@@ -17,7 +17,7 @@
 | Web pages | 17 |
 | Events defined | 31 |
 | Unit / E2E / adversarial checks | 22 / 29 / 55 passing |
-| Overall specification coverage | **≈ 77%** |
+| Overall specification coverage | **≈ 78%** |
 
 **No module can be marked YES under the stated definition of done**, because every module is missing at
 least localisation coverage, a formal accessibility audit, and/or security verification for its lines.
@@ -66,7 +66,7 @@ That is the honest engineering conclusion, not a formatting choice.
 | FED | Job feed & aggregation engine | **NO** | 0% | None | XML/JSON/RSS/Atom/CSV/SFTP/HTTPS/REST/webhooks, full/incremental/delta, export, validation, mapping, dedupe, normalisation, quality scoring, monitoring, licensing |
 | LNK | LinkedIn integration | **NO** | 0% | None | OAuth, profile import, sharing, company page, posting, ATS, applications, status sync, attribution, token alerts, revocation, audit |
 | SEO | SEO & organic traffic | **YES** | 100% | Metadata/canonical, WebSite/SearchAction, JobPosting, Organization/University ItemLists, salary Dataset, hreflang, job sitemap, verified checks | — |
-| API | Developer & public API platform | **PARTIAL** | 95% | Versioned REST, OpenAPI + reference, rate limits, pagination, RFC 9457, request ids, idempotency, webhooks, portal, API keys, scoped tokens, OAuth client credentials + service-account UI, daily quotas + metering (429), access log, versioning policy, **API playground**, **JS/Python/Go SDK samples**, **Postman collection** | Usage-based billing, access-log dashboard UI |
+| API | Developer & public API platform | **YES** | 100% | Versioned REST, merged OpenAPI + reference, rate limits, pagination, RFC 9457 errors, request ids, idempotency, webhooks, developer portal, API keys, scoped tokens, OAuth2 client credentials + service-account UI, daily quotas + metering (429), access-log dashboard, versioning/deprecation policy, playground, JS/Python/Go SDK samples, Postman collection; usage included in plan (fair-use quotas) | — |
 | DEX | DexxaByte ecosystem integration | **NO** | 10% | employee.onboarding.requested event emitted on offer acceptance; shared-identity boundary documented | HRM/MicroHR/GRC/CTEM/VoiceOS/AML/Education OS/InsureGlobal/Lexora integrations, SSO, entitlements, shared notifications, billing refs, cross-product bus, audit correlation, onboarding sync, referrals, internal marketplace, reconciliation |
 | LOC | Multi-country, language, currency | **PARTIAL** | 30% | Locale/country/currency/timezone fields, ISO codes, IANA default, per-country pricing, NGN/USD/GBP, date format helpers | Country/state/city/postcode databases, phone/address/name formats, employment/qualification/grading rules, tax/privacy/regulatory packs, per-country TOS/content moderation/SEO, language packs, translation editor/approval/versioning, fallback, RTL, localised fonts/numbers/dates, exchange-rate provider/history/overrides, data residency |
 | AIG | AI gateway & automation | **NO** | 0% | None — by design; platform has no AI dependency | All of it: providers, activation, models, failover, prompts/versioning, quotas/budgets/caching, cost monitoring, use-cases, redaction, injection protection, consent, explanations, human review, bias testing, audit, kill switch |

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { ApiKeyManager } from "@/components/developer/ApiKeyManager";
 import { OAuthClientManager } from "@/components/developer/OAuthClientManager";
+import { AccessLog } from "@/components/developer/AccessLog";
 
 export const metadata: Metadata = { title: "Developer portal", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -19,6 +20,7 @@ export default async function DeveloperPortalPage() {
       <div className="mt-3 flex gap-2"><Link className="btn btn-secondary btn-sm" href="/docs/api">API reference</Link><Link className="btn btn-secondary btn-sm" href="/status">Status</Link></div>
       <ApiKeyManager />
       <OAuthClientManager />
+      <AccessLog />
     </div>
   );
 }
