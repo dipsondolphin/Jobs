@@ -546,8 +546,11 @@ async function main() {
         handler: async (req) => {
           const principal = await helpers.required(req);
           requirePermission(principal, "analytics.read");
-          const rows = await db.query<any>(
-            "SELECT stage, count(*)::int AS count FROM ats.applications WHERE organisation_id = $1 GROUP BY stage", [principal.organisationId]);
+          let rows: any[] = [];
+          try { rows = await db.query<any>("SELECT stage, count FROM ats.application_funnel_mv WHERE organisation_id = $1", [principal.organisationId]); } catch { rows = []; }
+          if (rows.length === 0) {
+            try { rows = await db.query<any>("SELECT stage, count(*)::int AS count FROM ats.applications WHERE organisation_id = $1 GROUP BY stage", [principal.organisationId]); } catch { rows = []; }
+          }
           const counts: Record<string, number> = {};
           for (const stage of ["applied", "screening", "interview", "offer", "hired", "rejected", "withdrawn"]) counts[stage] = 0;
           for (const row of rows) counts[row.stage] = row.count;
@@ -1283,6 +1286,13 @@ async function main() {
       });
     },
   });
+  const funnelRefresh = setInterval(async () => {
+    if (!backgroundWorkersEnabled()) return;
+    try { await db.query("REFRESH MATERIALIZED VIEW CONCURRENTLY ats.application_funnel_mv"); }
+    catch { try { await db.query("REFRESH MATERIALIZED VIEW ats.application_funnel_mv"); } catch (err) { log.warn({ err }, "funnel refresh failed"); } }
+  }, 5 * 60_000);
+  funnelRefresh.unref();
+
   const reminderTimer = setInterval(async () => {
     if (!backgroundWorkersEnabled()) return;
     try {

@@ -274,6 +274,17 @@ async function main() {
   }, 20_000);
   deliveryTimer.unref();
 
+  const retentionTimer = setInterval(async () => {
+    if (!backgroundWorkersEnabled()) return;
+    try {
+      const days = Number(optionalEnv("NOTIFICATION_RETENTION_DAYS") ?? 180);
+      await db.query("DELETE FROM notifications.notifications WHERE created_at < now() - ($1 || ' days')::interval", [String(days)]);
+      await db.query("DELETE FROM notifications.email_outbox WHERE created_at < now() - interval '90 days'");
+      await db.query("DELETE FROM notifications.deliveries WHERE created_at < now() - interval '90 days'");
+    } catch (err) { log.error({ err }, "notification retention failed"); }
+  }, 6 * 60 * 60_000);
+  retentionTimer.unref();
+
   const digestTimer = setInterval(async () => {
     if (!backgroundWorkersEnabled()) return;
     try {

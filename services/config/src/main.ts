@@ -558,6 +558,27 @@ async function main() {
         },
       });
 
+      app.get("/v1/admin/db/stats", {
+        schema: { tags: ["admin"], summary: "Database activity, locks, sizes and index usage" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.config");
+          try {
+            const [activity, locks, sizes, indexes, vacuum] = await Promise.all([
+              db.query("SELECT pid, now() - query_start AS duration, state, left(query, 160) AS query FROM pg_stat_activity " +
+                "WHERE datname = current_database() AND state <> 'idle' AND now() - query_start > interval '1 second' ORDER BY duration DESC LIMIT 25").catch(() => []),
+              db.query("SELECT count(*)::int AS waiting FROM pg_locks WHERE NOT granted").catch(() => []),
+              db.query("SELECT schemaname, relname, pg_size_pretty(pg_total_relation_size(relid)) AS total FROM pg_catalog.pg_statio_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 15").catch(() => []),
+              db.query("SELECT schemaname, relname, indexrelname, idx_scan FROM pg_stat_user_indexes ORDER BY idx_scan ASC LIMIT 15").catch(() => []),
+              db.query("SELECT schemaname, relname, n_dead_tup, last_vacuum, last_autovacuum FROM pg_stat_user_tables ORDER BY n_dead_tup DESC LIMIT 15").catch(() => []),
+            ]);
+            return { available: true, slowQueries: activity, locksWaiting: locks[0]?.waiting ?? 0, largestTables: sizes, leastUsedIndexes: indexes, deadTuples: vacuum };
+          } catch (error) {
+            return { available: false, note: "pg_stat views are unavailable on this database engine", error: (error as Error).message };
+          }
+        },
+      });
+
       app.get("/v1/settings/history", {
         schema: { tags: ["settings"], summary: "Version history for a setting" },
         handler: async (req) => {
