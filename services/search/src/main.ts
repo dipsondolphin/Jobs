@@ -54,6 +54,16 @@ function buildWhere(f: SearchFilters): { clause: string; params: unknown[] } {
   if (f.relocationSupport) parts.push("(d.payload->>'relocationSupport')::boolean = true");
   if (f.companyVerified) parts.push("d.company_verified = true");
   if (f.maxSalary !== undefined) add("COALESCE(d.salary_min, d.salary_max) <= $?", f.maxSalary);
+  if (f.benefits?.length) add("d.payload->'benefits' ?| $?", f.benefits);
+  if (f.companySize) add("d.payload->>'companySize' = $?", f.companySize);
+  if (f.radiusKm && f.nearCity) {
+    params.push(f.nearCity, f.radiusKm);
+    const near = "$" + (params.length - 1);
+    const radius = "$" + params.length;
+    parts.push("EXISTS (SELECT 1 FROM search.geo_cities g, (SELECT lat, lng FROM search.geo_cities WHERE lower(city) = lower(" + near + ") LIMIT 1) t " +
+      "WHERE lower(g.city) = lower(d.city) AND 6371 * acos(LEAST(1, GREATEST(-1, " +
+      "sin(radians(g.lat)) * sin(radians(t.lat)) + cos(radians(g.lat)) * cos(radians(t.lat)) * cos(radians(g.lng - t.lng))))) <= " + radius + ")");
+  }
   if (f.graduateFriendly) parts.push("d.is_graduate_friendly = true");
   if (f.postedWithinHours) add("d.posted_at > now() - ($? || ' hours')::interval", String(f.postedWithinHours));
   parts.push("(d.closes_at IS NULL OR d.closes_at > now())");
@@ -100,6 +110,23 @@ async function main() {
   const identityUrl = optionalEnv("IDENTITY_URL") ?? "http://127.0.0.1:4001";
   const internalSecret = optionalEnv("EVENT_SIGNING_SECRET") ?? "dev-only-secret";
   const busUrl = optionalEnv("BUS_URL") ?? "http://127.0.0.1:4011";
+  const GEO_SEED: Array<[string, string, number, number]> = [
+    ["Lagos", "NG", 6.5244, 3.3792], ["Abuja", "NG", 9.0765, 7.3986], ["Port Harcourt", "NG", 4.8156, 7.0498],
+    ["Kano", "NG", 12.0022, 8.592], ["Ibadan", "NG", 7.3775, 3.947], ["Enugu", "NG", 6.4402, 7.4943],
+    ["Accra", "GH", 5.6037, -0.187], ["Nairobi", "KE", -1.2921, 36.8219], ["Kampala", "UG", 0.3476, 32.5825],
+    ["Johannesburg", "ZA", -26.2041, 28.0473], ["Cape Town", "ZA", -33.9249, 18.4241],
+    ["London", "GB", 51.5074, -0.1278], ["Manchester", "GB", 53.4808, -2.2426], ["Birmingham", "GB", 52.4862, -1.8904],
+    ["New York", "US", 40.7128, -74.006], ["San Francisco", "US", 37.7749, -122.4194], ["Austin", "US", 30.2672, -97.7431],
+    ["Toronto", "CA", 43.6532, -79.3832], ["Berlin", "DE", 52.52, 13.405], ["Paris", "FR", 48.8566, 2.3522],
+    ["Dubai", "AE", 25.2048, 55.2708], ["Amsterdam", "NL", 52.3676, 4.9041], ["Lisbon", "PT", 38.7223, -9.1393],
+  ];
+  const geoCount = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM search.geo_cities");
+  if ((geoCount[0]?.n ?? 0) === 0) {
+    for (const [city, country, lat, lng] of GEO_SEED) {
+      await db.query("INSERT INTO search.geo_cities (city, country, lat, lng) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING", [city, country, lat, lng]);
+    }
+  }
+
   for (const [term, expansion] of SYNONYM_SEED) {
     await db.query("INSERT INTO search.synonyms (id, term, expansion) VALUES ($1,$2,$3) ON CONFLICT (term, locale) DO NOTHING", [newId("syn"), term, expansion]);
   }
@@ -352,6 +379,11 @@ async function main() {
             relocationSupport: q.relocationSupport === "true",
             companyVerified: q.companyVerified === "true",
             maxSalary: q.maxSalary ? Number(q.maxSalary) : undefined,
+            nearCity: q.nearCity,
+            radiusKm: q.radiusKm ? Number(q.radiusKm) : undefined,
+            benefits: q.benefits ? q.benefits.split(',').map((value) => value.trim()).filter(Boolean) : undefined,
+            companySize: q.companySize,
+            locale: q.locale,
             sort: (q.sort as SearchFilters["sort"]) ?? "relevance",
           };
           if (filters.q) {
@@ -372,7 +404,7 @@ async function main() {
                 if (distance <= 2) corrected = best;
               }
               const alternatives = [corrected, ...(map.get(corrected) ?? [])];
-              return "(" + Array.from(new Set(alternatives)).map((value) => value.replace(/[^a-z0-9]/g, "")).filter((value) => value.length > 1).map((value) => value + ":*").join(" | ") + ")";
+              return "(" + Array.from(new Set(alternatives)).map((value) => value.replace(/[^\p{L}\p{N}]/gu, "")).filter((value) => value.length > 1).map((value) => value + ":*").join(" | ") + ")";
             }).filter((value) => value !== "()");
             if (expandedTerms.length) {
               filters.tsQuery = expandedTerms.join(" & ");
