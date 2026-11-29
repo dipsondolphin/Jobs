@@ -1609,6 +1609,41 @@ async function main() {
         },
       });
 
+      app.get("/v1/org/offers/:id/checks", {
+        schema: { tags: ["offers"], summary: "Pre-employment checks" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.offer");
+          return { checks: await db.query("SELECT id, kind, status, result, created_at, updated_at FROM ats.pre_employment_checks WHERE offer_id = $1 AND organisation_id = $2 ORDER BY created_at", [(req.params as any).id, principal.organisationId]) };
+        },
+      });
+
+      app.post("/v1/org/offers/:id/checks", {
+        schema: { tags: ["offers"], summary: "Request a pre-employment check" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.offer");
+          const input = parse(z.object({ kind: z.enum(["background", "reference", "qualification", "right_to_work"]) }), req.body);
+          const offers = await db.query<any>("SELECT id FROM ats.offers WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
+          if (!offers[0]) throw notFound("Offer not found");
+          const id = newId("chk");
+          await db.query("INSERT INTO ats.pre_employment_checks (id, offer_id, organisation_id, kind) VALUES ($1,$2,$3,$4)", [id, offers[0].id, principal.organisationId, input.kind]);
+          reply.code(201);
+          return { id, status: "pending" };
+        },
+      });
+
+      app.patch("/v1/org/offers/:id/checks/:checkId", {
+        schema: { tags: ["offers"], summary: "Update a pre-employment check" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.offer");
+          const input = parse(z.object({ status: z.enum(["pending", "passed", "failed", "cancelled"]), result: z.string().max(1000).optional() }), req.body);
+          await db.query("UPDATE ats.pre_employment_checks SET status = $3, result = $4, updated_at = now() WHERE id = $1 AND organisation_id = $2", [(req.params as any).checkId, principal.organisationId, input.status, input.result ?? null]);
+          return { updated: true };
+        },
+      });
+
       app.post("/v1/offers", {
         schema: { tags: ["ats"], summary: "Create an offer" },
         handler: async (req, reply) => {
