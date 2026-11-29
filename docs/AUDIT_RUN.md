@@ -1,6 +1,6 @@
 # Automated audit run
 
-Executed: 2026-11-29T13:23:13.403Z
+Executed: 2026-11-29T13:28:41.628Z
 
 | ID | Severity | Check | Result | Detail |
 | --- | --- | --- | --- | --- |
@@ -56,7 +56,7 @@ Executed: 2026-11-29T13:23:13.403Z
 | A49 | low | security headers present | PASS | nosniff |
 | A50 | info | notification inbox works | PASS | 200 |
 | A55 | info | referral code issued | PASS | 200 |
-| A56 | high | referral attribution credits the referrer | PASS | {"code":"RK45TJVW","link":"http://localhost:3000/register?ref=RK45TJVW","invited":1,"signedUp":1,"completed":0,"points":10,"rules":{"signupPoints":10,"hirePoint |
+| A56 | high | referral attribution credits the referrer | PASS | {"code":"M9TU6U3K","link":"http://localhost:3000/register?ref=M9TU6U3K","invited":1,"signedUp":1,"completed":0,"points":10,"rules":{"signupPoints":10,"hirePoint |
 | A57 | high | self-referral is rejected at registration | PASS | 201 |
 | A58 | medium | salary submissions accepted | PASS | accepted 5 |
 | A59 | high | benchmark computes at or above the privacy threshold | PASS | {"suppressed":false,"sampleSize":5,"minimumSample":5,"currency":"NGN","period":"month","p25":725000,"median":750000,"p75":775000,"mean":750000,"min":700000,"max |
@@ -70,7 +70,7 @@ Executed: 2026-11-29T13:23:13.403Z
 | A67 | high | anonymous users cannot create saved searches | PASS | 401 |
 | A68 | high | non-administrators cannot read the settings catalogue | PASS | 403 |
 | A69 | medium | administrator reads the setting catalogue | PASS | 200 |
-| A70 | high | setting update is versioned | PASS | {"key":"jobs.default_expiry_days","version":13,"value":30} |
+| A70 | high | setting update is versioned | PASS | {"key":"jobs.default_expiry_days","version":14,"value":30} |
 | A71 | high | setting history records versions | PASS | 200 |
 | A72 | high | invalid setting values are rejected | PASS | 422 |
 | A73 | medium | administrator reads platform statistics | PASS | 200 |
@@ -90,7 +90,7 @@ Executed: 2026-11-29T13:23:13.403Z
 | A87 | low | cost-of-living reference is available | PASS | 200 |
 | A88 | high | comparison suppresses thin samples | PASS | 200 |
 | A89 | medium | salary trends endpoint responds | PASS | 200 |
-| A90 | high | subscription creates a numbered open invoice | PASS | "INV-202611-T8204H" |
+| A90 | high | subscription creates a numbered open invoice | PASS | "INV-202611-1W5P2S" |
 | A91 | high | payment intent returns a checkout session | PASS | 201 |
 | A92 | critical | webhook with an invalid signature is rejected | PASS | 401 |
 | A93 | critical | signed webhook settles the payment | PASS | 202 |
@@ -98,7 +98,7 @@ Executed: 2026-11-29T13:23:13.403Z
 | A95 | high | settlement marks the invoice paid | PASS | paid |
 | A96 | high | refund records a credit note and ledger entry | PASS | 201 |
 | A97 | medium | ledger contains payment and refund entries | PASS | 200 |
-| A98 | high | reconciliation matches provider events to the ledger | PASS | {"provider":"mock","events":8,"ledgerEntries":14,"matched":8,"unmatched":[]} |
+| A98 | high | reconciliation matches provider events to the ledger | PASS | {"provider":"mock","events":9,"ledgerEntries":16,"matched":9,"unmatched":[]} |
 | A99 | high | manual bank transfer settles an invoice | PASS | 201 |
 | A100 | high | refunds above threshold require approval | PASS | 202 |
 | A101 | high | approved refund is executed | PASS | 200 |
@@ -106,17 +106,25 @@ Executed: 2026-11-29T13:23:13.403Z
 | A103 | high | bank statement matches the ledger | PASS | {"matched":1,"unmatched":0,"unmatchedTransactions":[]} |
 | A104 | high | subscription renewal raises the next invoice | PASS | 201 |
 | A105 | medium | commission statement is available | PASS | 200 |
-| A106 | high | verified employer benchmarks publish above threshold | PASS | {"suppressed":false,"employer":"BenchCo","sampleSize":20,"median":1000000,"currency":"NGN","period":"month","allVerified |
+| A106 | high | verified employer benchmarks publish above threshold | PASS | {"suppressed":false,"employer":"BenchCo","sampleSize":25,"median":1000000,"currency":"NGN","period":"month","allVerified |
 | A107 | high | versioned jurisdiction tax pack is used | PASS | 200 |
 | A108 | medium | conversion uses stored FX rates | PASS | stored_fx_rates |
 | A109 | high | negotiation guidance derives from percentiles | PASS | 200 |
 | A110 | medium | data quality and freshness are reported | PASS | 200 |
-| A111 | medium | notification preferences store channels and quiet hours | PASS | {"user_id":"usr_01m8kqja6kvbbwqrzfs50fe89k","email":true,"in_app":true,"digest_frequency":"daily","updated_at":"2026-11- |
-| A112 | high | notifications create per-channel delivery records | PASS | {"deliveries":[{"channel":"in_app","provider":"local","status":"sent","attempts":0,"last_error":null,"sent_at":null,"cre |
+| A111 | medium | notification preferences store channels and quiet hours | PASS | {"user_id":"usr_01m8kqwbd2zf881tt0j7y6t5kj","email":true,"in_app":true,"digest_frequency":"daily","updated_at":"2026-11- |
+| A112 | high | notifications create per-channel delivery records | PASS | {"deliveries":[{"channel":"email","provider":"mock","status":"queued","attempts":0,"last_error":null,"sent_at":null,"cre |
 | A113 | high | notification templates are stored and listed | PASS | 8 |
 | A114 | medium | template preview substitutes variables | PASS | 200 |
 | A115 | high | bounces create suppressions | PASS | 201 |
 | A116 | medium | delivery analytics are exposed | PASS | 200 |
+| A117 | medium | profile stores photo, interests and preferred employers | PASS | 200 |
+| A118 | medium | additional profile sections persist | PASS | 201 |
+| A119 | medium | multiple career profiles are supported | PASS | 201 |
+| A120 | high | profile updates create version history | PASS | 200 |
+| A121 | medium | public profile QR renders as SVG | PASS | 200 |
+| A122 | high | profile data exports as JSON | PASS | 200 |
+| A123 | medium | skills can be endorsed by another member | PASS | 201 |
+| A124 | medium | profile verification can be requested | PASS | 200 |
 | A51 | high | search path returns 503 when the service is down | PASS | 503 |
 | A52 | critical | job detail keeps serving while search is down | PASS | 200 |
 | A53 | medium | status page reports a partial outage | PASS | partial_outage |

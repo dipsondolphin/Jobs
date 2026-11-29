@@ -570,6 +570,38 @@ async function main() {
   const ntfAnalytics = await call("GET", "/admin/notifications/analytics", undefined, ntfAdminToken);
   check("A116", "medium", "delivery analytics are exposed", ntfAnalytics.status === 200 && typeof ntfAnalytics.body?.totals?.notifications === "number", ntfAnalytics.status);
 
+  // ── profile completion
+  const prfUser = await register("candidate", "Profile Complete");
+  const prfLogin = await call("POST", "/auth/login", { email: prfUser.email, password: prfUser.password });
+  const prfToken = prfLogin.body.tokens.accessToken;
+  const prfUpdate = await call("PUT", "/candidates/me", {
+    headline: "Staff Engineer", summary: "Engineer with a decade of shipping distributed systems and leading teams.",
+    country: "NG", city: "Lagos", visibility: "public", openToWork: true,
+    photoUrl: "https://example.com/photo.jpg", photoVisibility: "public",
+    interests: ["distributed systems"], preferredEmployers: ["DexxaByte"], preferredHours: "flexible",
+  }, prfToken);
+  check("A117", "medium", "profile stores photo, interests and preferred employers", prfUpdate.status === 200, prfUpdate.status);
+  const section = await call("POST", "/candidates/me/sections", { kind: "award", title: "Engineering Excellence", year: 2024 }, prfToken);
+  const sectionList = await call("GET", "/candidates/me/sections", undefined, prfToken);
+  check("A118", "medium", "additional profile sections persist", section.status === 201 && sectionList.body?.sections?.length >= 1, section.status);
+  const variant = await call("POST", "/candidates/me/variants", { name: "Leadership track", headline: "Engineering Manager" }, prfToken);
+  const variantList = await call("GET", "/candidates/me/variants", undefined, prfToken);
+  check("A119", "medium", "multiple career profiles are supported", variant.status === 201 && variantList.body?.variants?.length >= 1, variant.status);
+  const versions = await call("GET", "/candidates/me/versions", undefined, prfToken);
+  check("A120", "high", "profile updates create version history", versions.body?.versions?.length >= 1, versions.status);
+  const prfQr = await call("GET", "/candidates/me/qr.svg", undefined, prfToken);
+  check("A121", "medium", "public profile QR renders as SVG", prfQr.status === 200 && String(prfQr.headers.get("content-type")).includes("svg"), prfQr.status);
+  const prfExport = await call("GET", "/candidates/me/export", undefined, prfToken);
+  check("A122", "high", "profile data exports as JSON", prfExport.status === 200 && Array.isArray(prfExport.body?.sections), prfExport.status);
+  const meProfile = await call("GET", "/candidates/me", undefined, prfToken);
+  const prfSlug = meProfile.body?.profile?.slug;
+  const endorser = await register("candidate", "Endorser");
+  const endorserLogin = await call("POST", "/auth/login", { email: endorser.email, password: endorser.password });
+  const endorsement = prfSlug ? await call("POST", "/candidates/" + prfSlug + "/endorse", { skill: "TypeScript" }, endorserLogin.body.tokens.accessToken) : { status: 0 };
+  check("A123", "medium", "skills can be endorsed by another member", endorsement.status === 201 && endorsement.body?.endorsements === 1, endorsement.status);
+  const verification = await call("POST", "/candidates/me/verification", {}, prfToken);
+  check("A124", "medium", "profile verification can be requested", verification.status === 200 && verification.body?.status === "pending", verification.status);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

@@ -12,6 +12,7 @@ loadDotEnv();
 const log = createLogger("candidates");
 const PORT = envInt("CANDIDATES_PORT", 4005);
 import { buildCvPdf } from "./pdf.ts";
+import QRCode from "qrcode";
 
 const SCHEMA = "candidates";
 const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "migrations");
@@ -47,6 +48,11 @@ const ProfileInput = z.object({
   })).max(10).optional(),
   indexingAllowed: z.boolean().optional(),
   confidentialMode: z.boolean().optional(),
+  coverUrl: z.string().url().max(500).optional(),
+  photoVisibility: z.enum(["public", "recruiters", "private"]).optional(),
+  interests: z.array(z.string().max(80)).max(15).optional(),
+  preferredEmployers: z.array(z.string().max(120)).max(15).optional(),
+  preferredHours: z.string().max(120).optional(),
 });
 
 const ExperienceInput = z.object({
@@ -201,7 +207,7 @@ async function main() {
         handler: async (req) => {
           const principal = await helpers.required(req);
           const profile = await ensureProfile(principal.userId, principal.email);
-          const [experiences, educations, skills, documents, preferences, certifications, projects] = await Promise.all([
+          const [experiences, educations, skills, documents, preferences, certifications, projects, sections, blocked, variants] = await Promise.all([
             db.query("SELECT * FROM candidates.experiences WHERE user_id = $1 ORDER BY is_current DESC, start_date DESC", [principal.userId]),
             db.query("SELECT * FROM candidates.educations WHERE user_id = $1 ORDER BY end_year DESC NULLS LAST", [principal.userId]),
             db.query("SELECT skill, level, years FROM candidates.skills WHERE user_id = $1 ORDER BY skill", [principal.userId]),
@@ -209,9 +215,12 @@ async function main() {
             db.query("SELECT data FROM candidates.preferences WHERE user_id = $1", [principal.userId]),
             db.query("SELECT * FROM candidates.certifications WHERE user_id = $1 ORDER BY issued_year DESC NULLS LAST", [principal.userId]),
             db.query("SELECT * FROM candidates.projects WHERE user_id = $1 ORDER BY start_year DESC NULLS LAST", [principal.userId]),
+            db.query("SELECT * FROM candidates.profile_sections WHERE user_id = $1 ORDER BY year DESC NULLS LAST, title", [principal.userId]),
+            db.query("SELECT organisation_id, name, created_at FROM candidates.blocked_organisations WHERE user_id = $1", [principal.userId]),
+            db.query("SELECT id, name, headline, summary, visibility, is_default, created_at FROM candidates.profile_variants WHERE user_id = $1", [principal.userId]),
           ]);
           const completeness = await computeCompleteness(principal.userId);
-          return { profile, experiences, educations, skills, documents, preferences: preferences[0]?.data ?? {}, certifications, projects, completeness };
+          return { profile, experiences, educations, skills, documents, preferences: preferences[0]?.data ?? {}, certifications, projects, sections, blockedOrganisations: blocked, variants, completeness };
         },
       });
 
@@ -238,6 +247,9 @@ async function main() {
               "preferred_industries = COALESCE($25::text[], preferred_industries), " +
               "languages = COALESCE($26::jsonb, languages), " +
               "indexing_allowed = COALESCE($27, indexing_allowed), confidential_mode = COALESCE($28, confidential_mode), " +
+              "cover_url = COALESCE($29, cover_url), photo_visibility = COALESCE($30, photo_visibility), " +
+              "interests = COALESCE($31::text[], interests), preferred_employers = COALESCE($32::text[], preferred_employers), " +
+              "preferred_hours = COALESCE($33, preferred_hours), " +
               "updated_at = now() WHERE user_id = $1",
             [principal.userId, input.headline ?? null, input.summary ?? null, input.phone ?? null,
              input.country ?? null, input.city ?? null, input.visibility ?? null, input.openToWork ?? null,
@@ -248,8 +260,18 @@ async function main() {
              input.workAuthorisation ?? null, input.visaSponsorshipRequired ?? null,
              input.relocationPreference ?? null, input.preferredLocations ?? null,
              input.preferredIndustries ?? null, input.languages ? JSON.stringify(input.languages) : null,
-             input.indexingAllowed ?? null, input.confidentialMode ?? null],
+             input.indexingAllowed ?? null, input.confidentialMode ?? null,
+             input.coverUrl ?? null, input.photoVisibility ?? null, input.interests ?? null,
+             input.preferredEmployers ?? null, input.preferredHours ?? null],
           );
+          const snapshot = await db.query<any>("SELECT * FROM candidates.profiles WHERE user_id = $1", [principal.userId]);
+          if (snapshot[0]) {
+            const versionRows = await db.query<{ v: number }>("SELECT coalesce(max(version),0)::int AS v FROM candidates.profile_versions WHERE user_id = $1", [principal.userId]);
+            await db.query(
+              "INSERT INTO candidates.profile_versions (id, user_id, version, snapshot) VALUES ($1,$2,$3,$4::jsonb)",
+              [newId("pv"), principal.userId, (versionRows[0]?.v ?? 0) + 1, JSON.stringify(snapshot[0])],
+            );
+          }
           const completeness = await refreshCompleteness(principal.userId);
           await audit(db, SCHEMA, {
             actorId: principal.userId, action: "candidate.profile_updated", resourceType: "candidate",
@@ -512,6 +534,224 @@ async function main() {
         },
       });
 
+      const SECTION_KINDS = ["publication", "research", "patent", "award", "scholarship", "membership", "volunteer", "leadership", "reference", "soft_skill", "licence"] as const;
+
+      app.get("/v1/candidates/me/sections", {
+        schema: { tags: ["candidates"], summary: "Additional profile sections" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const kind = (req.query as any).kind;
+          const rows = await db.query(
+            "SELECT * FROM candidates.profile_sections WHERE user_id = $1 AND ($2::text IS NULL OR kind = $2) ORDER BY year DESC NULLS LAST, created_at DESC",
+            [principal.userId, kind ?? null],
+          );
+          return { sections: rows };
+        },
+      });
+
+      app.post("/v1/candidates/me/sections", {
+        schema: { tags: ["candidates"], summary: "Add a profile section (publication, award, membership, etc.)" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          await ensureProfile(principal.userId, principal.email);
+          const input = parse(z.object({
+            kind: z.enum(SECTION_KINDS),
+            title: z.string().min(2).max(200),
+            subtitle: z.string().max(200).optional(),
+            year: z.number().int().min(1900).max(2100).optional(),
+            url: z.string().url().max(400).optional(),
+            description: z.string().max(2000).optional(),
+          }), req.body);
+          const id = newId("sec");
+          await db.query(
+            "INSERT INTO candidates.profile_sections (id, user_id, kind, title, subtitle, year, url, description) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+            [id, principal.userId, input.kind, input.title, input.subtitle ?? null, input.year ?? null, input.url ?? null, input.description ?? null],
+          );
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.delete("/v1/candidates/me/sections/:id", {
+        schema: { tags: ["candidates"], summary: "Remove a profile section" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const { id } = req.params as { id: string };
+          await db.query("DELETE FROM candidates.profile_sections WHERE id = $1 AND user_id = $2", [id, principal.userId]);
+          return { ok: true };
+        },
+      });
+
+      app.post("/v1/candidates/:slug/endorse", {
+        schema: { tags: ["candidates"], summary: "Endorse a skill on a public profile" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const { slug } = req.params as { slug: string };
+          const { skill } = parse(z.object({ skill: z.string().min(1).max(60) }), req.body);
+          const rows = await db.query<{ user_id: string }>("SELECT user_id FROM candidates.profiles WHERE slug = $1", [slug]);
+          const owner = rows[0]?.user_id;
+          if (!owner) throw notFound("Profile not found");
+          if (owner === principal.userId) throw forbidden("You cannot endorse your own skill");
+          await db.query(
+            "INSERT INTO candidates.endorsements (user_id, skill, endorser_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
+            [owner, skill, principal.userId],
+          );
+          const counts = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM candidates.endorsements WHERE user_id = $1 AND skill = $2", [owner, skill]);
+          reply.code(201);
+          return { skill, endorsements: counts[0]?.n ?? 0 };
+        },
+      });
+
+      app.get("/v1/candidates/me/blocked-organisations", {
+        schema: { tags: ["candidates"], summary: "Organisations hidden from my search (current employer)" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query("SELECT organisation_id, name, created_at FROM candidates.blocked_organisations WHERE user_id = $1", [principal.userId]);
+          return { blockedOrganisations: rows };
+        },
+      });
+
+      app.post("/v1/candidates/me/blocked-organisations", {
+        schema: { tags: ["candidates"], summary: "Hide my profile from an organisation" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ organisationId: z.string().min(2).max(80), name: z.string().max(160).optional() }), req.body);
+          await db.query(
+            "INSERT INTO candidates.blocked_organisations (user_id, organisation_id, name) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
+            [principal.userId, input.organisationId, input.name ?? null],
+          );
+          reply.code(201);
+          return { ok: true };
+        },
+      });
+
+      app.delete("/v1/candidates/me/blocked-organisations/:organisationId", {
+        schema: { tags: ["candidates"], summary: "Unhide an organisation" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const { organisationId } = req.params as { organisationId: string };
+          await db.query("DELETE FROM candidates.blocked_organisations WHERE user_id = $1 AND organisation_id = $2", [principal.userId, organisationId]);
+          return { ok: true };
+        },
+      });
+
+      app.get("/v1/candidates/me/variants", {
+        schema: { tags: ["candidates"], summary: "Multiple career profiles" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query("SELECT id, name, headline, summary, visibility, is_default FROM candidates.profile_variants WHERE user_id = $1", [principal.userId]);
+          return { variants: rows };
+        },
+      });
+
+      app.post("/v1/candidates/me/variants", {
+        schema: { tags: ["candidates"], summary: "Create a career profile variant" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({
+            name: z.string().min(2).max(80), headline: z.string().max(160).optional(),
+            summary: z.string().max(4000).optional(), visibility: z.enum(["public", "recruiters", "private"]).default("recruiters"),
+          }), req.body);
+          const id = newId("var");
+          await db.query(
+            "INSERT INTO candidates.profile_variants (id, user_id, name, headline, summary, visibility) VALUES ($1,$2,$3,$4,$5,$6)",
+            [id, principal.userId, input.name, input.headline ?? null, input.summary ?? null, input.visibility],
+          );
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.delete("/v1/candidates/me/variants/:id", {
+        schema: { tags: ["candidates"], summary: "Delete a career profile variant" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const { id } = req.params as { id: string };
+          await db.query("DELETE FROM candidates.profile_variants WHERE id = $1 AND user_id = $2", [id, principal.userId]);
+          return { ok: true };
+        },
+      });
+
+      app.get("/v1/candidates/me/versions", {
+        schema: { tags: ["candidates"], summary: "Profile version history" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query(
+            "SELECT id, version, created_at FROM candidates.profile_versions WHERE user_id = $1 ORDER BY version DESC LIMIT 50",
+            [principal.userId],
+          );
+          return { versions: rows };
+        },
+      });
+
+      app.get("/v1/candidates/me/versions/:version", {
+        schema: { tags: ["candidates"], summary: "Read a profile version snapshot" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const version = Number((req.params as any).version);
+          const rows = await db.query("SELECT snapshot, created_at FROM candidates.profile_versions WHERE user_id = $1 AND version = $2", [principal.userId, version]);
+          if (!rows[0]) throw notFound("Version not found");
+          return { version, snapshot: rows[0].snapshot, createdAt: rows[0].created_at };
+        },
+      });
+
+      app.get("/v1/candidates/me/export", {
+        schema: { tags: ["candidates"], summary: "Export my profile data" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const [profile, experiences, educations, skills, certifications, projects, sections, documents] = await Promise.all([
+            db.query("SELECT * FROM candidates.profiles WHERE user_id = $1", [principal.userId]),
+            db.query("SELECT * FROM candidates.experiences WHERE user_id = $1", [principal.userId]),
+            db.query("SELECT * FROM candidates.educations WHERE user_id = $1", [principal.userId]),
+            db.query("SELECT skill, level, years FROM candidates.skills WHERE user_id = $1", [principal.userId]),
+            db.query("SELECT name, issuer, issued_year FROM candidates.certifications WHERE user_id = $1", [principal.userId]),
+            db.query("SELECT name, description, url, technologies FROM candidates.projects WHERE user_id = $1", [principal.userId]),
+            db.query("SELECT kind, title, subtitle, year, url FROM candidates.profile_sections WHERE user_id = $1", [principal.userId]),
+            db.query("SELECT id, kind, filename, created_at FROM candidates.documents WHERE user_id = $1", [principal.userId]),
+          ]);
+          const { user_id, ...safeProfile } = profile[0] ?? {};
+          reply.header("content-disposition", 'attachment; filename="dexxa-profile-export.json"');
+          return reply.send({ exportedAt: new Date().toISOString(), profile: safeProfile, experiences, educations, skills, certifications, projects, sections, documents });
+        },
+      });
+
+      app.get("/v1/candidates/me/qr.svg", {
+        schema: { tags: ["candidates"], summary: "QR code for the public profile" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const profile = await ensureProfile(principal.userId, principal.email, undefined);
+          if (profile.visibility !== "public") throw forbidden("Publish your profile before generating a QR code");
+          const base = optionalEnv("PUBLIC_WEB_URL") ?? "http://localhost:3000";
+          const svg = await QRCode.toString(base + "/candidates/" + profile.slug, { type: "svg", margin: 1, width: 240 });
+          reply.header("content-type", "image/svg+xml").header("cache-control", "private, max-age=300");
+          return reply.send(svg);
+        },
+      });
+
+      app.post("/v1/candidates/me/verification", {
+        schema: { tags: ["candidates"], summary: "Request profile verification" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          await db.query("UPDATE candidates.profiles SET verification_status = 'pending' WHERE user_id = $1", [principal.userId]);
+          return { status: "pending" };
+        },
+      });
+
+      app.post("/v1/admin/candidates/:userId/verify", {
+        schema: { tags: ["admin"], summary: "Approve a candidate profile verification" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.users");
+          const { userId } = req.params as { userId: string };
+          const input = parse(z.object({ approve: z.boolean().default(true) }), req.body);
+          await db.query(
+            "UPDATE candidates.profiles SET verification_status = $2, verified_at = CASE WHEN $2 = 'verified' THEN now() ELSE NULL END WHERE user_id = $1",
+            [userId, input.approve ? "verified" : "rejected"],
+          );
+          return { status: input.approve ? "verified" : "rejected" };
+        },
+      });
+
       app.get("/v1/candidates/:slug", {
         schema: { tags: ["candidates"], summary: "Public candidate profile by slug", security: [] },
         handler: async (req) => {
@@ -531,7 +771,9 @@ async function main() {
             db.query("SELECT name, issuer, issued_year FROM candidates.certifications WHERE user_id = $1", [profile.user_id]),
             db.query("SELECT name, description, url, technologies FROM candidates.projects WHERE user_id = $1", [profile.user_id]),
           ]);
-          return { profile: { ...profile, user_id: undefined }, experiences, educations, skills, certifications, projects };
+          const sections = await db.query("SELECT kind, title, subtitle, year, url, description FROM candidates.profile_sections WHERE user_id = $1 ORDER BY year DESC NULLS LAST", [profile.user_id]);
+          const endorsements = await db.query("SELECT skill, count(*)::int AS count FROM candidates.endorsements WHERE user_id = $1 GROUP BY skill", [profile.user_id]);
+          return { profile: { ...profile, user_id: undefined }, experiences, educations, skills, certifications, projects, sections, endorsements };
         },
       });
 
@@ -549,8 +791,9 @@ async function main() {
               "WHERE p.visibility <> 'private' AND p.open_to_work = true " +
               "AND ($1::text IS NULL OR p.country = $1) AND ($2::text IS NULL OR p.headline ILIKE '%' || $2 || '%' OR p.summary ILIKE '%' || $2 || '%') " +
               "AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM candidates.skills s2 WHERE s2.user_id = p.user_id AND lower(s2.skill) = lower($3))) " +
+              "AND ($5::text IS NULL OR NOT EXISTS (SELECT 1 FROM candidates.blocked_organisations b WHERE b.user_id = p.user_id AND b.organisation_id = $5)) " +
               "GROUP BY p.user_id ORDER BY p.completeness DESC LIMIT $4",
-            [q.country ?? null, q.q ?? null, q.skill ?? null, limit],
+            [q.country ?? null, q.q ?? null, q.skill ?? null, limit, principal.organisationId ?? null],
           );
           return { candidates: rows };
         },

@@ -22,6 +22,11 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## PRF completed (2026-11-29)
+
+Fifth **YES** module. Added profile sections (publications, awards, memberships, volunteering, references, soft skills), photo visibility, interests/preferred employers/hours, endorsements, blocked organisations, multiple career variants, QR, verification request/approval, version history and JSON export.
+Verification: 125/125 adversarial, 29/29 E2E.
+
 ## NTF completed (2026-11-29)
 
 Fourth **YES** module. Templates with versioning/locale/preview, channel adapters (email/SMS/push/WhatsApp/calendar), quiet hours with deferred scheduling, dedupe, delivery queue with retries, bounce suppression, unsubscribe/consent, digests, analytics and admin APIs.
