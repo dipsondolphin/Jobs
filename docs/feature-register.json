@@ -556,7 +556,7 @@
       "id": "MOB",
       "name": "Mobile app & PWA",
       "verdict": "NO",
-      "coveragePercent": 0,
+      "coveragePercent": 25,
       "implemented": "Responsive web only",
       "missing": "Manifest, service worker, offline content/drafts, reconnection, low-bandwidth mode, push, mobile-native features, deep links, Android/iOS architecture, stores, version management, crash/perf monitoring",
       "unlistedRequirements": "NO"
