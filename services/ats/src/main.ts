@@ -1433,6 +1433,18 @@ async function main() {
         },
       });
 
+      app.get("/v1/org/reports/activity", {
+        schema: { tags: ["reports"], summary: "Hiring activity report" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          const stages = await db.query("SELECT stage, count(*)::int AS n FROM ats.applications WHERE organisation_id = $1 GROUP BY stage ORDER BY n DESC", [principal.organisationId]);
+          const recent = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM ats.applications WHERE organisation_id = $1 AND created_at > now() - interval '30 days'", [principal.organisationId]);
+          const interviews = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM ats.interviews WHERE organisation_id = $1 AND scheduled_at > now()", [principal.organisationId]);
+          return { applications30d: recent[0]?.n ?? 0, upcomingInterviews: interviews[0]?.n ?? 0, stages };
+        },
+      });
+
       app.post("/v1/interviews", {
         schema: { tags: ["ats"], summary: "Schedule an interview" },
         handler: async (req, reply) => {

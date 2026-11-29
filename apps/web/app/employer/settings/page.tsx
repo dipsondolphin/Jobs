@@ -11,7 +11,10 @@ export const dynamic = "force-dynamic";
 export default async function EmployerSettingsPage() {
   const session = await getSession();
   if (!session) redirect("/login?next=/employer/settings");
-  const data = await apiGetSafe<{ organisation: any }>("/employers/me", { organisation: null }, { token: session.token });
+  const [data, activity] = await Promise.all([
+    apiGetSafe<{ organisation: any }>("/employers/me", { organisation: null }, { token: session.token }),
+    apiGetSafe<any>("/org/reports/activity", { applications30d: 0, upcomingInterviews: 0, stages: [] }, { token: session.token }),
+  ]);
   const org = data.organisation;
   if (!org) return <div className="container-page py-12"><p className="text-sm">No organisation yet.</p></div>;
   return (
@@ -24,6 +27,11 @@ export default async function EmployerSettingsPage() {
         <div className="card p-4"><p className="text-xs" style={{ color: "var(--text-muted)" }}>Locations</p><p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>{(org.locations ?? []).length}</p></div>
       </div>
       {org.status === "suspended" ? <p className="mt-3 rounded-lg border p-3 text-sm" style={{ borderColor: "var(--color-danger)", color: "var(--color-danger)" }}>This organisation is suspended{org.suspended_reason ? ": " + org.suspended_reason : "."}</p> : null}
+      <section className="card mt-5 p-5">
+        <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Activity (last 30 days)</h2>
+        <p className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>{activity.applications30d} applications · {activity.upcomingInterviews} upcoming interviews</p>
+        <ul className="mt-2 space-y-1 text-xs" style={{ color: "var(--text-muted)" }}>{(activity.stages ?? []).map((stage: any) => <li key={stage.stage}>{stage.stage}: {stage.n}</li>)}</ul>
+      </section>
       <BranchManager orgId={org.id} />
       <section className="card mt-5 p-5">
         <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Locations</h2>

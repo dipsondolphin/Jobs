@@ -23,3 +23,10 @@ export async function DELETE(request: Request) {
   const res = await fetch(GATEWAY + "/api/v1/orgs/members/" + userId, { method: "DELETE", headers: { authorization: "Bearer " + session.token } });
   return NextResponse.json(await res.json().catch(() => ({})), { status: res.status });
 }
+export async function PATCH(request: Request) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ code: "unauthenticated" }, { status: 401 });
+  const body = await request.json().catch(() => ({}));
+  const res = await fetch(GATEWAY + "/api/v1/orgs/members/" + body.userId, { method: "PATCH", headers: { authorization: "Bearer " + session.token, "content-type": "application/json" }, body: JSON.stringify({ role: body.role }) });
+  return NextResponse.json(await res.json().catch(() => ({})), { status: res.status });
+}

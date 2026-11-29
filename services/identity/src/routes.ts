@@ -272,6 +272,17 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
     },
   });
 
+  app.patch("/v1/orgs/members/:userId", {
+    schema: { tags: ["org"], summary: "Change a member role" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "org.write");
+      const input = parse(z.object({ role: z.string().min(2).max(40) }), req.body);
+      await db.query("UPDATE identity.organisation_memberships SET role = $3 WHERE user_id = $1 AND organisation_id = $2", [(req.params as any).userId, principal.organisationId, input.role]);
+      return { updated: true, role: input.role };
+    },
+  });
+
   app.delete("/v1/orgs/members/:userId", {
     schema: { tags: ["org"], summary: "Remove a member" },
     handler: async (req) => {

@@ -24,6 +24,10 @@ export function TeamManager() {
     setMessage(res.ok ? (data.devToken ? "Invitation created (development token available)." : "Invitation sent.") : data.detail ?? "Could not invite.");
     if (res.ok) { setEmail(""); await load(); }
   }
+  async function changeRole(userId: string, role: string) {
+    await fetch("/api/orgs/members", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ userId, role }) });
+    await load();
+  }
   async function remove(userId: string) {
     const res = await fetch("/api/orgs/members?userId=" + userId, { method: "DELETE" });
     setMessage(res.ok ? "Member removed." : "Could not remove member.");
@@ -44,7 +48,7 @@ export function TeamManager() {
         <table className="table-base">
           <caption className="sr-only">Organisation members</caption>
           <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Action</th></tr></thead>
-          <tbody>{members.map((member) => <tr key={member.user_id}><td>{member.full_name}</td><td>{member.email}</td><td>{member.role}</td><td><button className="btn btn-secondary btn-sm" type="button" onClick={() => remove(member.user_id)}>Remove</button></td></tr>)}</tbody>
+          <tbody>{members.map((member) => <tr key={member.user_id}><td>{member.full_name}</td><td>{member.email}</td><td><select className="input" value={member.role} onChange={(event) => changeRole(member.user_id, event.target.value)} aria-label={"Role for " + member.email}><option value="recruiter">Recruiter</option><option value="hiring_manager">Hiring manager</option><option value="employer_admin">Administrator</option><option value="employer_owner">Owner</option></select></td><td><button className="btn btn-secondary btn-sm" type="button" onClick={() => remove(member.user_id)}>Remove</button></td></tr>)}</tbody>
         </table>
       </section>
       <section className="card mt-4 p-4">
