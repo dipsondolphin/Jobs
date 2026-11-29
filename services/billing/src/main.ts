@@ -202,6 +202,7 @@ async function main() {
           const input = parse(z.object({ atPeriodEnd: z.boolean().default(true) }), req.body);
           await db.query("UPDATE billing.subscriptions SET status = $3, cancel_at_period_end = $4, cancelled_at = CASE WHEN $4 THEN NULL ELSE now() END, updated_at = now() WHERE id = $1 AND organisation_id = $2",
             [(req.params as any).id, principal.organisationId, input.atPeriodEnd ? "active" : "cancelled", input.atPeriodEnd]);
+          await audit(db, SCHEMA, { actorId: principal.userId, tenantId: principal.tenantId, action: "subscription.cancel_requested", resourceType: "subscription", resourceId: (req.params as any).id, requestId: req.id });
           return { cancelled: true, atPeriodEnd: input.atPeriodEnd };
         },
       });
@@ -212,6 +213,7 @@ async function main() {
           const principal = await helpers.required(req);
           requirePermission(principal, "billing.write");
           await db.query("UPDATE billing.subscriptions SET status = 'active', cancel_at_period_end = false, cancelled_at = NULL, updated_at = now() WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
+          await audit(db, SCHEMA, { actorId: principal.userId, tenantId: principal.tenantId, action: "subscription.reactivated", resourceType: "subscription", resourceId: (req.params as any).id, requestId: req.id });
           return { reactivated: true };
         },
       });
@@ -228,6 +230,7 @@ async function main() {
           const current = await db.query<any>("SELECT amount, currency, current_period_end FROM billing.subscriptions WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
           await db.query("UPDATE billing.subscriptions SET plan_code = $3, interval = $4, amount = $5, cancel_at_period_end = false, updated_at = now() WHERE id = $1 AND organisation_id = $2",
             [(req.params as any).id, principal.organisationId, input.planCode, input.interval, amount]);
+          await audit(db, SCHEMA, { actorId: principal.userId, tenantId: principal.tenantId, action: "subscription.plan_changed", resourceType: "subscription", resourceId: (req.params as any).id, requestId: req.id });
           const difference = amount - Number(current[0]?.amount ?? 0);
           let proration: any = null;
           if (difference !== 0 && current[0]?.current_period_end) {

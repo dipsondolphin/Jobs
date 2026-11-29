@@ -304,7 +304,7 @@
       "id": "SUB",
       "name": "Subscription & plan management",
       "verdict": "PARTIAL",
-      "coveragePercent": 92,
+      "coveragePercent": 95,
       "implemented": "Plan catalogue (NG/GB/US), subscription creation, invoice creation, entitlement fields, pricing rules",
       "missing": "Candidate/student/employer/agency/university/government/partner/white-label plans, trials, entitlements enforcement, usage limits, upgrades/downgrades/proration, cancellation/renewal/suspension, grace/failed renewal, grandfathering, add-ons, Dexxa bundles, dashboards, audit",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
