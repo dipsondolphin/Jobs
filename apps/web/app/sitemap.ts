@@ -7,7 +7,9 @@ export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
-  const staticPages = ["", "/jobs", "/jobs/map", "/companies", "/universities", "/salaries", "/students", "/referrals", "/pricing", "/status", "/design-system", "/login", "/register", ...INFO_PAGES.map((slug) => "/" + slug)];
+  const countries = ["ng", "gh", "ke", "za", "gb", "us"].map((code) => "/country/" + code);
+  const blogPosts = ["salary-transparency-2026", "verified-hiring-nigeria", "career-passport-graduates"].map((slug) => "/blog/" + slug);
+  const staticPages = ["", "/jobs", "/jobs/map", "/companies", "/universities", "/salaries", "/students", "/referrals", "/pricing", "/status", "/design-system", "/login", "/register", ...INFO_PAGES.map((slug) => "/" + slug), ...countries, ...blogPosts];
   const entries: MetadataRoute.Sitemap = staticPages.map((path) => ({
     url: BASE + path,
     lastModified: now,

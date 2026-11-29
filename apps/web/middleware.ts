@@ -4,6 +4,13 @@ const GATEWAY = process.env.GATEWAY_URL ?? "http://127.0.0.1:4000";
 const AT = "dexxa_at";
 const RT = "dexxa_rt";
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const GEO_COUNTRIES = new Set(["NG", "GH", "KE", "ZA", "GB", "US"]);
+const BOT_UA = /(googlebot|bingbot|slurp|duckduckbot|baiduspider|yandex|facebookexternalhit|twitterbot|linkedinbot|applebot)/i;
+
+function countryFromHeaders(request: NextRequest): string {
+  const raw = request.headers.get("cf-ipcountry") ?? request.headers.get("x-vercel-ip-country") ?? request.headers.get("x-country-code") ?? "";
+  return raw.toUpperCase();
+}
 
 export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|svg|ico|woff2)).*)"] };
 
@@ -33,6 +40,24 @@ function harden<T extends NextResponse>(response: T): T {
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Geo-aware entry: send first-time visitors to their country homepage.
+  // Crawlers and explicit opt-outs are never redirected, so SEO stays stable.
+  if (pathname === "/" && request.method === "GET") {
+    const agent = request.headers.get("user-agent") ?? "";
+    const optedOut = request.cookies.get("dexxa_country_choice")?.value === "global";
+    const stay = request.nextUrl.searchParams.has("stay");
+    const country = countryFromHeaders(request);
+    if (!BOT_UA.test(agent) && !optedOut && !stay && country && GEO_COUNTRIES.has(country)) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/country/" + country.toLowerCase();
+      url.search = "";
+      const redirect = NextResponse.redirect(url, 307);
+      redirect.headers.set("vary", "CF-IPCountry, X-Vercel-IP-Country, Accept-Language");
+      redirect.cookies.set("dexxa_geo", country, { path: "/", maxAge: 2_592_000, sameSite: "lax" });
+      return harden(redirect);
+    }
+  }
 
   // CSRF: mutating same-origin BFF requests must not originate from another host.
   if (MUTATING.has(request.method) && pathname.startsWith("/api/")) {

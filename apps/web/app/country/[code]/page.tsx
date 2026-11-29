@@ -16,7 +16,15 @@ export async function generateMetadata({ params }: { params: Promise<{ code: str
   const { code } = await params;
   const country = COUNTRIES[code.toUpperCase()];
   if (!country) return { title: "Not found" };
-  return { title: "Jobs in " + country.name, description: "Verified vacancies, salaries and employers in " + country.name + ".", alternates: { canonical: "/country/" + code.toLowerCase() } };
+  const url = "https://jobs.dexxabyte.com/country/" + code.toLowerCase();
+  return {
+    title: "Jobs in " + country.name + " | Dexxa Jobs OS",
+    description: "Verified vacancies, salary benchmarks and employers in " + country.name + ". Search jobs by role, city and salary.",
+    alternates: { canonical: "/country/" + code.toLowerCase(), languages: { "en": url, "x-default": url } },
+    openGraph: { title: "Jobs in " + country.name, description: "Verified vacancies, salaries and employers in " + country.name + ".", url, type: "website", siteName: "Dexxa Jobs OS" },
+    twitter: { card: "summary_large_image", title: "Jobs in " + country.name, description: "Verified vacancies, salaries and employers in " + country.name + "." },
+    robots: { index: true, follow: true },
+  };
 }
 
 export default async function CountryPage({ params }: { params: Promise<{ code: string }> }) {
@@ -27,10 +35,26 @@ export default async function CountryPage({ params }: { params: Promise<{ code: 
   const search = await apiGetSafe<SearchResponse>("/search/jobs?country=" + upper + "&limit=12&sort=recent", {
     jobs: [], facets: { employmentType: [], arrangement: [], experienceLevel: [], country: [], industry: [] }, total: 0, nextCursor: null,
   });
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: "Jobs in " + country.name,
+    description: "Verified vacancies, salary benchmarks and employers in " + country.name + ".",
+    url: "https://jobs.dexxabyte.com/country/" + code.toLowerCase(),
+    isPartOf: { "@type": "WebSite", name: "Dexxa Jobs OS", url: "https://jobs.dexxabyte.com" },
+    mainEntity: {
+      "@type": "ItemList",
+      numberOfItems: search.jobs.length,
+      itemListElement: search.jobs.slice(0, 12).map((job, index) => ({ "@type": "ListItem", position: index + 1, name: job.title, url: "https://jobs.dexxabyte.com/jobs/" + job.id })),
+    },
+  };
   const roles = [["software-engineer", "Software Engineer"], ["accountant", "Accountant"], ["sales-manager", "Sales Manager"], ["product-manager", "Product Manager"]];
 
   return (
     <div className="container-page py-10">
+      <link rel="alternate" hrefLang="en" href={"https://jobs.dexxabyte.com/country/" + code.toLowerCase()} />
+      <link rel="alternate" hrefLang="x-default" href={"https://jobs.dexxabyte.com/country/" + code.toLowerCase()} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <nav aria-label="Breadcrumb" className="text-xs" style={{ color: "var(--text-muted)" }}><Link href="/" className="hover:underline">Home</Link> / <span>{country.name}</span></nav>
       <h1 className="mt-2 text-2xl font-bold tracking-tight md:text-3xl" style={{ color: "var(--text-primary)" }}>Jobs in {country.name}</h1>
       <p className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>{search.total} verified vacancies across {country.name}. Salary benchmarks are available by role.</p>
