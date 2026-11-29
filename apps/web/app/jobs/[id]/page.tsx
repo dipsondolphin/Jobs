@@ -35,7 +35,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     title: job.title + " at " + job.companyName,
     description: job.summary ?? job.description.slice(0, 155),
     alternates: { canonical: "/jobs/" + job.id },
-    openGraph: { title: job.title, description: job.summary ?? undefined, type: "article" },
+    openGraph: { images: [{ url: "/api/og/job?id=" + id, width: 1200, height: 630 }], title: job.title, description: job.summary ?? undefined, type: "article" },
   };
 }
 
