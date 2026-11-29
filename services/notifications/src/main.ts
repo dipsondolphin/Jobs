@@ -314,6 +314,42 @@ async function main() {
         ),
       });
 
+      app.post("/v1/newsletter/subscribe", {
+        schema: { tags: ["newsletter"], summary: "Subscribe to the newsletter", security: [] },
+        handler: async (req, reply) => {
+          const input = parse(z.object({
+            email: z.string().email().max(254),
+            consent: z.literal(true),
+            locale: z.string().min(2).max(10).default("en"),
+            source: z.string().max(60).optional(),
+          }), req.body);
+          const email = input.email.toLowerCase();
+          const existing = await db.query<any>("SELECT id, status FROM notifications.newsletter_subscriptions WHERE email = $1", [email]);
+          if (existing[0]) {
+            if (existing[0].status === "unsubscribed") {
+              await db.query("UPDATE notifications.newsletter_subscriptions SET status = 'subscribed' WHERE id = $1", [existing[0].id]);
+            }
+            reply.code(200);
+            return { subscribed: true, alreadySubscribed: true };
+          }
+          await db.query(
+            "INSERT INTO notifications.newsletter_subscriptions (id, email, locale, source) VALUES ($1,$2,$3,$4)",
+            [newId("nls"), email, input.locale, input.source ?? "web"],
+          );
+          reply.code(201);
+          return { subscribed: true };
+        },
+      });
+
+      app.post("/v1/newsletter/unsubscribe", {
+        schema: { tags: ["newsletter"], summary: "Unsubscribe from the newsletter", security: [] },
+        handler: async (req) => {
+          const input = parse(z.object({ email: z.string().email().max(254) }), req.body);
+          await db.query("UPDATE notifications.newsletter_subscriptions SET status = 'unsubscribed' WHERE email = lower($1)", [input.email]);
+          return { unsubscribed: true };
+        },
+      });
+
       app.get("/v1/notifications", {
         schema: { tags: ["notifications"], summary: "My notifications" },
         handler: async (req) => {

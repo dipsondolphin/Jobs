@@ -801,6 +801,15 @@ async function main() {
   const atsDetail = atsApp ? await call("GET", "/org/applications/" + atsApp.id + "/detail", undefined, atsToken) : { body: null };
   check("A165", "medium", "onboarding tasks and timeline are available", atsTask.status === 201 && (atsDetail.body?.onboarding?.length ?? 0) >= 1 && (atsDetail.body?.timeline?.length ?? 0) >= 1, atsTask.status);
 
+  // ── newsletter
+  const nlEmail = "audit-newsletter-" + stamp + "@example.com";
+  const nlSubscribe = await call("POST", "/newsletter/subscribe", { email: nlEmail, consent: true });
+  check("A166", "medium", "newsletter subscription is accepted", nlSubscribe.status === 201, nlSubscribe.status);
+  const nlDuplicate = await call("POST", "/newsletter/subscribe", { email: nlEmail, consent: true });
+  check("A167", "medium", "newsletter subscription is idempotent", nlDuplicate.status === 200 && nlDuplicate.body?.alreadySubscribed === true, nlDuplicate.status);
+  const nlInvalid = await call("POST", "/newsletter/subscribe", { email: "not-an-email", consent: true });
+  check("A168", "high", "newsletter rejects invalid email", nlInvalid.status === 422, nlInvalid.status);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

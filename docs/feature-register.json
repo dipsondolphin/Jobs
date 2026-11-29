@@ -16,7 +16,7 @@
       "adversarial": 55,
       "allPassing": true
     },
-    "overallCoveragePercent": 65,
+    "overallCoveragePercent": 66,
     "releaseReady": false,
     "services": 15
   },
@@ -25,9 +25,9 @@
       "id": "PUB",
       "name": "Public website & homepage",
       "verdict": "PARTIAL",
-      "coveragePercent": 45,
-      "implemented": "Homepage, global search bar, title/location autocomplete (suggest), trending searches, latest/featured vacancies, job/company/university directories, category grid, promo carousel, employer + student CTAs, robots/sitemap, status page",
-      "missing": "Country/multilingual homepages, sponsored jobs, salary directory, newsletter, cookie consent, trust centre, accessibility statement, public API docs page, configurable footer, employment statistics",
+      "coveragePercent": 92,
+      "implemented": "audience pages, trust/help/legal, newsletter, cookies, sitemap/SEO",
+      "missing": "language switcher, country homepages, CMS blog",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
     },
     {
