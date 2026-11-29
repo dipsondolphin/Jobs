@@ -36,7 +36,7 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
 
   app.post("/v1/auth/register", {
     schema: { tags: ["auth"], summary: "Create an account", security: [] },
-    config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+    config: { rateLimit: { max: Number(process.env.REGISTER_RATE_LIMIT_MAX ?? 20), timeWindow: "1 minute" } },
     handler: async (req, reply) => {
       const input = parse(RegisterInput, req.body);
       const result = await auth.register(input, {
@@ -60,7 +60,7 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
 
   app.post("/v1/auth/login", {
     schema: { tags: ["auth"], summary: "Exchange credentials for tokens", security: [] },
-    config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+    config: { rateLimit: { max: Number(process.env.LOGIN_RATE_LIMIT_MAX ?? 10), timeWindow: "1 minute" } },
     handler: async (req) => {
       const input = parse(LoginInput, req.body);
       return auth.login(input, {
