@@ -2,8 +2,8 @@
   auto_https off
 }
 
-localhost:8443 {
-  tls internal
+https://localhost:8443 {
+  tls /etc/caddy/certs/cert.pem /etc/caddy/certs/key.pem
   encode zstd gzip
   handle /api/* {
     reverse_proxy gateway:4000
