@@ -386,6 +386,10 @@ async function main() {
           for (const workflow of workflows) {
             let status = "simulated";
             for (const action of workflow.actions ?? []) {
+              if (action?.type === "webhook" && action.url) {
+                const res = await fetch(String(action.url), { method: "POST", headers: { "content-type": "application/json", ...(action.headers ?? {}) }, body: JSON.stringify(action.body ?? input.payload) }).catch(() => null);
+                if (res?.ok) { executed += 1; status = "executed"; }
+              }
               if (action?.type === "notify" && input.payload.userId) {
                 const res = await fetch(notificationsUrl + "/v1/internal/notifications", { method: "POST", headers: { "content-type": "application/json", "x-internal-secret": secret }, body: JSON.stringify({ userId: String(input.payload.userId), title: String(action.title ?? "Automation"), body: String(action.body ?? "Workflow triggered") }) }).catch(() => null);
                 if (res?.ok) { executed += 1; status = "executed"; }
