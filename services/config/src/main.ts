@@ -183,6 +183,42 @@ async function main() {
 
       registerInbox(app, { db, schema: SCHEMA, secret: internalSecret, service: SCHEMA, handlers: {} });
 
+      app.get("/v1/ai/prompts", {
+        schema: { tags: ["ai"], summary: "Available AI prompts" },
+        handler: async () => ({ prompts: await db.query("SELECT key, name, model FROM config.ai_prompts WHERE active = true ORDER BY name") }),
+      });
+
+      app.post("/v1/ai/complete", {
+        schema: { tags: ["ai"], summary: "Run an AI prompt" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ key: z.string().min(2).max(60), input: z.string().min(2).max(8000) }), req.body);
+          const rows = await db.query<any>("SELECT * FROM config.ai_prompts WHERE key = $1 AND active = true", [input.key]);
+          if (!rows[0]) throw notFound("Prompt not found");
+          const prompt = rows[0];
+          let output = "";
+          let provider = "mock";
+          const apiKey = optionalEnv("OPENAI_API_KEY");
+          if (apiKey) {
+            const response = await fetch("https://api.openai.com/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + apiKey }, body: JSON.stringify({ model: prompt.model, messages: [{ role: "system", content: prompt.system }, { role: "user", content: input.input }] }) }).catch(() => null);
+            const data = await response?.json().catch(() => null);
+            output = data?.choices?.[0]?.message?.content ?? "";
+            if (output) provider = "openai";
+          }
+          if (!output) output = "Mock response for " + prompt.name + ": " + input.input.slice(0, 400);
+          await db.query("INSERT INTO config.ai_requests (id, user_id, prompt_key, input, output, provider) VALUES ($1,$2,$3,$4,$5,$6)", [newId("air"), principal.userId, input.key, input.input, output, provider]);
+          return { output, provider };
+        },
+      });
+
+      app.get("/v1/ai/history", {
+        schema: { tags: ["ai"], summary: "My AI usage" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          return { history: await db.query("SELECT prompt_key, input, output, provider, created_at FROM config.ai_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20", [principal.userId]) };
+        },
+      });
+
       app.get("/v1/settings/registry", {
         schema: { tags: ["settings"], summary: "Setting catalogue with types, bounds and scopes" },
         handler: async (req) => {
