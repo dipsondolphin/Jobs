@@ -71,6 +71,24 @@ export function createAuthService(db: Database, cfg: AuthConfig) {
       return issueSession(user, ctx, true);
     },
 
+    async issueScoped(userId: string, scopes: string[], ctx: AuthContext) {
+      const user = await repo.findUserById(db, userId);
+      if (!user) throw notFound("User not found");
+      const sessionId = newId("ses");
+      await repo.createSession(db, {
+        id: sessionId, userId: user.id, refreshHash: sha256("api_" + randomToken(24)),
+        userAgent: ctx.userAgent ?? "api-key", ip: ctx.ip, mfaVerified: true, ttlSeconds: cfg.accessTtlSeconds,
+      });
+      const base = await claimsFor(user, sessionId, true);
+      const allowed = new Set(scopes.map((scope) => scope.trim()).filter(Boolean));
+      const perms = base.perms.filter((permission: string) => allowed.has(permission));
+      const accessToken = await signAccessToken(
+        { issuer: cfg.issuer, privateKeyPem: cfg.keys.privatePem, ttlSeconds: cfg.accessTtlSeconds, kid: cfg.keys.kid },
+        { ...base, roles: [], perms, scopes: Array.from(allowed) },
+      );
+      return { accessToken, expiresIn: cfg.accessTtlSeconds, tokenType: "Bearer" as const, scopes: Array.from(allowed) };
+    },
+
     async impersonate(actorId: string, targetId: string, ttlSeconds = 900) {
       const target = await repo.findUserById(db, targetId);
       if (!target) throw notFound("User not found");

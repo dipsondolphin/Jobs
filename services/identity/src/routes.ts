@@ -536,8 +536,53 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
       const key = rows[0];
       if (!key || key.revoked_at || (key.expires_at && new Date(key.expires_at).getTime() < Date.now())) throw unauthorized("Invalid API key");
       await db.query("UPDATE identity.api_keys SET last_used_at = now() WHERE id = $1", [key.id]);
-      const tokens = await auth.issueForUser(key.user_id, { ip: clientIp(req), userAgent: req.headers["user-agent"], requestId: req.id });
+      const tokens = await auth.issueScoped(key.user_id, key.scopes ?? [], { ip: clientIp(req), userAgent: req.headers["user-agent"], requestId: req.id });
       return { tokens, scopes: key.scopes };
+    },
+  });
+
+  app.get("/v1/developer/oauth-clients", {
+    schema: { tags: ["developer"], summary: "My OAuth clients" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      return { clients: await db.query("SELECT id, name, client_id, scopes, revoked_at, created_at FROM identity.oauth_clients WHERE owner_user_id = $1 ORDER BY created_at DESC", [principal.userId]) };
+    },
+  });
+
+  app.post("/v1/developer/oauth-clients", {
+    schema: { tags: ["developer"], summary: "Create an OAuth client (client credentials)" },
+    handler: async (req, reply) => {
+      const principal = await helpers.required(req);
+      const input = parse(z.object({ name: z.string().min(2).max(80), scopes: z.array(z.string().max(60)).min(1).max(30) }), req.body);
+      const clientId = "dxc_" + randomToken(16);
+      const clientSecret = "dxs_" + randomToken(32);
+      const id = newId("oac");
+      await db.query("INSERT INTO identity.oauth_clients (id, name, client_id, secret_hash, scopes, owner_user_id) VALUES ($1,$2,$3,$4,$5::text[],$6)",
+        [id, input.name, clientId, sha256(clientSecret), input.scopes, principal.userId]);
+      reply.code(201);
+      return { id, clientId, clientSecret, scopes: input.scopes };
+    },
+  });
+
+  app.delete("/v1/developer/oauth-clients/:id", {
+    schema: { tags: ["developer"], summary: "Revoke an OAuth client" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      await db.query("UPDATE identity.oauth_clients SET revoked_at = now() WHERE id = $1 AND owner_user_id = $2", [(req.params as any).id, principal.userId]);
+      return { revoked: true };
+    },
+  });
+
+  app.post("/v1/oauth/token", {
+    schema: { tags: ["auth"], summary: "OAuth2 client-credentials token", security: [] },
+    handler: async (req) => {
+      const input = parse(z.object({ clientId: z.string().min(4), clientSecret: z.string().min(8), grantType: z.string().optional() }), req.body);
+      if (input.grantType && input.grantType !== "client_credentials") throw badRequest("Unsupported grant type");
+      const rows = await db.query<any>("SELECT * FROM identity.oauth_clients WHERE client_id = $1", [input.clientId]);
+      const client = rows[0];
+      if (!client || client.revoked_at || client.secret_hash !== sha256(input.clientSecret)) throw unauthorized("Invalid client credentials");
+      const tokens = await auth.issueScoped(client.owner_user_id, client.scopes ?? [], { ip: clientIp(req), userAgent: req.headers["user-agent"], requestId: req.id });
+      return { ...tokens, token_type: "Bearer", scope: (client.scopes ?? []).join(" ") };
     },
   });
 

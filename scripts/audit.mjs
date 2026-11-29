@@ -924,6 +924,17 @@ async function main() {
   const myInvitations = await call("GET", "/invitations/me", undefined, atsCandidateToken);
   check("A200", "medium", "candidate invitation inbox responds", myInvitations.status === 200 && Array.isArray(myInvitations.body?.invitations), myInvitations.status);
 
+  // ── developer API
+  const apiKey = await call("POST", "/developer/api-keys", { name: "Audit key", scopes: ["jobs.read"] }, cfgToken);
+  const apiExchange = apiKey.body?.key ? await call("POST", "/auth/api-key/token", { apiKey: apiKey.body.key }) : { body: null };
+  const apiClaims = apiExchange.body?.tokens?.accessToken ? JSON.parse(Buffer.from(apiExchange.body.tokens.accessToken.split(".")[1], "base64url").toString()) : {};
+  check("A201", "critical", "API keys exchange for scoped tokens", apiKey.status === 201 && (apiClaims.perms ?? []).length === 1 && apiClaims.perms[0] === "jobs.read", JSON.stringify(apiClaims.perms ?? []).slice(0, 60));
+  const scopedWrite = apiExchange.body?.tokens?.accessToken ? await call("POST", "/jobs", { title: "Scoped write", description: "Attempting a write with a read-only API token during the audit run.", employmentType: "full_time", arrangement: "remote", experienceLevel: "mid", locations: [{ country: "NG", city: "Lagos", isRemote: true }], skills: ["TypeScript"] }, apiExchange.body.tokens.accessToken) : { status: 0 };
+  check("A202", "critical", "scoped API token cannot write", scopedWrite.status === 403, scopedWrite.status);
+  const oauthClient = await call("POST", "/developer/oauth-clients", { name: "Audit client", scopes: ["jobs.read"] }, cfgToken);
+  const oauthToken = oauthClient.body?.clientId ? await call("POST", "/oauth/token", { clientId: oauthClient.body.clientId, clientSecret: oauthClient.body.clientSecret, grantType: "client_credentials" }) : { status: 0 };
+  check("A203", "high", "OAuth client-credentials flow works", oauthClient.status === 201 && oauthToken.status === 200 && oauthToken.body?.scope === "jobs.read", JSON.stringify({ client: oauthClient.status, token: oauthToken.status }).slice(0, 60));
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");
