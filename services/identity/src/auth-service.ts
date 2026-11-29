@@ -58,7 +58,7 @@ export function createAuthService(db: Database, cfg: AuthConfig) {
       ttlSeconds: cfg.refreshTtlSeconds,
     });
     const accessToken = await signAccessToken(
-      { issuer: cfg.issuer, privateKeyPem: cfg.keys.privatePem, ttlSeconds: cfg.accessTtlSeconds },
+      { issuer: cfg.issuer, privateKeyPem: cfg.keys.privatePem, ttlSeconds: cfg.accessTtlSeconds, kid: cfg.keys.kid },
       await claimsFor(user, sessionId, mfaVerified),
     );
     return { accessToken, refreshToken, expiresIn: cfg.accessTtlSeconds, tokenType: "Bearer" as const };
@@ -82,7 +82,7 @@ export function createAuthService(db: Database, cfg: AuthConfig) {
       const base = await claimsFor(target, sessionId, true);
       const claims = { ...base, perms: base.perms.filter((permission: string) => permission.endsWith(".read")), act: actorId, impersonated: true, scope: "read_only" };
       const accessToken = await signAccessToken(
-        { issuer: cfg.issuer, privateKeyPem: cfg.keys.privatePem, ttlSeconds },
+        { issuer: cfg.issuer, privateKeyPem: cfg.keys.privatePem, ttlSeconds, kid: cfg.keys.kid },
         claims,
       );
       return { accessToken, expiresIn: ttlSeconds, targetUserId: target.id, sessionId };

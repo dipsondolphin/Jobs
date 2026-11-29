@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { badRequest } from "./errors.ts";
@@ -54,4 +54,17 @@ export function createLocalStorage(rootDir = path.resolve("var", "storage")) {
       return existsSync(full) ? readFileSync(full) : null;
     },
   };
+}
+
+export function signStorageUrl(key: string, secret: string, ttlSeconds = 300): string {
+  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const sig = createHmac("sha256", secret).update(key + ":" + exp).digest("base64url");
+  return "/api/v1/public/files?key=" + encodeURIComponent(key) + "&exp=" + exp + "&sig=" + sig;
+}
+
+export function verifyStorageUrl(key: string, exp: number, sig: string, secret: string): boolean {
+  if (!key || !Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000)) return false;
+  const expected = createHmac("sha256", secret).update(key + ":" + exp).digest("base64url");
+  const left = Buffer.from(sig); const right = Buffer.from(expected);
+  return left.length === right.length && timingSafeEqual(left, right);
 }

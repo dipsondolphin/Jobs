@@ -121,6 +121,7 @@ export function createTokenVerifier(opts: VerifierOptions): TokenVerifier {
 }
 
 export interface SignOptions {
+  kid?: string;
   issuer: string;
   audience?: string;
   privateKeyPem: string;
@@ -135,7 +136,7 @@ export async function signAccessToken(
   const now = Math.floor(Date.now() / 1000);
   const ttl = opts.ttlSeconds ?? 900;
   const jwt = new SignJWT({ ...claims, typ: "access" })
-    .setProtectedHeader({ alg: "RS256", typ: "JWT" })
+    .setProtectedHeader({ alg: "RS256", typ: "JWT", ...(opts.kid ? { kid: opts.kid } : {}) })
     .setSubject(claims.sub as string)
     .setIssuedAt(now)
     .setIssuer(opts.issuer)

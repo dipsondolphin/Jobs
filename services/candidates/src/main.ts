@@ -13,6 +13,7 @@ const log = createLogger("candidates");
 const PORT = envInt("CANDIDATES_PORT", 4005);
 import { buildCvPdf, type CvLine } from "./pdf.ts";
 import { buildDocx } from "./docx.ts";
+import { signStorageUrl, verifyStorageUrl } from "@dexxa/kernel";
 import { detectSections, extractSkills, extractText, summarise } from "./parse.ts";
 import QRCode from "qrcode";
 
@@ -862,6 +863,48 @@ async function main() {
         const rows = await db.query<any>("SELECT * FROM candidates.cv_documents WHERE id = $1 AND user_id = $2", [id, userId]);
         return rows[0] ?? null;
       }
+
+      app.get("/v1/candidates/me/documents/:id/download", {
+        schema: { tags: ["candidates"], summary: "Download my document" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query<any>("SELECT * FROM candidates.documents WHERE id = $1 AND user_id = $2", [(req.params as any).id, principal.userId]);
+          const document = rows[0];
+          if (!document) throw notFound("Document not found");
+          const buffer = storage.read(document.storage_key);
+          if (!buffer) throw notFound("File not found");
+          reply.header("content-type", document.content_type).header("content-disposition", 'attachment; filename="' + document.filename.replace(/"/g, "") + '"');
+          return reply.send(buffer);
+        },
+      });
+
+      app.post("/v1/candidates/me/documents/:id/signed-url", {
+        schema: { tags: ["candidates"], summary: "Create a short-lived signed download URL" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query<any>("SELECT * FROM candidates.documents WHERE id = $1 AND user_id = $2", [(req.params as any).id, principal.userId]);
+          const document = rows[0];
+          if (!document) throw notFound("Document not found");
+          const secret = optionalEnv("STORAGE_SIGNING_SECRET") ?? optionalEnv("EVENT_SIGNING_SECRET") ?? "dev-only-secret";
+          return { url: signStorageUrl(document.storage_key, secret, 300), expiresIn: 300 };
+        },
+      });
+
+      app.get("/v1/public/files", {
+        schema: { tags: ["files"], summary: "Signed file download", security: [] },
+        handler: async (req, reply) => {
+          const q = req.query as { key?: string; exp?: string; sig?: string };
+          const secret = optionalEnv("STORAGE_SIGNING_SECRET") ?? optionalEnv("EVENT_SIGNING_SECRET") ?? "dev-only-secret";
+          if (!q.key || !q.exp || !q.sig || !verifyStorageUrl(q.key, Number(q.exp), q.sig, secret)) {
+            reply.code(401);
+            return { code: "invalid_signature" };
+          }
+          const buffer = storage.read(q.key);
+          if (!buffer) throw notFound("File not found");
+          reply.header("content-type", "application/octet-stream").header("cache-control", "private, max-age=60");
+          return reply.send(buffer);
+        },
+      });
 
       app.post("/v1/candidates/me/cv", {
         schema: { tags: ["cv"], summary: "Create a CV document from the profile" },

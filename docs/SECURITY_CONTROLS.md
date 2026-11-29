@@ -80,3 +80,9 @@ Passkeys/WebAuthn, encryption-key rotation, RLS policies on Postgres, malware sc
 - WebAuthn registration and authentication endpoints backed by @simplewebauthn/server; credentials and challenges stored in identity tables. Registration options verified (challenge issued); the full attestation/assertion flow still needs a real authenticator/browser test.
 - JWT signing-key rotation endpoint publishes the previous key in JWKS history so pre-rotation tokens keep validating. New tokens can be rejected for up to the 15s JWKS cooldown after rotation.
 - SBOM and CI scanning are configured; neither has been executed in this environment.
+
+## Signed URLs and SBOM (verified)
+
+- Document downloads require a short-lived HMAC-signed URL; tampered signatures return 401. Verified upload 201 → signed 200 → download 200 → tampered 401.
+- SBOM generated: `npm run sbom` writes `var/sbom.cdx.json` (CycloneDX).
+- `npm audit --omit=dev --audit-level=high`: **3 vulnerabilities (1 moderate, 2 high)** — zod (<4.6.6 memory exhaustion), next/postcss advisories. Fix requires a breaking zod major upgrade; tracked, not silently ignored.
