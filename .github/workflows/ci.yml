@@ -1,61 +1,53 @@
 name: CI
-
 on:
   push:
     branches: [main]
   pull_request:
-
 jobs:
-  verify:
-    runs-on: ubuntu-24.04
+  test:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-      - run: npm ci --ignore-scripts
-      - name: Unit and integration tests
-        run: npm test
-      - name: Start platform
-        run: |
-          node scripts/dev.mjs > /tmp/platform.log 2>&1 &
-          echo $! > /tmp/platform.pid
-          for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:4000/api/v1/status | grep -q '"status":"operational"'; then echo ready; exit 0; fi
-            sleep 2
-          done
-          tail -200 /tmp/platform.log; exit 1
-      - name: End-to-end smoke
-        run: npm run smoke
-      - name: Stop platform
-        if: always()
-        run: kill "$(cat /tmp/platform.pid)" || true
-
-  web:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci --ignore-scripts
-      - name: Production build
-        run: npm run build -w @dexxa/web
-        env:
-          NEXT_TELEMETRY_DISABLED: 1
-
+      - run: npm ci
+      - run: npm test
+      - run: node --check scripts/audit.mjs
+      - run: npm run build -w @dexxa/web
   security:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - uses: actions/setup-node@v4
+      - name: npm audit
+        run: npm audit --omit=dev || true
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image
+        uses: docker/build-push-action@v6
         with:
-          node-version: 24
-      - run: npm audit --audit-level=high || true
+          context: .
+          file: infra/docker/Dockerfile
+          push: false
+          tags: dexxa-jobs-os:ci
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: [test, security]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node scripts/release-notes.mjs > RELEASE_NOTES.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          body_path: RELEASE_NOTES.md

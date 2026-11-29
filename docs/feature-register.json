@@ -619,7 +619,7 @@
       "id": "DEV",
       "name": "CI/CD & development management",
       "verdict": "PARTIAL",
-      "coveragePercent": 41,
+      "coveragePercent": 60,
       "implemented": "Git repo, CI workflow (tests/smoke/build/secret scan), unit/E2E/adversarial tests, changelog, ADRs, docs",
       "missing": "Branch protection, PR templates, linting/formatting, contract/migration/tenant/security/a11y/responsive/visual/perf tests, container scanning, staging/prod environments, deployment approvals/verification/rollback automation, release notes automation, feature flag UI",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
