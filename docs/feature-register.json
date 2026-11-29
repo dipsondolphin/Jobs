@@ -592,9 +592,9 @@
       "id": "INF",
       "name": "Minimal server deployment",
       "verdict": "PARTIAL",
-      "coveragePercent": 46,
-      "implemented": "Ubuntu/Docker/compose, Cloudflare documented, external storage/email/AI boundaries, resource plan",
-      "missing": "Coolify deployment, TLS/reverse proxy executed, resource limits, log rotation, quotas, external providers connected, monitoring stack, builds in CI, usage dashboard/alerts, scaling docs",
+      "coveragePercent": 75,
+      "implemented": "caddy TLS, loopback ports, limits, log rotation, backups+restore, healthcheck cron",
+      "missing": "ACME, monitoring, quotas, zero-downtime, staging",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
     },
     {
