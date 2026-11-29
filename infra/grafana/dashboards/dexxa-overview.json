@@ -63,6 +63,36 @@
           "expr": "sum(up)"
         }
       ]
+    },
+    {
+      "type": "stat",
+      "title": "Database up",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "pg_up"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "DB connections",
+      "gridPos": {
+        "x": 6,
+        "y": 16,
+        "w": 18,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "pg_stat_activity_count"
+        }
+      ]
     }
   ]
 }

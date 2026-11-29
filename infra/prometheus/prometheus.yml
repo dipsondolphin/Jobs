@@ -13,3 +13,7 @@ scrape_configs:
     static_configs:
       - targets: ["gateway:4000","identity:4001","employers:4002","jobs:4003","search:4004","candidates:4005","ats:4006","universities:4007","career:4008","notifications:4009","billing:4010","bus:4011","referrals:4012","salaries:4013","config:4014"]
         labels: { environment: production }
+  - job_name: postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+        labels: { environment: production }

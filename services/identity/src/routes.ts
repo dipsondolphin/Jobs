@@ -888,6 +888,28 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
     },
   });
 
+  app.post("/v1/admin/incidents/:id/ack", {
+    schema: { tags: ["admin"], summary: "Acknowledge an incident" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "users.write");
+      await db.query("UPDATE identity.security_incidents SET acknowledged_at = now(), acknowledged_by = $2 WHERE id = $1", [(req.params as any).id, principal.userId]);
+      return { acknowledged: true };
+    },
+  });
+
+  app.get("/v1/admin/incidents/report", {
+    schema: { tags: ["admin"], summary: "Incident report" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "users.read");
+      const byStatus = await db.query("SELECT status, count(*)::int AS n FROM identity.security_incidents GROUP BY status");
+      const bySeverity = await db.query("SELECT severity, count(*)::int AS n FROM identity.security_incidents GROUP BY severity");
+      const ack = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM identity.security_incidents WHERE acknowledged_at IS NOT NULL");
+      return { byStatus, bySeverity, acknowledged: ack[0]?.n ?? 0 };
+    },
+  });
+
   app.get("/v1/admin/dsar", {
     schema: { tags: ["admin"], summary: "Data subject requests" },
     handler: async (req) => {
