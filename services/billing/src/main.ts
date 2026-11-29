@@ -362,6 +362,60 @@ async function main() {
         },
       });
 
+      app.post("/v1/billing/quote/advanced", {
+        schema: { tags: ["pricing"], summary: "Quote with stacking, priority, rounding and caps" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({
+            country: z.string().length(2), code: z.string().min(2), quantity: z.number().int().min(1).max(10000).default(1),
+            segment: z.string().max(40).optional(), industry: z.string().max(60).optional(),
+            promoCode: z.string().max(40).optional(), roundTo: z.number().int().min(1).max(1000).default(1),
+          }), req.body);
+          const rows = await db.query<any>(
+            "SELECT * FROM billing.pricing_rules WHERE country = $1 AND code = $2 AND active = true AND approval_status = 'approved' " +
+              "AND effective_from <= current_date AND (effective_to IS NULL OR effective_to >= current_date) " +
+              "AND (segment IS NULL OR segment = $3) AND (industry IS NULL OR industry = $4) " +
+              "AND (volume_min IS NULL OR volume_min <= $5) AND (volume_max IS NULL OR volume_max >= $5) " +
+              "ORDER BY priority DESC, version DESC LIMIT 1",
+            [input.country.toUpperCase(), input.code, input.segment ?? null, input.industry ?? null, input.quantity],
+          );
+          const rule = rows[0];
+          if (!rule) throw notFound("No pricing rule for that selection");
+          const base = Number(rule.amount) * input.quantity;
+          let discountPercent = 0;
+          if (input.promoCode) {
+            const promo = await db.query<any>("SELECT discount_percent FROM billing.promotions WHERE upper(code) = upper($1) AND active = true AND (expires_at IS NULL OR expires_at > now())", [input.promoCode]);
+            if (promo[0]) discountPercent = Number(promo[0].discount_percent);
+          }
+          const discounted = base * (1 - discountPercent / 100);
+          const capped = Math.min(rule.max_amount ?? Number.MAX_SAFE_INTEGER, Math.max(rule.min_amount ?? 0, discounted));
+          const rounded = Math.round(capped / input.roundTo) * input.roundTo;
+          return { rule: { code: rule.code, version: rule.version, priority: rule.priority, segment: rule.segment }, quantity: input.quantity, base, discountPercent, total: rounded, currency: rule.currency, taxRate: rule.tax_rate };
+        },
+      });
+
+      app.post("/v1/billing/pricing-rules/:id/rollback", {
+        schema: { tags: ["pricing"], summary: "Roll a pricing rule back to its previous version" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.write");
+          const rows = await db.query<any>("SELECT * FROM billing.pricing_rules WHERE id = $1", [(req.params as any).id]);
+          const rule = rows[0];
+          if (!rule) throw notFound("Rule not found");
+          const previous = await db.query<any>("SELECT * FROM billing.pricing_rules WHERE country = $1 AND code = $2 AND version < $3 ORDER BY version DESC LIMIT 1", [rule.country, rule.code, rule.version]);
+          if (!previous[0]) throw badRequest("No previous version to roll back to");
+          const maxVersion = await db.query<{ v: number }>("SELECT max(version)::int AS v FROM billing.pricing_rules WHERE country = $1 AND code = $2", [rule.country, rule.code]);
+          const id = newId("prc");
+          const prev = previous[0];
+          await db.query(
+            "INSERT INTO billing.pricing_rules (id, country, code, name, currency, amount, unit, tax_rate, active, effective_from, effective_to, version, segment, industry, category, priority, stackable, min_amount, max_amount, approval_status) " +
+              "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,'approved')",
+            [id, prev.country, prev.code, prev.name, prev.currency, prev.amount, prev.unit, prev.tax_rate, true, prev.effective_from, prev.effective_to, (maxVersion[0]?.v ?? rule.version) + 1, prev.segment, prev.industry, prev.category, prev.priority, prev.stackable, prev.min_amount, prev.max_amount],
+          );
+          return { id, version: (maxVersion[0]?.v ?? rule.version) + 1, rolledBackFrom: rule.version };
+        },
+      });
+
       app.get("/v1/billing/invoices", {
         schema: { tags: ["billing"], summary: "Organisation invoices" },
         handler: async (req) => {

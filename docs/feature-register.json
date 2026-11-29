@@ -313,7 +313,7 @@
       "id": "PRC",
       "name": "Dynamic pricing engine",
       "verdict": "PARTIAL",
-      "coveragePercent": 60,
+      "coveragePercent": 70,
       "implemented": "Country/currency rules, effective dates, versions, employer-size/industry fields (schema), promotions/coupons, tax, quotes, price simulation via calculator, audit",
       "missing": "Region/industry/category/volume/seasonal/demand pricing, CPC/CPA/fixed campaign pricing, student/university/non-profit/partner discounts, stacking rules, min/max, priority, approval workflow, rollback UI, FX config/history/overrides, rounding rules, quote expiry, full audit",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
