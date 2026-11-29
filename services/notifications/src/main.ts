@@ -627,6 +627,19 @@ async function main() {
         },
       });
 
+      app.post("/v1/internal/notifications", {
+        schema: { tags: ["notifications"], summary: "Create a notification internally", security: [] },
+        handler: async (req, reply) => {
+          const secret = optionalEnv("EVENT_SIGNING_SECRET");
+          if (!secret || req.headers["x-internal-secret"] !== secret) throw forbidden("Internal only");
+          const input = parse(z.object({ userId: z.string().min(2), title: z.string().min(2).max(160), body: z.string().min(2).max(2000) }), req.body);
+          const id = newId("ntf");
+          await db.query("INSERT INTO notifications.notifications (id, user_id, title, body, channel) VALUES ($1,$2,$3,$4,'in_app')", [id, input.userId, input.title, input.body]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
       app.get("/v1/notifications", {
         schema: { tags: ["notifications"], summary: "My notifications" },
         handler: async (req) => {
