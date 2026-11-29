@@ -592,7 +592,7 @@
       "id": "INF",
       "name": "Minimal server deployment",
       "verdict": "PARTIAL",
-      "coveragePercent": 82,
+      "coveragePercent": 88,
       "implemented": "caddy TLS, loopback ports, limits, log rotation, backups+restore, healthcheck cron",
       "missing": "domain/ACME, monitoring stack, quotas, zero-downtime, staging",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
