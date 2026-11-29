@@ -1,0 +1,34 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { apiGetSafe } from "@/lib/api";
+import { getSession } from "@/lib/auth";
+import { InterviewFeedbackForm } from "@/components/employer/InterviewFeedbackForm";
+
+export const metadata: Metadata = { title: "Interviews", robots: { index: false } };
+export const dynamic = "force-dynamic";
+
+export default async function EmployerInterviewsPage() {
+  const session = await getSession();
+  if (!session) redirect("/login?next=/employer/interviews");
+  const [data, reminders] = await Promise.all([
+    apiGetSafe<{ interviews: any[] }>("/org/interviews", { interviews: [] }, { token: session.token }),
+    apiGetSafe<{ reminders: any[] }>("/org/interviews/reminders", { reminders: [] }, { token: session.token }),
+  ]);
+  return (
+    <div className="container-page max-w-3xl py-8">
+      <p className="eyebrow">Employer</p>
+      <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--text-primary)" }}>Interviews</h1>
+      {reminders.reminders.length > 0 ? <p className="mt-2 text-sm" style={{ color: "var(--color-warning)" }}>{reminders.reminders.length} interview(s) in the next 48 hours.</p> : null}
+      <div className="mt-5 space-y-3">
+        {data.interviews.map((interview) => (
+          <article key={interview.id} className="card p-4">
+            <div className="flex items-center justify-between"><h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>{interview.job_title}</h2><span className="badge">{new Date(interview.scheduled_at).toLocaleString("en-GB")}</span></div>
+            <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>{interview.mode} · candidate {interview.candidate_response ?? "pending"} · feedback {interview.feedback_count}</p>
+            <InterviewFeedbackForm interviewId={interview.id} />
+          </article>
+        ))}
+        {data.interviews.length === 0 ? <p className="card p-5 text-sm" style={{ color: "var(--text-muted)" }}>No interviews scheduled.</p> : null}
+      </div>
+    </div>
+  );
+}

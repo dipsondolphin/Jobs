@@ -1233,6 +1233,64 @@ async function main() {
         },
       });
 
+      app.get("/v1/org/interviews", {
+        schema: { tags: ["interviews"], summary: "Organisation interviews" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          const rows = await db.query(
+            "SELECT i.id, i.scheduled_at, i.duration_minutes, i.mode, i.location, i.candidate_response, a.job_title, a.candidate_id, " +
+              "(SELECT count(*)::int FROM ats.interview_feedback f WHERE f.interview_id = i.id) AS feedback_count " +
+              "FROM ats.interviews i JOIN ats.applications a ON a.id = i.application_id WHERE i.organisation_id = $1 ORDER BY i.scheduled_at DESC LIMIT 100",
+            [principal.organisationId],
+          );
+          return { interviews: rows };
+        },
+      });
+
+      app.get("/v1/org/interviews/reminders", {
+        schema: { tags: ["interviews"], summary: "Interviews needing attention" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          const rows = await db.query(
+            "SELECT i.id, i.scheduled_at, a.job_title FROM ats.interviews i JOIN ats.applications a ON a.id = i.application_id " +
+              "WHERE i.organisation_id = $1 AND i.scheduled_at BETWEEN now() AND now() + interval '48 hours' ORDER BY i.scheduled_at",
+            [principal.organisationId],
+          );
+          return { reminders: rows };
+        },
+      });
+
+      app.post("/v1/interviews/:id/feedback", {
+        schema: { tags: ["interviews"], summary: "Submit interview feedback" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.interview");
+          const input = parse(z.object({ rating: z.number().int().min(1).max(5), strengths: z.string().max(2000).optional(), concerns: z.string().max(2000).optional(), recommendation: z.enum(["strong_yes", "yes", "no", "strong_no"]).optional() }), req.body);
+          const rows = await db.query<any>("SELECT id, organisation_id FROM ats.interviews WHERE id = $1", [(req.params as any).id]);
+          if (!rows[0]) throw notFound("Interview not found");
+          if (rows[0].organisation_id !== principal.organisationId) throw forbidden("Not your organisation");
+          await db.query(
+            "INSERT INTO ats.interview_feedback (id, interview_id, interviewer_id, rating, strengths, concerns, recommendation) VALUES ($1,$2,$3,$4,$5,$6,$7) " +
+              "ON CONFLICT (interview_id, interviewer_id) DO UPDATE SET rating = $4, strengths = $5, concerns = $6, recommendation = $7, submitted_at = now()",
+            [newId("ifb"), rows[0].id, principal.userId, input.rating, input.strengths ?? null, input.concerns ?? null, input.recommendation ?? null],
+          );
+          return { submitted: true };
+        },
+      });
+
+      app.get("/v1/interviews/:id/feedback", {
+        schema: { tags: ["interviews"], summary: "Interview feedback" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          const rows = await db.query<any>("SELECT organisation_id FROM ats.interviews WHERE id = $1", [(req.params as any).id]);
+          if (!rows[0] || rows[0].organisation_id !== principal.organisationId) throw forbidden("Not your organisation");
+          return { feedback: await db.query("SELECT id, interviewer_id, rating, strengths, concerns, recommendation, submitted_at FROM ats.interview_feedback WHERE interview_id = $1 ORDER BY submitted_at", [(req.params as any).id]) };
+        },
+      });
+
       app.post("/v1/interviews", {
         schema: { tags: ["ats"], summary: "Schedule an interview" },
         handler: async (req, reply) => {
