@@ -4,6 +4,7 @@ import { apiGetSafe } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { ContentComposer } from "@/components/admin/ContentComposer";
 import { ContentApprovalList } from "@/components/admin/ContentApprovalList";
+import { MediaLibrary } from "@/components/admin/MediaLibrary";
 
 export const metadata: Metadata = { title: "Content", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -18,6 +19,7 @@ export default async function AdminContentPage() {
       <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--text-primary)" }}>Content</h1>
       <ContentComposer />
 <ContentApprovalList posts={data.posts} />
+      <MediaLibrary />
     </div>
   );
 }

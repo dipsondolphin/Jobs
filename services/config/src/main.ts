@@ -312,6 +312,28 @@ async function main() {
         },
       });
 
+      app.get("/v1/admin/content/media", {
+        schema: { tags: ["content"], summary: "Media library" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "settings.write");
+          return { media: await db.query("SELECT id, url, name, kind, created_at FROM config.content_media ORDER BY created_at DESC LIMIT 100") };
+        },
+      });
+
+      app.post("/v1/admin/content/media", {
+        schema: { tags: ["content"], summary: "Register uploaded media" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "settings.write");
+          const input = parse(z.object({ url: z.string().min(2).max(500), name: z.string().max(160).optional(), kind: z.string().max(20).default("image") }), req.body);
+          const id = newId("med");
+          await db.query("INSERT INTO config.content_media (id, url, name, kind) VALUES ($1,$2,$3,$4)", [id, input.url, input.name ?? null, input.kind]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
       app.get("/v1/settings/registry", {
         schema: { tags: ["settings"], summary: "Setting catalogue with types, bounds and scopes" },
         handler: async (req) => {

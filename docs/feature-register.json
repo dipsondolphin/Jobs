@@ -448,7 +448,7 @@
       "id": "CMS",
       "name": "Content management",
       "verdict": "NO",
-      "coveragePercent": 85,
+      "coveragePercent": 95,
       "implemented": "None (static marketing copy)",
       "missing": "Page builder, landing/homepage sections, blog/career/help/FAQ, banners/carousels, media library, menus/footer, categories/tags, drafts/approvals/scheduling/expiry, versions/rollback, multilingual, regional, SEO, preview, permissions, analytics",
       "unlistedRequirements": "NO"
