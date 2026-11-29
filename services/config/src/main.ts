@@ -24,6 +24,7 @@ const REGISTRY: SettingDefinition[] = [
   { key: "registration.require_email_verification", group: "registration", type: "boolean", default: true, description: "Require email verification before applying", scopes: ["global"] },
   { key: "jobs.max_active_per_organisation", group: "jobs", type: "integer", default: 50, min: 1, max: 1000, description: "Maximum simultaneously published vacancies per employer", scopes: ["global", "tenant"] },
   { key: "jobs.default_expiry_days", group: "jobs", type: "integer", default: 45, min: 1, max: 365, description: "Default vacancy lifetime in days", scopes: ["global", "country"] },
+  { key: "jobs.require_approval", group: "jobs", type: "boolean", default: false, description: "Require owner approval before staff publish", scopes: ["global", "tenant"] },
   { key: "jobs.require_salary_range", group: "jobs", type: "boolean", default: false, description: "Reject postings without a published salary range", scopes: ["global", "country"] },
   { key: "jobs.require_verification_to_publish", group: "jobs", type: "boolean", default: false, description: "Only verified employers may publish", scopes: ["global"] },
   { key: "applications.max_active_per_candidate", group: "applications", type: "integer", default: 100, min: 1, max: 500, description: "Concurrent active applications per candidate", scopes: ["global"] },

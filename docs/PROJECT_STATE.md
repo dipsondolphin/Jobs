@@ -22,6 +22,10 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## JOB workflow (2026-11-29)
+
+Recovered from the earlier 500: cause was `.extend()` on an effect schema; now `.innerType().extend()`. Verified create 201, duplicate 409, clone 201, renew, translations, schedule 200, RSS 200. 156/156 adversarial. Bulk import, templates and AI descriptions remain.
+
 ## CFG completed (2026-11-29)
 
 Eighth **YES** module. Verified default-expiry propagation (7 days), policy enforcement (422), sensitive approvals, scheduled changes, export and internal secret guard. Admin settings page now lists pending approvals and scheduled changes. 150/150 adversarial.

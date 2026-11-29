@@ -709,6 +709,36 @@ async function main() {
   check("A149", "critical", "platform policy blocks jobs without a salary range", noSalaryJob.status === 422, noSalaryJob.status);
   await call("PUT", "/settings", { key: "jobs.require_salary_range", scope: "global", value: false }, cfgToken);
 
+  // ── job workflow
+  const jobFlowUser = await register("employer", "Job Flow Employer");
+  let jobFlowLogin = null;
+  for (let attempt = 0; attempt < 20 && !jobFlowLogin?.body?.user?.organisationId; attempt++) {
+    await sleep(700);
+    jobFlowLogin = await call("POST", "/auth/login", { email: jobFlowUser.email, password: jobFlowUser.password });
+  }
+  const jobFlowToken = jobFlowLogin?.body?.tokens?.accessToken;
+  const jobFlowPayload = {
+    title: "Workflow Audit Engineer", description: "We are hiring a platform engineer to build reliable systems for our growing team across the region.",
+    employmentType: "full_time", arrangement: "hybrid", experienceLevel: "mid",
+    locations: [{ country: "NG", city: "Lagos", isRemote: false }], skills: ["TypeScript"],
+    salaryMin: 500000, salaryMax: 900000, currency: "NGN", salaryPeriod: "month",
+  };
+  const flowJob = await call("POST", "/jobs", jobFlowPayload, jobFlowToken);
+  check("A150", "high", "job creation still succeeds with workflow fields", flowJob.status === 201, flowJob.status);
+  const flowDuplicate = await call("POST", "/jobs", jobFlowPayload, jobFlowToken);
+  check("A151", "high", "duplicate vacancy is rejected", flowDuplicate.status === 409, flowDuplicate.status);
+  const flowClone = flowJob.body?.job?.id ? await call("POST", "/jobs/" + flowJob.body.job.id + "/clone", {}, jobFlowToken) : { status: 0 };
+  check("A152", "medium", "vacancy clones as a draft", flowClone.status === 201, flowClone.status);
+  const flowRenew = flowJob.body?.job?.id ? await call("POST", "/jobs/" + flowJob.body.job.id + "/renew", { days: 10 }, jobFlowToken) : { status: 0 };
+  check("A153", "medium", "vacancy close date can be extended", flowRenew.status === 200, flowRenew.status);
+  const flowTranslation = flowJob.body?.job?.id ? await call("PUT", "/jobs/" + flowJob.body.job.id + "/translations/fr", {
+    title: "Ingénieur Audit", description: "Nous recrutons un ingénieur plateforme pour construire des systèmes fiables pour notre équipe.", requirements: ["TypeScript"],
+  }, jobFlowToken) : { status: 0 };
+  const flowTranslations = flowJob.body?.job?.id ? await call("GET", "/jobs/" + flowJob.body.job.id + "/translations") : { body: null };
+  check("A154", "medium", "vacancy translation is stored", flowTranslation.status === 200 && (flowTranslations.body?.translations?.length ?? 0) >= 1, flowTranslation.status);
+  const flowFeed = await call("GET", "/jobs/feed.xml");
+  check("A155", "medium", "RSS distribution feed responds", flowFeed.status === 200, flowFeed.status);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

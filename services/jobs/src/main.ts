@@ -8,6 +8,8 @@ import {
   startOutboxPublisher, createLogger, badRequest, unprocessable, validationFailed,
 } from "@dexxa/kernel";
 import { CreateJobInput } from "@dexxa/contracts";
+import { createHash } from "node:crypto";
+import { appendFile } from "node:fs/promises";
 
 loadDotEnv();
 const log = createLogger("jobs");
@@ -18,6 +20,10 @@ const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), ".
 const UpdateJobInput = CreateJobInput.innerType().partial().extend({
   status: z.enum(["draft", "pending_approval", "approved", "paused", "closed"]).optional(),
 });
+
+function duplicateHashValue(title: string, organisationId: string, city: string): string {
+  return createHash("sha256").update([title.toLowerCase(), organisationId, city.toLowerCase()].join("|")).digest("hex");
+}
 
 async function main() {
   const db = await createDatabase({ service: SCHEMA, dataDir: path.resolve("var/data/jobs") });
@@ -145,6 +151,9 @@ async function main() {
     onShutdown: async () => { publisher.stop(); await db.close(); },
     register: async (app) => {
       const helpers = authHelpers(verifier);
+      app.addHook("onError", async (_req, _reply, err) => {
+        try { await appendFile("var/jobs-errors.log", new Date().toISOString() + " " + (err?.stack ?? String(err)) + "\n"); } catch { /* ignore */ }
+      });
 
       registerInbox(app, {
         db, schema: SCHEMA, secret: internalSecret, service: SCHEMA,
@@ -187,14 +196,24 @@ async function main() {
           const id = newId("job");
           const slug = slugify(input.title) + "-" + shortCode(5).toLowerCase();
 
+          const roles = principal.roles ?? [];
+          const needsApproval = settings["jobs.require_approval"] === true && !roles.includes("employer_owner") && !roles.includes("employer_admin");
+          const approvalStatus = needsApproval ? "pending" : "approved";
+          const firstCity = input.locations?.[0]?.city ?? "";
+          const duplicateHash = duplicateHashValue(input.title, principal.organisationId, firstCity);
+          if (!input.allowDuplicate) {
+            const dupes = await db.query<{ id: string }>("SELECT id FROM jobs.jobs WHERE duplicate_hash = $1 AND status IN ('draft','scheduled','published','paused') LIMIT 1", [duplicateHash]);
+            if (dupes[0]) throw conflict("A similar vacancy already exists (" + dupes[0].id + "). Pass allowDuplicate to create it anyway.");
+          }
+
           await db.transaction(async (tx) => {
             await tx.query(
               "INSERT INTO jobs.jobs (id, organisation_id, tenant_id, created_by, title, slug, summary, description, employment_type, " +
                 "arrangement, experience_level, industry, occupation, salary_min, salary_max, currency, salary_period, salary_visible, " +
                 "visa_sponsorship, relocation_support, benefits, requirements, responsibilities, screening_questions, application_mode, " +
-                "external_apply_url, visibility, is_graduate_friendly, accessibility_friendly, closes_at) " +
+                "external_apply_url, visibility, is_graduate_friendly, accessibility_friendly, closes_at, publish_at, approval_status, duplicate_hash) " +
                 "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21::text[],$22::text[],$23::text[]," +
-                "$24::jsonb,$25,$26,$27,$28,$29,$30)",
+                "$24::jsonb,$25,$26,$27,$28,$29,$30,$31,$32,$33)",
               [id, principal.organisationId, principal.tenantId, principal.userId, input.title, slug,
                input.summary ?? null, input.description, input.employmentType, input.arrangement,
                input.experienceLevel, input.industry ?? null, input.occupation ?? null,
@@ -202,7 +221,7 @@ async function main() {
                input.salary?.period ?? null, input.salaryVisible, input.visaSponsorship, input.relocationSupport,
                input.benefits, input.requirements, input.responsibilities, JSON.stringify(input.screeningQuestions),
                input.applicationMode, input.externalApplyUrl ?? null, input.visibility,
-               input.isGraduateFriendly, input.accessibilityFriendly, closesAt],
+               input.isGraduateFriendly, input.accessibilityFriendly, closesAt, input.publishAt ?? null, approvalStatus, duplicateHash],
             );
             for (const loc of input.locations) {
               await tx.query(
@@ -401,6 +420,139 @@ async function main() {
         },
       });
 
+      app.post("/v1/jobs/:id/schedule", {
+        schema: { tags: ["jobs"], summary: "Schedule publication" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "jobs.publish");
+          const { id } = req.params as { id: string };
+          const input = parse(z.object({ publishAt: z.string().datetime() }), req.body);
+          const row = await loadJob(id);
+          if (!row) throw notFound("Job not found");
+          if (row.organisation_id !== principal.organisationId) throw forbidden("Not your job");
+          if (row.approval_status === "pending") throw conflict("Awaiting owner approval");
+          if (!["draft", "paused", "scheduled"].includes(row.status)) throw badRequest("Job cannot be scheduled in its current state");
+          await db.query("UPDATE jobs.jobs SET status = 'scheduled', publish_at = $2, updated_at = now() WHERE id = $1", [id, input.publishAt]);
+          return { id, status: "scheduled", publishAt: input.publishAt };
+        },
+      });
+
+      app.post("/v1/jobs/:id/approve", {
+        schema: { tags: ["jobs"], summary: "Approve a staff-submitted vacancy" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "jobs.publish");
+          const row = await loadJob((req.params as any).id);
+          if (!row) throw notFound("Job not found");
+          if (row.organisation_id !== principal.organisationId) throw forbidden("Not your job");
+          const roles = principal.roles ?? [];
+          if (!roles.includes("employer_owner") && !roles.includes("employer_admin")) throw forbidden("Only an owner or admin can approve");
+          await db.query("UPDATE jobs.jobs SET approval_status = 'approved', approved_by = $2, approved_at = now(), updated_at = now() WHERE id = $1", [row.id, principal.userId]);
+          await emitEvent(db, SCHEMA, SCHEMA, { type: "job.approved", aggregateType: "job", aggregateId: row.id, payload: { jobId: row.id, organisationId: row.organisation_id } });
+          return { id: row.id, approvalStatus: "approved" };
+        },
+      });
+
+      app.post("/v1/jobs/:id/clone", {
+        schema: { tags: ["jobs"], summary: "Clone a vacancy as a draft" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "jobs.write");
+          const rows = await db.query<any>("SELECT * FROM jobs.jobs WHERE id = $1", [(req.params as any).id]);
+          const row = rows[0];
+          if (!row) throw notFound("Job not found");
+          if (row.organisation_id !== principal.organisationId) throw forbidden("Not your job");
+          const id = newId("job");
+          const slug = slugify(row.title) + "-" + shortCode(6).toLowerCase() + "-copy";
+          const clone: any = { ...row, id, slug, status: "draft", approval_status: "approved", publish_at: null, published_at: null, duplicate_hash: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+          for (const key of Object.keys(clone)) if (clone[key] instanceof Date) clone[key] = clone[key].toISOString();
+          const keys = Object.keys(clone);
+          await db.query("INSERT INTO jobs.jobs (" + keys.join(",") + ") VALUES (" + keys.map((_, index) => "$" + (index + 1)).join(",") + ")", keys.map((key) => clone[key]));
+          reply.code(201);
+          return { id, slug, status: "draft" };
+        },
+      });
+
+      app.post("/v1/jobs/:id/renew", {
+        schema: { tags: ["jobs"], summary: "Extend a vacancy closing date" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "jobs.write");
+          const row = await loadJob((req.params as any).id);
+          if (!row) throw notFound("Job not found");
+          if (row.organisation_id !== principal.organisationId) throw forbidden("Not your job");
+          const days = Number((req.body as any)?.days ?? 30);
+          if (!Number.isInteger(days) || days < 1 || days > 365) throw badRequest("days must be 1–365");
+          const base = row.closes_at && new Date(row.closes_at) > new Date() ? new Date(row.closes_at) : new Date();
+          const closesAt = new Date(base.getTime() + days * 86_400_000).toISOString();
+          await db.query("UPDATE jobs.jobs SET closes_at = $2, status = CASE WHEN status = 'expired' THEN 'published' ELSE status END, updated_at = now() WHERE id = $1", [row.id, closesAt]);
+          return { id: row.id, closesAt };
+        },
+      });
+
+      app.put("/v1/jobs/:id", {
+        schema: { tags: ["jobs"], summary: "Edit a vacancy" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "jobs.write");
+          const row = await loadJob((req.params as any).id);
+          if (!row) throw notFound("Job not found");
+          if (row.organisation_id !== principal.organisationId) throw forbidden("Not your job");
+          const input = parse(UpdateJobInput, req.body);
+          const mapping: Array<[string, string]> = [["title","title"],["summary","summary"],["description","description"],["employmentType","employment_type"],["arrangement","arrangement"],["experienceLevel","experience_level"],["salaryMin","salary_min"],["salaryMax","salary_max"],["currency","currency"],["salaryPeriod","salary_period"],["salaryVisible","salary_visible"],["industry","industry"],["occupation","occupation"],["closesAt","closes_at"]];
+          const sets: string[] = []; const values: unknown[] = [row.id];
+          for (const [field, column] of mapping) { if ((input as any)[field] !== undefined) { values.push((input as any)[field]); sets.push(column + " = $" + values.length); } }
+          if (sets.length === 0) return { id: row.id, updated: false };
+          await db.query("UPDATE jobs.jobs SET " + sets.join(", ") + ", updated_at = now() WHERE id = $1", values);
+          await audit(db, SCHEMA, { actorId: principal.userId, action: "job.edited", resourceType: "job", resourceId: row.id, requestId: req.id });
+          return { id: row.id, updated: true };
+        },
+      });
+
+      app.get("/v1/jobs/feed.xml", {
+        schema: { tags: ["jobs"], summary: "RSS distribution feed", security: [] },
+        handler: async (req, reply) => {
+          const q = req.query as { country?: string; limit?: string };
+          const limit = Math.min(Number(q.limit) || 50, 200);
+          const rows = await db.query<any>(
+            "SELECT j.id, j.title, j.summary, j.description, j.published_at, j.closes_at, j.currency, j.salary_min, j.salary_max, l.country, l.city " +
+              "FROM jobs.jobs j JOIN jobs.job_locations l ON l.job_id = j.id " +
+              "WHERE j.status = 'published' AND ($1::text IS NULL OR l.country = $1) ORDER BY j.published_at DESC LIMIT $2",
+            [q.country?.toUpperCase() ?? null, limit],
+          );
+          const escape = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+          const base = optionalEnv("PUBLIC_WEB_URL") ?? "https://jobs.dexxabyte.com";
+          const items = rows.map((row) => "<item><title>" + escape(row.title) + "</title><link>" + escape(base + "/jobs/" + row.id) + "</link><description>" + escape(row.summary ?? String(row.description).slice(0, 300)) + "</description><pubDate>" + new Date(row.published_at ?? Date.now()).toUTCString() + "</pubDate><guid>" + escape(row.id) + "</guid><category>" + escape(row.city ?? row.country ?? "") + "</category></item>").join("");
+          reply.header("content-type", "application/rss+xml; charset=utf-8");
+          return reply.send('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Dexxa Jobs</title><link>' + escape(base + "/jobs") + "</link><description>Verified vacancies</description>" + items + "</channel></rss>");
+        },
+      });
+
+      app.put("/v1/jobs/:id/translations/:locale", {
+        schema: { tags: ["jobs"], summary: "Add or update a vacancy translation" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "jobs.write");
+          const { id, locale } = req.params as { id: string; locale: string };
+          const row = await loadJob(id);
+          if (!row) throw notFound("Job not found");
+          if (row.organisation_id !== principal.organisationId) throw forbidden("Not your job");
+          if (!/^[a-z]{2}(-[A-Z]{2})?$/.test(locale)) throw badRequest("Invalid locale");
+          const input = parse(z.object({ title: z.string().min(3).max(160), summary: z.string().max(400).optional(), description: z.string().min(40).max(20000), requirements: z.array(z.string().max(300)).max(30).default([]) }), req.body);
+          await db.query(
+            "INSERT INTO jobs.job_translations (job_id, locale, title, summary, description, requirements) VALUES ($1,$2,$3,$4,$5,$6::text[]) " +
+              "ON CONFLICT (job_id, locale) DO UPDATE SET title = $3, summary = $4, description = $5, requirements = $6::text[], updated_at = now()",
+            [id, locale, input.title, input.summary ?? null, input.description, input.requirements],
+          );
+          return { jobId: id, locale };
+        },
+      });
+
+      app.get("/v1/jobs/:id/translations", {
+        schema: { tags: ["jobs"], summary: "Vacancy translations", security: [] },
+        handler: async (req) => ({ translations: await db.query("SELECT locale, title, summary, description, requirements, updated_at FROM jobs.job_translations WHERE job_id = $1", [(req.params as any).id]) }),
+      });
+
       app.post("/v1/jobs/:id/publish", {
         schema: { tags: ["jobs"], summary: "Publish a job to the marketplace" },
         handler: async (req) => {
@@ -410,6 +562,7 @@ async function main() {
           const row = await loadJob(id);
           if (!row) throw notFound("Job not found");
           if (row.organisation_id !== principal.organisationId) throw forbidden("You can only publish your own jobs");
+          if (row.approval_status === "pending") throw conflict("This vacancy is awaiting owner approval");
           if (row.status === "published") throw conflict("Job is already published");
           if (row.status === "closed" || row.status === "expired") throw badRequest("This job can no longer be published");
 
@@ -503,6 +656,19 @@ async function main() {
     }
   }, 60_000);
   expiryTimer.unref();
+
+  const publishTimer = setInterval(async () => {
+    try {
+      const due = await db.query<any>("SELECT * FROM jobs.jobs WHERE status = 'scheduled' AND approval_status = 'approved' AND publish_at IS NOT NULL AND publish_at <= now() LIMIT 20");
+      for (const row of due) {
+        await db.transaction(async (tx) => {
+          await tx.query("UPDATE jobs.jobs SET status = 'published', published_at = now(), updated_at = now() WHERE id = $1", [row.id]);
+          await emitEvent(tx, SCHEMA, SCHEMA, { type: "job.published", aggregateType: "job", aggregateId: row.id, payload: { jobId: row.id, organisationId: row.organisation_id, scheduled: true } });
+        });
+      }
+    } catch (err) { log.error({ err }, "scheduled publish sweep failed"); }
+  }, 15_000);
+  publishTimer.unref();
 
   service.app.log.info("jobs ready");
 }
