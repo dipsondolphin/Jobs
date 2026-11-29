@@ -382,10 +382,10 @@ async function main() {
         schema: { tags: ["support"], summary: "Open a support ticket" },
         handler: async (req, reply) => {
           const principal = await helpers.required(req);
-          const input = parse(z.object({ subject: z.string().min(4).max(160), message: z.string().min(10).max(5000), category: z.enum(["general", "billing", "technical", "privacy", "fraud"]).default("general") }), req.body);
+          const input = parse(z.object({ subject: z.string().min(4).max(160), message: z.string().min(10).max(5000), category: z.enum(["general", "billing", "technical", "privacy", "fraud"]).default("general"), priority: z.enum(["low", "normal", "high", "urgent"]).default("normal") }), req.body);
           const id = newId("tkt");
           await db.transaction(async (tx) => {
-            await tx.query("INSERT INTO notifications.support_tickets (id, user_id, subject, category) VALUES ($1,$2,$3,$4)", [id, principal.userId, input.subject, input.category]);
+            await tx.query("INSERT INTO notifications.support_tickets (id, user_id, subject, category, priority, first_response_due, resolve_due) VALUES ($1,$2,$3,$4,$5, now() + (CASE $5 WHEN 'urgent' THEN interval '1 hour' WHEN 'high' THEN interval '4 hours' WHEN 'normal' THEN interval '1 day' ELSE interval '3 days' END), now() + (CASE $5 WHEN 'urgent' THEN interval '4 hours' WHEN 'high' THEN interval '1 day' WHEN 'normal' THEN interval '3 days' ELSE interval '7 days' END))", [id, principal.userId, input.subject, input.category, input.priority]);
             await tx.query("INSERT INTO notifications.support_messages (id, ticket_id, author_id, author_role, body) VALUES ($1,$2,$3,'customer',$4)", [newId("msg"), id, principal.userId, input.message]);
           });
           reply.code(201);
@@ -418,7 +418,7 @@ async function main() {
           const input = parse(z.object({ body: z.string().min(2).max(5000) }), req.body);
           await db.transaction(async (tx) => {
             await tx.query("INSERT INTO notifications.support_messages (id, ticket_id, author_id, author_role, body) VALUES ($1,$2,$3,'agent',$4)", [newId("msg"), (req.params as any).id, principal.userId, input.body]);
-            await tx.query("UPDATE notifications.support_tickets SET status = 'pending_customer', updated_at = now() WHERE id = $1", [(req.params as any).id]);
+            await tx.query("UPDATE notifications.support_tickets SET status = 'pending_customer', first_response_at = COALESCE(first_response_at, now()), updated_at = now() WHERE id = $1", [(req.params as any).id]);
           });
           return { replied: true };
         },
@@ -430,8 +430,45 @@ async function main() {
           const principal = await helpers.required(req);
           requirePermission(principal, "users.write");
           const input = parse(z.object({ status: z.enum(["open", "pending_customer", "resolved", "closed"]) }), req.body);
-          await db.query("UPDATE notifications.support_tickets SET status = $2, updated_at = now() WHERE id = $1", [(req.params as any).id, input.status]);
+          await db.query("UPDATE notifications.support_tickets SET status = $2, resolved_at = CASE WHEN $2 IN ('resolved','closed') THEN now() ELSE resolved_at END, updated_at = now() WHERE id = $1", [(req.params as any).id, input.status]);
           return { updated: true };
+        },
+      });
+
+      app.get("/v1/admin/support/overdue", {
+        schema: { tags: ["support"], summary: "Overdue support tickets" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "users.read");
+          return { tickets: await db.query("SELECT id, subject, priority, status, first_response_due, resolve_due FROM notifications.support_tickets WHERE status NOT IN ('resolved','closed') AND (first_response_due < now() OR resolve_due < now()) ORDER BY created_at") };
+        },
+      });
+
+      app.get("/v1/support/articles", {
+        schema: { tags: ["support"], summary: "Help centre articles", security: [] },
+        handler: async () => ({ articles: await db.query("SELECT slug, title, body FROM notifications.support_articles WHERE published = true ORDER BY created_at DESC") }),
+      });
+
+      app.post("/v1/admin/support/articles", {
+        schema: { tags: ["support"], summary: "Publish a help article" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "users.write");
+          const input = parse(z.object({ slug: z.string().min(2).max(120), title: z.string().min(2).max(160), body: z.string().min(10).max(20000) }), req.body);
+          const id = newId("art");
+          await db.query("INSERT INTO notifications.support_articles (id, slug, title, body) VALUES ($1,$2,$3,$4)", [id, input.slug, input.title, input.body]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.post("/v1/support/tickets/:id/csat", {
+        schema: { tags: ["support"], summary: "Rate support" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ score: z.number().int().min(1).max(5), comment: z.string().max(1000).optional() }), req.body);
+          await db.query("UPDATE notifications.support_tickets SET satisfaction = $3 WHERE id = $1 AND user_id = $2", [(req.params as any).id, principal.userId, input.score]);
+          return { recorded: true };
         },
       });
 
