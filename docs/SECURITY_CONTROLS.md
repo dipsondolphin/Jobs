@@ -62,3 +62,15 @@ controls where the asset is high-risk (identity, payments).
 
 Implemented controls are listed above. A formal ASVS checklist, penetration test and dependency
 remediation programme are **not yet executed** — tracked as Sprint 39 / Sprint 44 in the register.
+
+## Applied this cycle
+
+- **CSP** (production) with frame-ancestors/object-src restrictions, plus nosniff, DENY framing, strict referrer policy and permissions policy on every web response.
+- **HSTS** in production (1 year, includeSubDomains, preload).
+- **CSRF origin enforcement** for mutating BFF routes: cross-origin POST/PUT/PATCH/DELETE receives 403.
+- **Admin IP allowlist** via `ADMIN_IP_ALLOWLIST` (comma-separated) at the gateway.
+- **SBOM** command (`npm run sbom`, CycloneDX) and a CI security workflow (CodeQL, dependency audit, Trivy image scan).
+
+## Outstanding
+
+Passkeys/WebAuthn, encryption-key rotation, RLS policies on Postgres, malware scanning, signed URLs, WAF, penetration test, DAST, signed builds and remediation tracking.

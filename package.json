@@ -19,7 +19,8 @@
     "test": "node --test packages/kernel/test/kernel.test.ts",
     "smoke": "node scripts/smoke.mjs",
     "contrast": "node scripts/contrast.mjs",
-    "a11y": "node scripts/a11y.mjs"
+    "a11y": "node scripts/a11y.mjs",
+    "sbom": "npm sbom --sbom-format=cyclonedx --omit=dev > var/sbom.cdx.json"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
