@@ -14,14 +14,15 @@ function matches(pattern: string, type: string): boolean {
 
 export function loadSubscribers(): Subscriber[] {
   const raw = optionalEnv("BUS_SUBSCRIBERS");
+  // Service discovery via environment so the same code works on a host and inside Docker DNS.
   const defaults: Subscriber[] = [
-    { name: "search", url: "http://127.0.0.1:4004", events: ["job.*", "employer.verified"] },
-    { name: "notifications", url: "http://127.0.0.1:4009", events: ["*"] },
-    { name: "career", url: "http://127.0.0.1:4008", events: ["application.*", "job.published"] },
-    { name: "employers", url: "http://127.0.0.1:4002", events: ["user.registered", "job.*"] },
-    { name: "billing", url: "http://127.0.0.1:4010", events: ["job.published", "subscription.*"] },
-    { name: "referrals", url: "http://127.0.0.1:4012", events: ["user.registered", "offer.accepted"] },
-    { name: "salaries", url: "http://127.0.0.1:4013", events: ["job.published"] },
+    { name: "search", url: optionalEnv("SEARCH_URL") ?? "http://127.0.0.1:4004", events: ["job.*", "employer.verified"] },
+    { name: "notifications", url: optionalEnv("NOTIFICATIONS_URL") ?? "http://127.0.0.1:4009", events: ["*"] },
+    { name: "career", url: optionalEnv("CAREER_URL") ?? "http://127.0.0.1:4008", events: ["application.*", "job.published"] },
+    { name: "employers", url: optionalEnv("EMPLOYERS_URL") ?? "http://127.0.0.1:4002", events: ["user.registered", "job.*"] },
+    { name: "billing", url: optionalEnv("BILLING_URL") ?? "http://127.0.0.1:4010", events: ["job.published", "subscription.*"] },
+    { name: "referrals", url: optionalEnv("REFERRALS_URL") ?? "http://127.0.0.1:4012", events: ["user.registered", "offer.accepted"] },
+    { name: "salaries", url: optionalEnv("SALARIES_URL") ?? "http://127.0.0.1:4013", events: ["job.published"] },
   ];
   if (!raw) return defaults;
   try {
