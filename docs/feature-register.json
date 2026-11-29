@@ -394,7 +394,7 @@
       "id": "LOC",
       "name": "Multi-country, language, currency",
       "verdict": "PARTIAL",
-      "coveragePercent": 30,
+      "coveragePercent": 35,
       "implemented": "Locale/country/currency/timezone fields, ISO codes, IANA default, per-country pricing, NGN/USD/GBP, date format helpers",
       "missing": "Country/state/city/postcode databases, phone/address/name formats, employment/qualification/grading rules, tax/privacy/regulatory packs, per-country TOS/content moderation/SEO, language packs, translation editor/approval/versioning, fallback, RTL, localised fonts/numbers/dates, exchange-rate provider/history/overrides, data residency",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
