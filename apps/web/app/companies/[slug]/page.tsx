@@ -23,8 +23,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     title: org ? org.name + " careers and reviews" : "Company",
     description: org ? (org.description ?? "Explore careers, reviews and salaries at " + org.name + ".") : undefined,
     alternates: { canonical: "/companies/" + slug },
-    openGraph: { title: org ? org.name : "Company", description: org?.description ?? undefined, url: "/companies/" + slug, images: org?.logo_url ? [org.logo_url] : [] },
-    twitter: { card: "summary_large_image" },
+    openGraph: { title: org ? org.name : "Company", description: org?.description ?? undefined, url: "/companies/" + slug, images: [{ url: "/api/og/company/" + slug, width: 1200, height: 630 }] },
+    twitter: { card: "summary_large_image", images: ["/api/og/company/" + slug] },
   };
 }
 
