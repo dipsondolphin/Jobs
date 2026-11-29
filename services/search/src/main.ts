@@ -29,6 +29,7 @@ interface SearchFilters {
   maxSalary?: number;
   graduateFriendly?: boolean;
   tsQuery?: string;
+  locale?: string;
   industry?: string;
   postedWithinHours?: number;
   sort?: "relevance" | "recent" | "salary";
@@ -39,7 +40,13 @@ function buildWhere(f: SearchFilters): { clause: string; params: unknown[] } {
   const parts: string[] = [];
   const add = (sql: string, value: unknown) => { params.push(value); parts.push(sql.replace("$?", "$" + params.length)); };
 
-  if (f.tsQuery) add("d.search_vector @@ to_tsquery('simple', $?)", f.tsQuery);
+  if (f.locale && f.locale !== "en" && f.q) {
+    params.push(f.locale);
+    const loc = "$" + params.length;
+    params.push(f.q);
+    const qp = "$" + params.length;
+    parts.push("to_tsvector('simple', coalesce(d.payload->'translations'->" + loc + "->>'title','') || ' ' || coalesce(d.payload->'translations'->" + loc + "->>'description','')) @@ websearch_to_tsquery('simple', " + qp + ")");
+  } else if (f.tsQuery) add("d.search_vector @@ to_tsquery('simple', $?)", f.tsQuery);
   else if (f.q) add("d.search_vector @@ websearch_to_tsquery('simple', $?)", f.q);
   if (f.country) add("d.country = $?", f.country);
   if (f.city) add("lower(d.city) = lower($?)", f.city);
@@ -381,12 +388,13 @@ async function main() {
             maxSalary: q.maxSalary ? Number(q.maxSalary) : undefined,
             nearCity: q.nearCity,
             radiusKm: q.radiusKm ? Number(q.radiusKm) : undefined,
+            locale: q.locale,
             benefits: q.benefits ? q.benefits.split(',').map((value) => value.trim()).filter(Boolean) : undefined,
             companySize: q.companySize,
             locale: q.locale,
             sort: (q.sort as SearchFilters["sort"]) ?? "relevance",
           };
-          if (filters.q) {
+          if (filters.q && (!filters.locale || filters.locale === "en")) {
             const synonyms = await db.query<any>("SELECT term, expansion FROM search.synonyms WHERE locale = 'en'");
             const map = new Map<string, string[]>();
             for (const row of synonyms) map.set(String(row.term).toLowerCase(), (row.expansion ?? []).map((value: string) => value.toLowerCase()));
@@ -416,12 +424,13 @@ async function main() {
           const offset = cursor?.offset ?? 0;
           const { clause, params } = buildWhere(filters);
 
-          const orderBy =
+          let orderBy =
             filters.sort === "recent" ? "d.posted_at DESC"
             : filters.sort === "salary" ? "COALESCE(d.salary_max, d.salary_min) DESC NULLS LAST, d.posted_at DESC"
             : (filters.tsQuery || filters.q)
               ? "ts_rank_cd(d.search_vector, to_tsquery('simple', $1)) DESC, d.company_verified DESC, d.posted_at DESC"
               : "d.company_verified DESC, d.posted_at DESC";
+          if (filters.locale && filters.locale !== "en") orderBy = "d.company_verified DESC, d.posted_at DESC";
 
           const rows = await db.query<any>(
             "SELECT d.payload, d.posted_at, d.company_verified FROM search.job_documents d " + clause +
@@ -440,7 +449,7 @@ async function main() {
             return r.map((x) => ({ value: String(x.value), count: x.count }));
           };
 
-          if (filters.q) {
+          if (filters.q && (!filters.locale || filters.locale === "en")) {
             await db.query(
               "INSERT INTO search.popular_queries (query, hits) VALUES ($1, 1) " +
                 "ON CONFLICT (query) DO UPDATE SET hits = search.popular_queries.hits + 1, last_seen = now()",
