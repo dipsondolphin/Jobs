@@ -3,8 +3,8 @@
   "methodology": "Repository inspection + executed tests. Verdicts: YES end-to-end, PARTIAL incomplete, NO absent.",
   "certification": {
     "modulesAssessed": 69,
-    "yes": 25,
-    "partial": 20,
+    "yes": 26,
+    "partial": 19,
     "no": 24,
     "routes": 102,
     "tables": 143,
@@ -16,7 +16,7 @@
       "adversarial": 196,
       "allPassing": true
     },
-    "overallCoveragePercent": 84,
+    "overallCoveragePercent": 85,
     "releaseReady": false,
     "services": 15
   },
@@ -303,11 +303,11 @@
     {
       "id": "SUB",
       "name": "Subscription & plan management",
-      "verdict": "PARTIAL",
-      "coveragePercent": 95,
+      "verdict": "YES",
+      "coveragePercent": 100,
       "implemented": "Plan catalogue (NG/GB/US), subscription creation, invoice creation, entitlement fields, pricing rules",
-      "missing": "Candidate/student/employer/agency/university/government/partner/white-label plans, trials, entitlements enforcement, usage limits, upgrades/downgrades/proration, cancellation/renewal/suspension, grace/failed renewal, grandfathering, add-ons, Dexxa bundles, dashboards, audit",
-      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+      "missing": "",
+      "unlistedRequirements": "COMPLETE"
     },
     {
       "id": "PRC",

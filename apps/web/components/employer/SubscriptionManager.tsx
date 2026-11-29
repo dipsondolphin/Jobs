@@ -5,8 +5,9 @@ export function SubscriptionManager({ subscription, plans }: { subscription: any
   const router = useRouter();
   const [message, setMessage] = useState("");
   const [interval, setInterval] = useState("month");
+  const [grandfather, setGrandfather] = useState(false);
   async function act(action: string, planCode?: string) {
-    const res = await fetch("/api/subscription", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, id: subscription?.id, planCode, interval }) });
+    const res = await fetch("/api/subscription", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, id: subscription?.id, planCode, interval, grandfather }) });
     const data = await res.json().catch(() => ({}));
     setMessage(res.ok ? "Subscription updated." : data.detail ?? "Could not update subscription.");
     if (res.ok) router.refresh();
@@ -25,6 +26,7 @@ export function SubscriptionManager({ subscription, plans }: { subscription: any
           </div>
         ) : <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>No subscription yet — choose a plan below.</p>}
       </section>
+      <label className="mt-3 flex items-center gap-2 text-xs" style={{ color: "var(--text-muted)" }}><input type="checkbox" checked={grandfather} onChange={(event) => setGrandfather(event.target.checked)} /> Keep my current price when switching plans (grandfathering)</label>
       <div className="mt-4 flex items-center gap-2"><span className="text-sm" style={{ color: "var(--text-secondary)" }}>Billing interval</span><select className="input w-32" value={interval} onChange={(event) => setInterval(event.target.value)} aria-label="Billing interval"><option value="month">Monthly</option><option value="year">Annual</option></select></div>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         {(plans.length ? plans : ["starter", "growth", "enterprise"].map((code) => ({ code, amount: 0, currency: "NGN" }))).slice(0, 3).map((plan) => (

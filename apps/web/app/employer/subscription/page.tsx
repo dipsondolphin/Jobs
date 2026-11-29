@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { apiGetSafe } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { SubscriptionManager } from "@/components/employer/SubscriptionManager";
+import { AddonManager } from "@/components/employer/AddonManager";
 
 export const metadata: Metadata = { title: "Subscription", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -29,6 +30,7 @@ export default async function SubscriptionPage() {
         <div className="card p-4"><p className="text-xs" style={{ color: "var(--text-muted)" }}>MRR</p><p className="text-xl font-bold" style={{ color: "var(--text-primary)" }}>{summary.mrr ?? 0}</p></div>
       </div>
       <SubscriptionManager subscription={current.subscription} plans={plans.plans} />
+      <AddonManager subscriptionId={current.subscription?.id ?? ""} />
       <p className="mt-4 text-xs" style={{ color: "var(--text-muted)" }}>Payments are processed by the configured billing provider; invoices appear in your billing history.</p>
     </div>
   );

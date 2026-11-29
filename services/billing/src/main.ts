@@ -218,20 +218,59 @@ async function main() {
         },
       });
 
+      app.get("/v1/billing/addons", {
+        schema: { tags: ["billing"], summary: "Available add-ons", security: [] },
+        handler: async () => ({ addons: await db.query("SELECT code, name, currency, amount, interval FROM billing.addons WHERE active = true ORDER BY amount"), bundles: await db.query("SELECT code, name, addon_codes, discount_percent FROM billing.bundles WHERE active = true") }),
+      });
+
+      app.get("/v1/billing/subscriptions/:id/addons", {
+        schema: { tags: ["billing"], summary: "Subscription add-ons" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.read");
+          return { addons: await db.query("SELECT a.addon_code, a.quantity, a.status, d.name, d.amount, d.currency FROM billing.subscription_addons a JOIN billing.addons d ON d.code = a.addon_code WHERE a.subscription_id = $1 AND a.status = 'active'", [(req.params as any).id]) };
+        },
+      });
+
+      app.post("/v1/billing/subscriptions/:id/addons", {
+        schema: { tags: ["billing"], summary: "Attach an add-on" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.write");
+          const input = parse(z.object({ addonCode: z.string().min(2), quantity: z.number().int().min(1).max(100).default(1) }), req.body);
+          const addon = await db.query<any>("SELECT code FROM billing.addons WHERE code = $1 AND active = true", [input.addonCode]);
+          if (!addon[0]) throw notFound("Add-on not found");
+          await db.query("INSERT INTO billing.subscription_addons (subscription_id, addon_code, quantity) VALUES ($1,$2,$3) ON CONFLICT (subscription_id, addon_code) DO UPDATE SET quantity = $3, status = 'active'", [(req.params as any).id, input.addonCode, input.quantity]);
+          reply.code(201);
+          return { attached: true };
+        },
+      });
+
+      app.delete("/v1/billing/subscriptions/:id/addons/:code", {
+        schema: { tags: ["billing"], summary: "Remove an add-on" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.write");
+          await db.query("UPDATE billing.subscription_addons SET status = 'removed' WHERE subscription_id = $1 AND addon_code = $2", [(req.params as any).id, (req.params as any).code]);
+          return { removed: true };
+        },
+      });
+
       app.post("/v1/billing/subscriptions/:id/change-plan", {
         schema: { tags: ["billing"], summary: "Change subscription plan" },
         handler: async (req) => {
           const principal = await helpers.required(req);
           requirePermission(principal, "billing.write");
-          const input = parse(z.object({ planCode: z.enum(["starter", "growth", "enterprise"]), interval: z.enum(["month", "year"]).default("month") }), req.body);
+          const input = parse(z.object({ planCode: z.enum(["starter", "growth", "enterprise"]), interval: z.enum(["month", "year"]).default("month"), grandfather: z.boolean().default(false) }), req.body);
           const q = await quote({ country: "NG", code: input.planCode, quantity: 1 });
           const base = Number((q as any).amount ?? (q as any).total ?? 0);
           const amount = input.interval === "year" ? Math.round(base * 12 * 0.8) : base;
           const current = await db.query<any>("SELECT amount, currency, current_period_end FROM billing.subscriptions WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
-          await db.query("UPDATE billing.subscriptions SET plan_code = $3, interval = $4, amount = $5, cancel_at_period_end = false, updated_at = now() WHERE id = $1 AND organisation_id = $2",
-            [(req.params as any).id, principal.organisationId, input.planCode, input.interval, amount]);
+          const effectiveAmount = input.grandfather ? Number(current[0]?.amount ?? amount) : amount;
+          await db.query("UPDATE billing.subscriptions SET plan_code = $3, interval = $4, amount = $5, grandfathered = $6, cancel_at_period_end = false, updated_at = now() WHERE id = $1 AND organisation_id = $2",
+            [(req.params as any).id, principal.organisationId, input.planCode, input.interval, effectiveAmount, input.grandfather]);
           await audit(db, SCHEMA, { actorId: principal.userId, tenantId: principal.tenantId, action: "subscription.plan_changed", resourceType: "subscription", resourceId: (req.params as any).id, requestId: req.id });
-          const difference = amount - Number(current[0]?.amount ?? 0);
+          const difference = effectiveAmount - Number(current[0]?.amount ?? 0);
           let proration: any = null;
           if (difference !== 0 && current[0]?.current_period_end) {
             const daysLeft = Math.max(0, Math.ceil((new Date(current[0].current_period_end).getTime() - Date.now()) / 86_400_000));
@@ -244,7 +283,7 @@ async function main() {
               proration = { invoiceId, amount: prorated, direction: difference > 0 ? "charge" : "credit" };
             }
           }
-          return { planCode: input.planCode, interval: input.interval, amount, proration };
+          return { planCode: input.planCode, interval: input.interval, amount: effectiveAmount, grandfathered: input.grandfather, proration };
         },
       });
 

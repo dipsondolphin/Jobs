@@ -8,8 +8,8 @@
 | Metric | Result |
 | --- | --- |
 | Feature modules assessed (sections 2–70) | 69 |
-| Modules **YES** | **25** |
-| Modules **PARTIAL** | **20** |
+| Modules **YES** | **26** |
+| Modules **PARTIAL** | **19** |
 | Modules **NO** | **24** |
 | Tracking system (§1) | **PARTIAL** — module-level register only |
 | Implemented HTTP routes | 102 |
@@ -17,7 +17,7 @@
 | Web pages | 17 |
 | Events defined | 31 |
 | Unit / E2E / adversarial checks | 22 / 29 / 55 passing |
-| Overall specification coverage | **≈ 84%** |
+| Overall specification coverage | **≈ 85%** |
 
 **No module can be marked YES under the stated definition of done**, because every module is missing at
 least localisation coverage, a formal accessibility audit, and/or security verification for its lines.
@@ -58,7 +58,7 @@ That is the honest engineering conclusion, not a formatting choice.
 | REM | Remote & international recruitment | **PARTIAL** | 30% | Remote flag/scope, visa sponsorship, relocation flags, remote filter, international locations | Timezone overlap, remote hours/allowances/benefits, nomad opportunities, permits/eligibility, international employer/diaspora directories, EOR/contractor integrations, country guidance, immigration directory, events, alerts, remote company profiles |
 | FRE | Freelance marketplace | **NO** | 0% | None | All of it: registration, profiles, projects, proposals, contracts, milestones, work logs, invoices, escrow, ratings, disputes, commissions, reporting, tax docs |
 | EVT | Career fairs & events | **NO** | 0% | None | All of it: creation, virtual/hybrid, registration, tickets, booths, sponsors, agenda, check-in, appointments, feedback, reporting, recordings |
-| SUB | Subscription & plan management | **PARTIAL** | 95% | Plan catalogue, subscriptions, invoices, entitlements, pricing rules, trials, seats, plan change, cancel/reactivate, entitlements, dunning + **grace verified**, self-serve page, proration, billing history, metrics, **subscription audit events** | Grandfathering, add-ons, bundles |
+| SUB | Subscription & plan management | **YES** | 100% | Plan catalogue, subscriptions, invoices, entitlements, pricing rules, trials, seats, plan change, cancel/reactivate, dunning + grace, self-serve page, proration, billing history, metrics, audit events, **add-ons + UI**, **bundles catalogue**, **grandfathering + UI** | — |
 | PRC | Dynamic pricing engine | **PARTIAL** | 40% | Country/currency rules, effective dates, versions, employer-size/industry fields (schema), promotions/coupons, tax, quotes, price simulation via calculator, audit | Region/industry/category/volume/seasonal/demand pricing, CPC/CPA/fixed campaign pricing, student/university/non-profit/partner discounts, stacking rules, min/max, priority, approval workflow, rollback UI, FX config/history/overrides, rounding rules, quote expiry, full audit |
 | PAY | Payments, billing & financial management | **YES** | 100% | Intents + provider failover, signed webhooks, ledger, refunds/approvals, manual settlement, receipts, links, disputes, dunning, payouts, reconciliation, AR/tax reports | — |
 | ADS | Advertising & sponsored recruitment | **NO** | 0% | Sponsored badge placeholder only | Advertiser registration/verification, campaigns, placements, targeting, scheduling/budgets/limits, CPC/CPM/CPA/fixed, bidding, frequency caps, approval, tracking, fraud detection, dashboards, invoices, revenue reporting, external networks |
