@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { z } from "zod";
+import { backgroundWorkersEnabled } from "@dexxa/kernel";
 import {
   audit, authHelpers, createDatabase, createService, createTokenVerifier, emitEvent, envInt,
   loadDotEnv, newId, notFound, optionalEnv, parse, registerInbox, requirePermission,
@@ -262,7 +263,11 @@ async function main() {
           const principal = await helpers.required(req);
           requirePermission(principal, "settings.write");
           const input = parse(z.object({ publish: z.boolean() }), req.body);
-          await db.query("UPDATE config.content_posts SET status = $2, published_at = CASE WHEN $2 = 'published' THEN now() ELSE published_at END WHERE id = $1", [(req.params as any).id, input.publish ? "published" : "draft"]);
+          await db.transaction(async (tx) => {
+            await tx.query("UPDATE config.content_posts SET status = $2, version = version + 1, published_at = CASE WHEN $2 = 'published' THEN now() ELSE published_at END WHERE id = $1", [(req.params as any).id, input.publish ? "published" : "draft"]);
+            const fresh = await tx.query<any>("SELECT * FROM config.content_posts WHERE id = $1", [(req.params as any).id]);
+            if (fresh[0]) await tx.query("INSERT INTO config.content_post_versions (id, post_id, version, snapshot) VALUES ($1,$2,$3,$4::jsonb)", [newId("cpv"), fresh[0].id, fresh[0].version, JSON.stringify(fresh[0])]);
+          });
           return { updated: true };
         },
       });
