@@ -15,3 +15,5 @@ export * from "./audit.ts";
 export * from "./service.ts";
 export * from "./consumer.ts";
 export * from "./storage.ts";
+
+export * from "./workers.ts";

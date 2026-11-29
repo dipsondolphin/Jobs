@@ -6,6 +6,7 @@ import {
   emitEvent, envInt, forbidden, loadDotEnv, newId, notFound, optionalEnv, parse,
   registerInbox, requirePermission, runMigrations, shortCode, sharedTablesSQL, slugify,
   startOutboxPublisher, createLogger, badRequest, unprocessable, validationFailed,
+  backgroundWorkersEnabled,
 } from "@dexxa/kernel";
 import { CreateJobInput } from "@dexxa/contracts";
 import { createHash } from "node:crypto";
@@ -726,6 +727,7 @@ async function main() {
 
   // Vacancy expiry — deterministic, runs in-process, survives restarts.
   const expiryTimer = setInterval(async () => {
+    if (!backgroundWorkersEnabled()) return;
     try {
       const expired = await db.query<any>(
         "UPDATE jobs.jobs SET status = 'expired', updated_at = now() " +
@@ -747,6 +749,7 @@ async function main() {
   expiryTimer.unref();
 
   const publishTimer = setInterval(async () => {
+    if (!backgroundWorkersEnabled()) return;
     try {
       const due = await db.query<any>("SELECT * FROM jobs.jobs WHERE status = 'scheduled' AND approval_status = 'approved' AND publish_at IS NOT NULL AND publish_at <= now() LIMIT 20");
       for (const row of due) {

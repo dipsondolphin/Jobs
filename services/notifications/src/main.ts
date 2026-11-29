@@ -5,6 +5,7 @@ import {
   authHelpers, createDatabase, createService, createTokenVerifier, envInt, loadDotEnv,
   newId, optionalEnv, parse, registerInbox, requirePermission, runMigrations,
   sharedTablesSQL, startOutboxPublisher, createLogger, audit, randomToken, hmacSha256, badRequest,
+  backgroundWorkersEnabled,
 } from "@dexxa/kernel";
 
 loadDotEnv();
@@ -242,6 +243,7 @@ async function main() {
   }
 
   const deliveryTimer = setInterval(async () => {
+    if (!backgroundWorkersEnabled()) return;
     try {
       const due = await db.query<any>(
         "SELECT d.*, n.body FROM notifications.deliveries d JOIN notifications.notifications n ON n.id = d.notification_id " +
@@ -273,6 +275,7 @@ async function main() {
   deliveryTimer.unref();
 
   const digestTimer = setInterval(async () => {
+    if (!backgroundWorkersEnabled()) return;
     try {
       const due = await db.query<any>(
         "SELECT * FROM notifications.preferences WHERE digest_frequency <> 'off' AND email = true AND " +

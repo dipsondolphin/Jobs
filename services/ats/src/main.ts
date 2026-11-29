@@ -5,6 +5,7 @@ import {
   audit, authHelpers, clientIp, conflict, createDatabase, createService, createTokenVerifier,
   emitEvent, envInt, forbidden, loadDotEnv, newId, notFound, optionalEnv, parse, registerInbox,
   requirePermission, runMigrations, sharedTablesSQL, startOutboxPublisher, createLogger, badRequest, unprocessable,
+  backgroundWorkersEnabled,
 } from "@dexxa/kernel";
 import { CreateApplicationInput } from "@dexxa/contracts";
 import { createHash } from "node:crypto";
@@ -1283,6 +1284,7 @@ async function main() {
     },
   });
   const reminderTimer = setInterval(async () => {
+    if (!backgroundWorkersEnabled()) return;
     try {
       const due = await db.query<any>(
         "SELECT r.*, a.job_title FROM ats.application_reminders r JOIN ats.applications a ON a.id = r.application_id " +

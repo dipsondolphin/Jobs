@@ -5,6 +5,7 @@ import {
   createDatabase, createService, createTokenVerifier, authHelpers, emitEvent, envInt, loadDotEnv,
   optionalEnv, registerInbox, runMigrations, requirePermission, sharedTablesSQL, startOutboxPublisher,
   createLogger, decodeCursor, encodeCursor, newId, parse, unauthorized,
+  backgroundWorkersEnabled,
 } from "@dexxa/kernel";
 
 loadDotEnv();
@@ -515,6 +516,7 @@ async function main() {
 
   const FREQUENCY_MS: Record<string, number> = { instant: 5 * 60 * 1000, daily: 24 * 60 * 60 * 1000, weekly: 7 * 24 * 60 * 60 * 1000 };
   const alertTimer = setInterval(async () => {
+    if (!backgroundWorkersEnabled()) return;
     try {
       const due = await db.query<any>(
         "SELECT * FROM search.saved_searches WHERE alert_enabled = true AND " +

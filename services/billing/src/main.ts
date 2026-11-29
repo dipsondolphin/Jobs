@@ -5,6 +5,7 @@ import {
   authHelpers, createDatabase, createService, createTokenVerifier, emitEvent, envInt, loadDotEnv,
   newId, optionalEnv, parse, registerInbox, requirePermission, runMigrations, sharedTablesSQL,
   startOutboxPublisher, createLogger, forbidden, notFound, audit, randomToken, badRequest,
+  backgroundWorkersEnabled,
 } from "@dexxa/kernel";
 import { initializeWithFailover, isConfigured, refundPayment, resolveProvider, verifyWebhook } from "./providers.ts";
 
@@ -869,6 +870,7 @@ async function main() {
     },
   });
   const renewalTimer = setInterval(async () => {
+    if (!backgroundWorkersEnabled()) return;
     try {
       const due = await db.query<any>(
         "SELECT * FROM billing.subscriptions WHERE status = 'active' AND current_period_end IS NOT NULL AND current_period_end < now() LIMIT 25",

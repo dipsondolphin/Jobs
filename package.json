@@ -20,7 +20,8 @@
     "smoke": "node scripts/smoke.mjs",
     "contrast": "node scripts/contrast.mjs",
     "a11y": "node scripts/a11y.mjs",
-    "sbom": "npm sbom --sbom-format=cyclonedx --omit=dev > var/sbom.cdx.json"
+    "sbom": "npm sbom --sbom-format=cyclonedx --omit=dev > var/sbom.cdx.json",
+    "dev:api": "cross-env WORKER_ROLE=api node scripts/dev.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
