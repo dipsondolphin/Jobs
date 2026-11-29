@@ -355,8 +355,8 @@ async function main() {
   const profileSlug = profileAfter.body?.profile?.slug;
   const publicBefore = profileSlug ? await call("GET", "/candidates/" + profileSlug) : { status: 0 };
   await call("PUT", "/candidates/me", { confidentialMode: true }, profileToken);
-  const publicAfter = profileSlug ? await call("GET", "/candidates/" + profileSlug) : { status: 0 };
-  check("A63", "high", "confidential mode removes the public profile", publicBefore.status === 200 && publicAfter.status === 404, publicBefore.status + "->" + publicAfter.status);
+  const candidateAfterDelete = profileSlug ? await call("GET", "/candidates/" + profileSlug) : { status: 0 };
+  check("A63", "high", "confidential mode removes the public profile", publicBefore.status === 200 && candidateAfterDelete.status === 404, publicBefore.status + "->" + candidateAfterDelete.status);
 
   // ── saved searches and alerts
   const saver = await register("candidate", "Saved Search User");
@@ -934,6 +934,25 @@ async function main() {
   const oauthClient = await call("POST", "/developer/oauth-clients", { name: "Audit client", scopes: ["jobs.read"] }, cfgToken);
   const oauthToken = oauthClient.body?.clientId ? await call("POST", "/oauth/token", { clientId: oauthClient.body.clientId, clientSecret: oauthClient.body.clientSecret, grantType: "client_credentials" }) : { status: 0 };
   check("A203", "high", "OAuth client-credentials flow works", oauthClient.status === 201 && oauthToken.status === 200 && oauthToken.body?.scope === "jobs.read", JSON.stringify({ client: oauthClient.status, token: oauthToken.status }).slice(0, 60));
+
+  // ── company reviews
+  const reviewOrg = (await call("GET", "/employers/me", undefined, atsToken)).body?.organisation?.id;
+  const reviewBody = { title: "Audit interview experience", body: "The interview process was structured and the team communicated clearly throughout.", overallRating: 4, employmentStatus: "interviewed", interviewDifficulty: "average", interviewOutcome: "offer" };
+  const reviewCreate = reviewOrg ? await call("POST", "/employers/" + reviewOrg + "/reviews", reviewBody, atsCandidateToken) : { status: 0 };
+  check("A204", "medium", "reviews accept interview experience", reviewCreate.status === 201 && Boolean(reviewCreate.body?.reviewId), reviewCreate.status);
+  const duplicateReview = reviewOrg ? await call("POST", "/employers/" + reviewOrg + "/reviews", reviewBody, atsCandidateToken) : { status: 0 };
+  check("A205", "medium", "duplicate reviews are rejected", duplicateReview.status === 409, duplicateReview.status);
+  const approvedReview = reviewCreate.body?.reviewId ? await call("POST", "/employers/" + reviewOrg + "/reviews/" + reviewCreate.body?.reviewId + "/moderate", { approved: true }, cfgToken) : { status: 0 };
+  const helpful = reviewCreate.body?.reviewId ? await call("POST", "/reviews/" + reviewCreate.body?.reviewId + "/helpful", undefined, cfgToken) : { status: 0 };
+  check("A206", "medium", "review moderation and helpful voting", approvedReview.status === 200 && helpful.status === 200 && (helpful.body?.helpful ?? 0) >= 1, JSON.stringify({ approved: approvedReview.status, helpful: helpful.body?.helpful }));
+  const report = reviewCreate.body?.reviewId ? await call("POST", "/reviews/" + reviewCreate.body?.reviewId + "/report", { reason: "Audit spam report" }, cfgToken) : { status: 0 };
+  const reviewAnalytics = reviewOrg ? await call("GET", "/employers/" + reviewOrg + "/reviews/analytics") : { status: 0 };
+  check("A207", "medium", "review reporting and analytics threshold", report.status === 200 && reviewAnalytics.status === 200 && typeof reviewAnalytics.body?.suppressed === "boolean", JSON.stringify({ report: report.status, suppressed: reviewAnalytics.body?.suppressed }));
+  const dispute = reviewCreate.body?.reviewId ? await call("POST", "/employers/" + reviewOrg + "/reviews/" + reviewCreate.body?.reviewId + "/dispute", { reason: "This review contains inaccurate claims about the process." }, atsToken) : { status: 0 };
+  const disputeList = await call("GET", "/admin/review-disputes", undefined, cfgToken);
+  const resolved = dispute.body?.id ? await call("POST", "/admin/review-disputes/" + dispute.body.id + "/resolve", { action: "remove", note: "Audit resolution" }, cfgToken) : { status: 0 };
+  const reviewFinalList = reviewOrg ? await call("GET", "/employers/" + reviewOrg + "/reviews") : { status: 0 };
+  check("A208", "high", "review disputes can be filed and resolved", dispute.status === 201 && disputeList.status === 200 && resolved.status === 200 && !(reviewFinalList.body?.reviews ?? []).some((item) => item.id === reviewCreate.body?.reviewId), JSON.stringify({ dispute: dispute.status, resolved: resolved.status }));
 
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");

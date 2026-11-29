@@ -492,6 +492,49 @@ async function main() {
         },
       });
 
+      app.post("/v1/employers/:id/reviews/:reviewId/dispute", {
+        schema: { tags: ["reviews"], summary: "Dispute a review" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          if (principal.organisationId !== (req.params as any).id) throw forbidden("Not your organisation");
+          const input = parse(z.object({ reason: z.string().min(10).max(1000) }), req.body);
+          const review = await db.query<any>("SELECT id FROM employers.company_reviews WHERE id = $1 AND org_id = $2", [(req.params as any).reviewId, (req.params as any).id]);
+          if (!review[0]) throw notFound("Review not found");
+          const id = newId("disp");
+          await db.query("INSERT INTO employers.review_disputes (id, review_id, org_id, reason, created_by) VALUES ($1,$2,$3,$4,$5)",
+            [id, review[0].id, (req.params as any).id, input.reason, principal.userId]);
+          reply.code(201);
+          return { id, status: "open" };
+        },
+      });
+
+      app.get("/v1/admin/review-disputes", {
+        schema: { tags: ["admin"], summary: "Review disputes" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "moderation.manage");
+          return { disputes: await db.query("SELECT d.id, d.review_id, d.org_id, d.reason, d.status, d.created_at, r.title AS review_title FROM employers.review_disputes d JOIN employers.company_reviews r ON r.id = d.review_id ORDER BY d.created_at DESC") };
+        },
+      });
+
+      app.post("/v1/admin/review-disputes/:id/resolve", {
+        schema: { tags: ["admin"], summary: "Resolve a review dispute" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "moderation.manage");
+          const input = parse(z.object({ action: z.enum(["uphold", "remove"]), note: z.string().max(1000).optional() }), req.body);
+          const disputes = await db.query<any>("SELECT * FROM employers.review_disputes WHERE id = $1", [(req.params as any).id]);
+          if (!disputes[0]) throw notFound("Dispute not found");
+          await db.transaction(async (tx) => {
+            await tx.query("UPDATE employers.review_disputes SET status = $2, resolution = $3, resolved_at = now() WHERE id = $1", [disputes[0].id, input.action === "remove" ? "removed" : "upheld", input.note ?? null]);
+            if (input.action === "remove") {
+              await tx.query("UPDATE employers.company_reviews SET moderation_status = 'rejected' WHERE id = $1", [disputes[0].review_id]);
+            }
+          });
+          return { id: disputes[0].id, status: input.action === "remove" ? "removed" : "upheld" };
+        },
+      });
+
       app.post("/v1/employers/:id/reviews/:reviewId/moderate", {
         schema: { tags: ["reviews"], summary: "Approve or reject a review" },
         handler: async (req) => {
