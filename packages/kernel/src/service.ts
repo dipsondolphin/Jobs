@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import Fastify, { type FastifyInstance, type FastifyRequest, type FastifyReply } from "fastify";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
@@ -111,6 +112,11 @@ export async function createService(def: ServiceDefinition): Promise<RunningServ
 
   app.addHook("onRequest", async (req, reply) => {
     reply.header("x-request-id", req.id);
+    const incoming = req.headers["traceparent"];
+    const matched = typeof incoming === "string" ? incoming.match(/^00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$/) : null;
+    const traceId = matched?.[1] ?? randomBytes(16).toString("hex");
+    (req as any).traceId = traceId;
+    reply.header("x-trace-id", traceId);
     reply.header("x-content-type-options", "nosniff");
   });
 
@@ -124,7 +130,7 @@ export async function createService(def: ServiceDefinition): Promise<RunningServ
     if (metrics.latency.length > 500) metrics.latency.shift();
     if (reply.statusCode >= 400) {
       logger.info(
-        { requestId: req.id, method: req.method, url: req.url, status: reply.statusCode },
+        { requestId: req.id, traceId: (req as any).traceId, method: req.method, url: req.url, status: reply.statusCode, durationMs: Math.round(reply.elapsedTime) },
         "request completed",
       );
     }
