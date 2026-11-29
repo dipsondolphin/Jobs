@@ -1552,7 +1552,19 @@ async function main() {
           const template = await db.query<any>("SELECT id FROM ats.assessment_templates WHERE id = $1 AND organisation_id = $2", [input.templateId, principal.organisationId]);
           if (!template[0]) throw notFound("Template not found");
           const id = newId("atr");
-          await db.query("INSERT INTO ats.assessment_attempts (id, template_id, application_id, candidate_id, organisation_id) VALUES ($1,$2,$3,$4,$5)", [id, input.templateId, input.applicationId, app[0].candidate_id, principal.organisationId]);
+          await db.transaction(async (tx) => {
+            await tx.query("INSERT INTO ats.assessment_attempts (id, template_id, application_id, candidate_id, organisation_id) VALUES ($1,$2,$3,$4,$5)", [id, input.templateId, input.applicationId, app[0].candidate_id, principal.organisationId]);
+            await emitEvent(tx, SCHEMA, SCHEMA, { type: "assessment.invited", aggregateType: "assessment_attempt", aggregateId: id, payload: { organisationId: principal.organisationId, attemptId: id, templateId: input.templateId, amount: 500, currency: "NGN" } });
+          });
+          const billingUrl = optionalEnv("BILLING_URL");
+          const internalSecret = optionalEnv("EVENT_SIGNING_SECRET");
+          if (billingUrl && internalSecret) {
+            await fetch(billingUrl + "/v1/billing/usage-charges", { method: "POST", headers: { "content-type": "application/json", "x-internal-secret": internalSecret }, body: JSON.stringify({ organisationId: principal.organisationId, description: "Assessment invite", amount: 500, currency: "NGN", source: "assessment" }) }).catch(() => undefined);
+          }
+          const providerUrl = optionalEnv("ASSESSMENT_PROVIDER_URL");
+          if (providerUrl) {
+            await fetch(providerUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ attemptId: id, templateId: input.templateId, applicationId: input.applicationId, candidateId: app[0].candidate_id }) }).catch(() => undefined);
+          }
           reply.code(201);
           return { id, status: "invited" };
         },

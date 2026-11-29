@@ -97,6 +97,10 @@ async function main() {
       registerInbox(app, {
         db, schema: SCHEMA, secret: internalSecret, service: SCHEMA,
         handlers: {
+          "assessment.invited": async (evt) => {
+            await db.query("INSERT INTO billing.usage_charges (id, organisation_id, description, amount, currency, source) VALUES ($1,$2,$3,$4,$5,'assessment')",
+              [newId("chg"), evt.payload.organisationId, "Assessment invite", Number(evt.payload.amount ?? 500), evt.payload.currency ?? "NGN"]);
+          },
           "job.published": async (evt) => {
             await db.query(
               "INSERT INTO billing.audit_log (id, action, resource_type, resource_id, metadata) VALUES ($1,'job.published','job',$2,$3::jsonb)",
@@ -460,6 +464,28 @@ async function main() {
           await db.query("INSERT INTO billing.pricing_seasonality (id, country, category, starts_at, ends_at, multiplier, priority) VALUES ($1,$2,$3,$4,$5,$6,$7)", [id, input.country.toUpperCase(), input.category ?? null, input.startsAt, input.endsAt, input.multiplier, input.priority]);
           reply.code(201);
           return { id };
+        },
+      });
+
+      app.post("/v1/billing/usage-charges", {
+        schema: { tags: ["billing"], summary: "Record an internal usage charge" },
+        handler: async (req, reply) => {
+          const secret = optionalEnv("EVENT_SIGNING_SECRET");
+          if (!secret || req.headers["x-internal-secret"] !== secret) throw forbidden("Internal only");
+          const input = parse(z.object({ organisationId: z.string(), description: z.string().max(200), amount: z.number().int().positive(), currency: z.string().length(3).default("NGN"), source: z.string().max(40).default("internal") }), req.body);
+          const id = newId("chg");
+          await db.query("INSERT INTO billing.usage_charges (id, organisation_id, description, amount, currency, source) VALUES ($1,$2,$3,$4,$5,$6)", [id, input.organisationId, input.description, input.amount, input.currency, input.source]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.get("/v1/billing/usage-charges", {
+        schema: { tags: ["billing"], summary: "Usage-based charges" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.read");
+          return { charges: await db.query("SELECT id, description, amount, currency, source, invoiced, created_at FROM billing.usage_charges WHERE organisation_id = $1 ORDER BY created_at DESC LIMIT 100", [principal.organisationId]) };
         },
       });
 
