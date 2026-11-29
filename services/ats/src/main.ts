@@ -1526,10 +1526,17 @@ async function main() {
         handler: async (req) => {
           const principal = await helpers.required(req);
           const input = parse(z.object({ answers: z.record(z.union([z.string(), z.array(z.string())])) }), req.body);
-          const rows = await db.query<any>("SELECT a.*, t.questions, t.pass_score FROM ats.assessment_attempts a JOIN ats.assessment_templates t ON t.id = a.template_id WHERE a.id = $1", [(req.params as any).id]);
+          const rows = await db.query<any>("SELECT a.*, t.questions, t.pass_score, t.duration_minutes FROM ats.assessment_attempts a JOIN ats.assessment_templates t ON t.id = a.template_id WHERE a.id = $1", [(req.params as any).id]);
           const attempt = rows[0];
           if (!attempt || attempt.candidate_id !== principal.userId) throw forbidden("Not your assessment");
           if (attempt.status === "completed") throw badRequest("Assessment already submitted");
+          if (attempt.started_at) {
+            const elapsedMinutes = (Date.now() - new Date(attempt.started_at).getTime()) / 60000;
+            if (elapsedMinutes > Number(attempt.duration_minutes ?? 30) + 1) {
+              await db.query("UPDATE ats.assessment_attempts SET status = 'expired', submitted_at = now() WHERE id = $1", [attempt.id]);
+              throw badRequest("Time expired for this assessment");
+            }
+          }
           const questions = attempt.questions ?? [];
           let earned = 0;
           let total = 0;
