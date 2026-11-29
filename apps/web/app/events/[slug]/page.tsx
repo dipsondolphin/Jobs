@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { apiGetSafe } from "@/lib/api";
 import { RegisterButton } from "@/components/events/RegisterButton";
+import { EventFeedback } from "@/components/events/EventFeedback";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,7 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
       {(data.sessions ?? []).length > 0 ? <section className="card mt-5 p-5"><h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Agenda</h2><ul className="mt-2 space-y-2 text-sm" style={{ color: "var(--text-secondary)" }}>{data.sessions.map((session: any) => <li key={session.id}><strong>{new Date(session.starts_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</strong> · {session.title}{session.speaker ? " — " + session.speaker : ""}</li>)}</ul></section> : null}
       {(data.booths ?? []).length > 0 ? <section className="card mt-5 p-5"><h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Exhibitors</h2><ul className="mt-2 space-y-1 text-sm" style={{ color: "var(--text-secondary)" }}>{data.booths.map((booth: any) => <li key={booth.id}>{booth.name}{booth.url ? " — " + booth.url : ""}</li>)}</ul></section> : null}
       <RegisterButton eventId={event.id} />
+      <EventFeedback eventId={event.id} />
     </div>
   );
 }
