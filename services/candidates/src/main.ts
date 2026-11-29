@@ -906,6 +906,34 @@ async function main() {
         },
       });
 
+      app.get("/v1/candidates/me/saved-jobs", {
+        schema: { tags: ["candidates"], summary: "Saved jobs" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          return { jobIds: (await db.query("SELECT job_id FROM candidates.saved_jobs WHERE user_id = $1 ORDER BY created_at DESC", [principal.userId])).map((row: any) => row.job_id) };
+        },
+      });
+
+      app.post("/v1/candidates/me/saved-jobs", {
+        schema: { tags: ["candidates"], summary: "Save a job" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ jobId: z.string().min(2).max(80) }), req.body);
+          await db.query("INSERT INTO candidates.saved_jobs (user_id, job_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [principal.userId, input.jobId]);
+          reply.code(201);
+          return { saved: true };
+        },
+      });
+
+      app.delete("/v1/candidates/me/saved-jobs/:jobId", {
+        schema: { tags: ["candidates"], summary: "Remove a saved job" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          await db.query("DELETE FROM candidates.saved_jobs WHERE user_id = $1 AND job_id = $2", [principal.userId, (req.params as any).jobId]);
+          return { removed: true };
+        },
+      });
+
       app.post("/v1/candidates/me/cv", {
         schema: { tags: ["cv"], summary: "Create a CV document from the profile" },
         handler: async (req, reply) => {

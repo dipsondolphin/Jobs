@@ -86,7 +86,7 @@ async function main() {
       salaryPeriod: row.salary_visible ? row.salary_period : null,
       salaryVisible: row.salary_visible,
       visaSponsorship: row.visa_sponsorship, relocationSupport: row.relocation_support,
-      benefits: row.benefits, requirements: row.requirements, responsibilities: row.responsibilities,
+      benefits: row.benefits, requirements: row.requirements, responsibilities: row.responsibilities, preferredQualifications: row.preferred_qualifications ?? [],
       screeningQuestions: row.screening_questions, applicationMode: row.application_mode,
       externalApplyUrl: row.external_apply_url, visibility: row.visibility,
       isGraduateFriendly: row.is_graduate_friendly, accessibilityFriendly: row.accessibility_friendly,
@@ -212,9 +212,9 @@ async function main() {
               "INSERT INTO jobs.jobs (id, organisation_id, tenant_id, created_by, title, slug, summary, description, employment_type, " +
                 "arrangement, experience_level, industry, occupation, salary_min, salary_max, currency, salary_period, salary_visible, " +
                 "visa_sponsorship, relocation_support, benefits, requirements, responsibilities, screening_questions, application_mode, " +
-                "external_apply_url, visibility, is_graduate_friendly, accessibility_friendly, closes_at, publish_at, approval_status, duplicate_hash) " +
+                "external_apply_url, visibility, is_graduate_friendly, accessibility_friendly, closes_at, publish_at, approval_status, duplicate_hash, preferred_qualifications) " +
                 "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21::text[],$22::text[],$23::text[]," +
-                "$24::jsonb,$25,$26,$27,$28,$29,$30,$31,$32,$33)",
+                "$24::jsonb,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34)",
               [id, principal.organisationId, principal.tenantId, principal.userId, input.title, slug,
                input.summary ?? null, input.description, input.employmentType, input.arrangement,
                input.experienceLevel, input.industry ?? null, input.occupation ?? null,
@@ -222,7 +222,7 @@ async function main() {
                input.salary?.period ?? null, input.salaryVisible, input.visaSponsorship, input.relocationSupport,
                input.benefits, input.requirements, input.responsibilities, JSON.stringify(input.screeningQuestions),
                input.applicationMode, input.externalApplyUrl ?? null, input.visibility,
-               input.isGraduateFriendly, input.accessibilityFriendly, closesAt, input.publishAt ?? null, approvalStatus, duplicateHash],
+               input.isGraduateFriendly, input.accessibilityFriendly, closesAt, input.publishAt ?? null, approvalStatus, duplicateHash, input.preferredQualifications ?? []],
             );
             for (const loc of input.locations) {
               await tx.query(
@@ -639,6 +639,20 @@ async function main() {
           if (res.status !== 201) { reply.code(res.status); return body; }
           reply.code(201);
           return body;
+        },
+      });
+
+      app.post("/v1/jobs/:id/report", {
+        schema: { tags: ["jobs"], summary: "Report a suspicious or misleading vacancy" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ reason: z.enum(["misleading", "discrimination", "fraud", "duplicate", "other"]), details: z.string().max(1000).optional() }), req.body);
+          const rows = await db.query<any>("SELECT id FROM jobs.jobs WHERE id = $1", [(req.params as any).id]);
+          if (!rows[0]) throw notFound("Job not found");
+          await db.query("INSERT INTO jobs.job_reports (id, job_id, user_id, reason, details) VALUES ($1,$2,$3,$4,$5)",
+            [newId("rep"), rows[0].id, principal.userId, input.reason, input.details ?? null]);
+          reply.code(201);
+          return { reported: true };
         },
       });
 

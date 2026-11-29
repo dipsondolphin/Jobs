@@ -43,9 +43,9 @@
       "id": "JDP",
       "name": "Job details page",
       "verdict": "PARTIAL",
-      "coveragePercent": 50,
-      "implemented": "Title, employer + verification, location, arrangement, salary, type, description, responsibilities, requirements, skills, benefits, visa/relocation, deadlines, posted date, apply (quick/standard/external), similar jobs, company preview, JSON-LD, breadcrumbs",
-      "missing": "Reference number, company rating, compensation breakdown, schedule, preferred qualifications, countdown, freshness/last-verified, vacancy count, match explanation, skills gap, save/compare/share/copy/QR/print, report/hide, salary benchmark, application status on page, sticky mobile apply, job alerts",
+      "coveragePercent": 82,
+      "implemented": "reference, schedule, pay breakdown, countdown, vacancy count, rating, preferred quals, skills gap, save/share/report",
+      "missing": "compare, match scoring, map, Q&A",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
     },
     {

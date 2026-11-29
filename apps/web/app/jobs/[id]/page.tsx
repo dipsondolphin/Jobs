@@ -5,6 +5,7 @@ import { MapPin, Clock, Wallet, BadgeCheck, Building2, CalendarDays, Users, Eye,
 import { CompanyLogo } from "@/components/Logo";
 import { Badge } from "@/components/ui/Badge";
 import { ApplyPanel } from "@/components/jobs/ApplyPanel";
+import { JobActions } from "@/components/jobs/JobActions";
 import { JobCard } from "@/components/jobs/JobCard";
 import { apiGet, apiGetSafe } from "@/lib/api";
 import { getSession } from "@/lib/auth";
@@ -42,16 +43,34 @@ export default async function JobDetailPage({ params }: PageProps) {
   if (!job) notFound();
 
   const session = await getSession();
-  const [companyResult, related, myApplications] = await Promise.all([
+  const [companyResult, related, myApplications, reviewsResult, vacancies] = await Promise.all([
     apiGetSafe<{ organisation: Organisation }>("/employers/" + job.organisationId, { organisation: null as unknown as Organisation }),
     apiGetSafe<SearchResponse>("/search/jobs?q=" + encodeURIComponent(job.title.split(" ").slice(0, 2).join(" ")) + "&limit=4", {
       jobs: [], facets: { employmentType: [], arrangement: [], experienceLevel: [], country: [], industry: [] }, total: 0, nextCursor: null,
     }),
     session ? apiGetSafe<{ applications: Array<{ job_id: string }> }>("/applications/me", { applications: [] }, { token: session.token }) : Promise.resolve({ applications: [] }),
+    apiGetSafe<{ reviews: any[] }>("/employers/" + job.organisationId + "/reviews", { reviews: [] }),
+    apiGetSafe<SearchResponse>("/search/jobs?company=" + encodeURIComponent(job.companyName) + "&limit=1", {
+      jobs: [], facets: { employmentType: [], arrangement: [], experienceLevel: [], country: [], industry: [] }, total: 0, nextCursor: null,
+    }),
   ]);
   const company = companyResult.organisation;
   const alreadyApplied = myApplications.applications.some((application) => application.job_id === job.id);
   const salary = formatSalary(job.salaryMin, job.salaryMax, job.currency, job.salaryPeriod);
+  const preferred = (job as any).preferredQualifications ?? [];
+  const reference = "JOB-" + job.id.slice(-8).toUpperCase();
+  const postedAt = job.postedAt ? new Date(job.postedAt) : null;
+  const daysLeft = job.closesAt ? Math.ceil((new Date(job.closesAt).getTime() - Date.now()) / 86_400_000) : null;
+  const ratingValues = (reviewsResult.reviews ?? []).map((review: any) => Number(review.overall_rating ?? review.overallRating ?? review.rating)).filter((value) => Number.isFinite(value) && value > 0);
+  const rating = ratingValues.length ? Math.round((ratingValues.reduce((sum, value) => sum + value, 0) / ratingValues.length) * 10) / 10 : null;
+  const period = (job.salaryPeriod ?? "year").toLowerCase();
+  const toMonthly = (value: number | null | undefined) => value == null ? null : Math.round(period === "month" ? value : period === "day" ? value * 21 : period === "hour" ? value * 160 : value / 12);
+  const toAnnual = (value: number | null | undefined) => value == null ? null : Math.round(period === "year" ? value : period === "month" ? value * 12 : period === "day" ? value * 250 : value * 1920);
+  const monthlyMin = toMonthly(job.salaryMin); const monthlyMax = toMonthly(job.salaryMax);
+  const annualMin = toAnnual(job.salaryMin); const annualMax = toAnnual(job.salaryMax);
+  const candidateSkills = session ? (await apiGetSafe<{ skills: Array<{ skill: string }> }>("/candidates/me", { skills: [] }, { token: session.token })).skills.map((item) => item.skill.toLowerCase()) : [];
+  const matchedSkills = candidateSkills.length ? job.skills.filter((skill) => candidateSkills.includes(skill.toLowerCase())) : [];
+  const missingSkills = candidateSkills.length ? job.skills.filter((skill) => !candidateSkills.includes(skill.toLowerCase())) : [];
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -171,6 +190,7 @@ export default async function JobDetailPage({ params }: PageProps) {
             {job.relocationSupport ? <p className="mt-1 text-xs" style={{ color: "var(--text-secondary)" }}>Relocation support available</p> : null}
 
             <div className="mt-4">
+              <JobActions jobId={job.id} />
               <ApplyPanel jobId={job.id} applicationMode={job.applicationMode} externalUrl={null} signedIn={Boolean(session)} alreadyApplied={alreadyApplied} screeningQuestions={job.screeningQuestions ?? []} />
             </div>
 
@@ -188,6 +208,29 @@ export default async function JobDetailPage({ params }: PageProps) {
           ) : null}
         </aside>
       </div>
+      <section className="card mt-6 p-6">
+        <h2 className="text-base font-semibold" style={{ color: "var(--text-primary)" }}>Vacancy details</h2>
+        <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2" style={{ color: "var(--text-secondary)" }}>
+          <div><dt className="text-xs" style={{ color: "var(--text-muted)" }}>Reference</dt><dd className="font-mono text-xs">{reference}</dd></div>
+          <div><dt className="text-xs" style={{ color: "var(--text-muted)" }}>Work schedule</dt><dd className="capitalize">{job.employmentType.replace("_", " ")} · {job.arrangement}</dd></div>
+          <div><dt className="text-xs" style={{ color: "var(--text-muted)" }}>Compensation</dt><dd>{salary ?? "Not disclosed"}{monthlyMin ? " · " + monthlyMin.toLocaleString() + (monthlyMax && monthlyMax !== monthlyMin ? "–" + monthlyMax.toLocaleString() : "") + " / month" : ""}{annualMin ? " · " + annualMin.toLocaleString() + (annualMax && annualMax !== annualMin ? "–" + annualMax.toLocaleString() : "") + " / year" : ""}</dd></div>
+          <div><dt className="text-xs" style={{ color: "var(--text-muted)" }}>Posted / verified</dt><dd>{postedAt ? postedAt.toLocaleDateString("en-GB") : "Recently"}{daysLeft !== null ? " · closes in " + Math.max(0, daysLeft) + " day" + (daysLeft === 1 ? "" : "s") : ""}</dd></div>
+          <div><dt className="text-xs" style={{ color: "var(--text-muted)" }}>Open vacancies</dt><dd>{vacancies.total} role{vacancies.total === 1 ? "" : "s"} at this employer</dd></div>
+          <div><dt className="text-xs" style={{ color: "var(--text-muted)" }}>Company rating</dt><dd>{rating ? rating + " / 5 from " + ratingValues.length + " review" + (ratingValues.length === 1 ? "" : "s") : "No reviews yet"}</dd></div>
+        </dl>
+        {preferred.length > 0 ? (
+          <div className="mt-4">
+            <h3 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Preferred qualifications</h3>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm" style={{ color: "var(--text-secondary)" }}>{preferred.map((item: string) => <li key={item}>{item}</li>)}</ul>
+          </div>
+        ) : null}
+        {candidateSkills.length > 0 && job.skills.length > 0 ? (
+          <div className="mt-4 rounded-lg border p-3 text-sm" style={{ borderColor: "var(--border)", color: "var(--text-secondary)" }}>
+            <p><strong style={{ color: "var(--text-primary)" }}>Skills match:</strong> {matchedSkills.length} of {job.skills.length} required skills on your profile.</p>
+            {missingSkills.length > 0 ? <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>Gaps: {missingSkills.join(", ")}</p> : <p className="mt-1 text-xs" style={{ color: "var(--color-success)" }}>No skill gaps detected.</p>}
+          </div>
+        ) : null}
+      </section>
     </div>
   );
 }

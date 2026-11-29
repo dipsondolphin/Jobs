@@ -162,6 +162,7 @@ export const CreateJobInput = z.object({
   benefits: z.array(z.string().max(80)).max(40).default([]),
   requirements: z.array(z.string().max(400)).max(40).default([]),
   responsibilities: z.array(z.string().max(400)).max(40).default([]),
+  preferredQualifications: z.array(z.string().max(400)).max(40).default([]),
   screeningQuestions: z.array(ScreeningQuestion).max(20).default([]),
   closesAt: z.string().datetime().optional(),
   visibility: z.enum(["public", "private", "invite_only"]).default("public"),
