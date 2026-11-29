@@ -206,6 +206,82 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
     },
   });
 
+  app.get("/v1/auth/organisations", {
+    schema: { tags: ["auth"], summary: "My organisation memberships" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      return { organisations: await db.query("SELECT m.organisation_id, m.role, m.created_at FROM identity.organisation_memberships m WHERE m.user_id = $1 ORDER BY m.created_at", [principal.userId]) };
+    },
+  });
+
+  app.post("/v1/auth/switch-org", {
+    schema: { tags: ["auth"], summary: "Switch active organisation" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      const input = parse(z.object({ organisationId: z.string().min(2) }), req.body);
+      const membership = await db.query<any>("SELECT role FROM identity.organisation_memberships WHERE user_id = $1 AND organisation_id = $2", [principal.userId, input.organisationId]);
+      if (!membership[0]) throw forbidden("You are not a member of this organisation");
+      await db.query("UPDATE identity.users SET organisation_id = $2 WHERE id = $1", [principal.userId, input.organisationId]);
+      const tokens = await auth.issueForUser(principal.userId, { ip: clientIp(req.headers as any, req.ip), userAgent: req.headers["user-agent"], requestId: req.id });
+      return { tokens, organisationId: input.organisationId, role: membership[0].role };
+    },
+  });
+
+  app.post("/v1/orgs/members/invite", {
+    schema: { tags: ["org"], summary: "Invite a teammate" },
+    handler: async (req, reply) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "org.write");
+      if (!principal.organisationId) throw forbidden("No organisation context");
+      const input = parse(z.object({ email: z.string().trim().email(), role: z.string().min(2).max(40).default("recruiter") }), req.body);
+      const raw = randomToken(32);
+      const id = newId("invt");
+      await db.query("INSERT INTO identity.organisation_invitations (id, organisation_id, email, role, token_hash, invited_by, expires_at) VALUES ($1,$2,$3,$4,$5,$6, now() + interval '7 days')",
+        [id, principal.organisationId, input.email.toLowerCase(), input.role, sha256(raw), principal.userId]);
+      reply.code(201);
+      return { id, role: input.role, devToken: process.env.NODE_ENV === "production" ? undefined : raw };
+    },
+  });
+
+  app.get("/v1/orgs/members", {
+    schema: { tags: ["org"], summary: "Organisation members and invitations" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "org.read");
+      const members = await db.query("SELECT m.user_id, m.role, m.created_at, u.email, u.full_name FROM identity.organisation_memberships m JOIN identity.users u ON u.id = m.user_id WHERE m.organisation_id = $1 ORDER BY m.created_at", [principal.organisationId]);
+      const invitations = await db.query("SELECT id, email, role, status, expires_at, created_at FROM identity.organisation_invitations WHERE organisation_id = $1 AND status = 'pending' ORDER BY created_at DESC", [principal.organisationId]);
+      return { members, invitations };
+    },
+  });
+
+  app.post("/v1/auth/organisations/accept", {
+    schema: { tags: ["org"], summary: "Accept an organisation invitation" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      const input = parse(z.object({ token: z.string().min(20).max(200) }), req.body);
+      const rows = await db.query<any>("SELECT * FROM identity.organisation_invitations WHERE token_hash = $1", [sha256(input.token)]);
+      const invite = rows[0];
+      if (!invite || invite.status !== "pending" || new Date(invite.expires_at).getTime() < Date.now()) throw unauthorized("Invalid or expired invitation");
+      if (principal.email && String(principal.email).toLowerCase() !== String(invite.email).toLowerCase()) throw forbidden("Invitation is for a different email address");
+      await db.transaction(async (tx) => {
+        await tx.query("UPDATE identity.organisation_invitations SET status = 'accepted' WHERE id = $1", [invite.id]);
+        await tx.query("INSERT INTO identity.organisation_memberships (id, user_id, organisation_id, role, invited_by) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (user_id, organisation_id) DO NOTHING",
+          [newId("mem"), principal.userId, invite.organisation_id, invite.role, invite.invited_by]);
+      });
+      return { organisationId: invite.organisation_id, role: invite.role };
+    },
+  });
+
+  app.delete("/v1/orgs/members/:userId", {
+    schema: { tags: ["org"], summary: "Remove a member" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "org.write");
+      await db.query("DELETE FROM identity.organisation_memberships WHERE user_id = $1 AND organisation_id = $2", [(req.params as any).userId, principal.organisationId]);
+      return { removed: true };
+    },
+  });
+
   app.get("/v1/auth/sessions", {
     schema: { tags: ["auth"], summary: "List active sessions" },
     handler: async (req) => {
