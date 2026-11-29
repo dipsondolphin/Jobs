@@ -117,6 +117,9 @@ export async function createService(def: ServiceDefinition): Promise<RunningServ
     const traceId = matched?.[1] ?? randomBytes(16).toString("hex");
     (req as any).traceId = traceId;
     reply.header("x-trace-id", traceId);
+    const spanId = randomBytes(8).toString("hex");
+    (req as any).spanId = spanId;
+    reply.header("x-span-id", spanId);
     reply.header("x-content-type-options", "nosniff");
   });
 
@@ -130,7 +133,7 @@ export async function createService(def: ServiceDefinition): Promise<RunningServ
     if (metrics.latency.length > 500) metrics.latency.shift();
     if (reply.statusCode >= 400) {
       logger.info(
-        { requestId: req.id, traceId: (req as any).traceId, method: req.method, url: req.url, status: reply.statusCode, durationMs: Math.round(reply.elapsedTime) },
+        { requestId: req.id, traceId: (req as any).traceId, spanId: (req as any).spanId, method: req.method, url: req.url, status: reply.statusCode, durationMs: Math.round(reply.elapsedTime) },
         "request completed",
       );
     }
