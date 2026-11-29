@@ -733,6 +733,68 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
     },
   });
 
+  app.get("/v1/auth/consents", {
+    schema: { tags: ["privacy"], summary: "My consent records" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      const rows = await db.query("SELECT DISTINCT ON (kind) kind, version, granted, created_at FROM identity.consents WHERE user_id = $1 ORDER BY kind, created_at DESC", [principal.userId]);
+      return { consents: rows };
+    },
+  });
+
+  app.post("/v1/auth/consents", {
+    schema: { tags: ["privacy"], summary: "Record a consent decision" },
+    handler: async (req, reply) => {
+      const principal = await helpers.required(req);
+      const input = parse(z.object({ kind: z.enum(["analytics", "marketing", "cookies", "talent_pool", "ai_processing"]), version: z.string().max(20), granted: z.boolean() }), req.body);
+      const id = newId("cns");
+      await db.query("INSERT INTO identity.consents (id, user_id, kind, version, granted, ip) VALUES ($1,$2,$3,$4,$5,$6)", [id, principal.userId, input.kind, input.version, input.granted, clientIp(req.headers as any, req.ip) ?? null]);
+      reply.code(201);
+      return { id };
+    },
+  });
+
+  app.get("/v1/auth/dsar", {
+    schema: { tags: ["privacy"], summary: "My data subject requests" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      return { requests: await db.query("SELECT id, type, status, notes, created_at, completed_at FROM identity.dsar_requests WHERE user_id = $1 ORDER BY created_at DESC", [principal.userId]) };
+    },
+  });
+
+  app.post("/v1/auth/dsar", {
+    schema: { tags: ["privacy"], summary: "Create a data subject request" },
+    handler: async (req, reply) => {
+      const principal = await helpers.required(req);
+      const input = parse(z.object({ type: z.enum(["access", "erasure", "portability", "correction", "restriction"]), notes: z.string().max(2000).optional() }), req.body);
+      const id = newId("dsr");
+      await db.query("INSERT INTO identity.dsar_requests (id, user_id, type, notes) VALUES ($1,$2,$3,$4)", [id, principal.userId, input.type, input.notes ?? null]);
+      await audit(db, "identity", { actorId: principal.userId, action: "privacy.dsar_created", resourceType: "dsar", resourceId: id, requestId: req.id });
+      reply.code(201);
+      return { id, status: "open" };
+    },
+  });
+
+  app.get("/v1/admin/dsar", {
+    schema: { tags: ["admin"], summary: "Data subject requests" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "users.read");
+      return { requests: await db.query("SELECT d.id, d.user_id, d.type, d.status, d.notes, d.created_at, d.completed_at, u.email FROM identity.dsar_requests d LEFT JOIN identity.users u ON u.id = d.user_id ORDER BY d.created_at DESC LIMIT 100") };
+    },
+  });
+
+  app.post("/v1/admin/dsar/:id/complete", {
+    schema: { tags: ["admin"], summary: "Complete a data subject request" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "users.write");
+      const input = parse(z.object({ status: z.enum(["completed", "rejected"]), notes: z.string().max(1000).optional() }), req.body);
+      await db.query("UPDATE identity.dsar_requests SET status = $2, notes = COALESCE($3, notes), completed_at = now() WHERE id = $1", [(req.params as any).id, input.status, input.notes ?? null]);
+      return { updated: true };
+    },
+  });
+
   app.get("/v1/auth/terms-history", {
     schema: { tags: ["auth"], summary: "Terms acceptance history" },
     handler: async (req) => {
