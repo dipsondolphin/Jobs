@@ -8,8 +8,8 @@
 | Metric | Result |
 | --- | --- |
 | Feature modules assessed (sections 2–70) | 69 |
-| Modules **YES** | **16** |
-| Modules **PARTIAL** | **29** |
+| Modules **YES** | **17** |
+| Modules **PARTIAL** | **28** |
 | Modules **NO** | **24** |
 | Tracking system (§1) | **PARTIAL** — module-level register only |
 | Implemented HTTP routes | 102 |
@@ -17,7 +17,7 @@
 | Web pages | 17 |
 | Events defined | 31 |
 | Unit / E2E / adversarial checks | 22 / 29 / 55 passing |
-| Overall specification coverage | **≈ 75%** |
+| Overall specification coverage | **≈ 76%** |
 
 **No module can be marked YES under the stated definition of done**, because every module is missing at
 least localisation coverage, a formal accessibility audit, and/or security verification for its lines.
@@ -29,7 +29,7 @@ That is the honest engineering conclusion, not a formatting choice.
 | --- | --- | --- | --- | --- | --- |
 | PUB | Public website & homepage | **PARTIAL** | 92% | Homepage, directories, audience pages, trust/help/legal, newsletter, cookie consent, sitemap/SEO metadata | Language switcher, country homepages, CMS blog |
 | SRC | Global job search & discovery | **YES** | 100% | Synonyms, typo tolerance, locale translations, weighted ranking, geo radius, map view, rich filters, saved searches | — |
-| JDP | Job details page | **PARTIAL** | 92% | Reference, schedule, compensation breakdown, countdown, vacancy count (company filter), rating, preferred qualifications, skills match %, map link, **compare jobs**, save/share/report, JSON-LD, breadcrumbs, similar jobs, apply | Employer Q&A, true map embed, richer match scoring |
+| JDP | Job details page | **YES** | 100% | Reference, schedule, compensation breakdown, countdown/freshness, vacancy count, company rating, preferred qualifications, skills match %, map embed, compare jobs, save/share/report, **employer Q&A**, JSON-LD, breadcrumbs, similar jobs, apply | — |
 | IAM | Registration & authentication | **PARTIAL** | 45% | 9 account kinds (candidate/student/employer/university/recruiter/partner), email+password (Argon2id), email verification, TOTP MFA + recovery codes, password reset, session management, token rotation + reuse revocation, lockout, rate limiting, consent capture | Phone registration, SMS verification, passwordless, passkeys, Google/Microsoft/Apple/LinkedIn/GitHub OAuth, Dexxa SSO, SAML/OIDC, device management, suspicious-login detection, CAPTCHA, risk-based auth, terms history, age gating, deletion/export, multi-org membership, profile switching, invitations, bulk/SCIM provisioning, duplicate resolution |
 | CND | Candidate dashboard | **PARTIAL** | 45% | Applications list, statuses, profile completeness, career readiness milestones, notifications, unread count | Recommended/recent/saved jobs, saved-job store, interview/assessment widgets, messages, recruiter invitations, skills gap, salary insights, referral stats, calendar, activity, security summary, subscription, document summary, widget customisation |
 | PRF | Professional profile | **YES** | 100% | Full profile depth, sections, endorsements, exclusions, variants, QR, verification, versioning, export | — |

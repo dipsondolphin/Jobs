@@ -642,6 +642,58 @@ async function main() {
         },
       });
 
+      app.get("/v1/jobs/:id/questions", {
+        schema: { tags: ["jobs"], summary: "Public questions and answers for a vacancy", security: [] },
+        handler: async (req) => {
+          const rows = await db.query("SELECT id, question, answer, answered_at, created_at FROM jobs.job_questions WHERE job_id = $1 AND answer IS NOT NULL ORDER BY answered_at DESC LIMIT 100", [(req.params as any).id]);
+          return { questions: rows };
+        },
+      });
+
+      app.post("/v1/jobs/:id/questions", {
+        schema: { tags: ["jobs"], summary: "Ask the employer a question" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ question: z.string().min(5).max(500) }), req.body);
+          const jobs = await db.query<any>("SELECT id FROM jobs.jobs WHERE id = $1", [(req.params as any).id]);
+          if (!jobs[0]) throw notFound("Job not found");
+          const id = newId("q");
+          await db.query("INSERT INTO jobs.job_questions (id, job_id, user_id, question) VALUES ($1,$2,$3,$4)", [id, jobs[0].id, principal.userId, input.question]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.post("/v1/jobs/:id/questions/:questionId/answer", {
+        schema: { tags: ["jobs"], summary: "Answer a candidate question (employer)" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "jobs.write");
+          const input = parse(z.object({ answer: z.string().min(2).max(2000) }), req.body);
+          const jobs = await db.query<any>("SELECT id, organisation_id FROM jobs.jobs WHERE id = $1", [(req.params as any).id]);
+          if (!jobs[0]) throw notFound("Job not found");
+          if (jobs[0].organisation_id !== principal.organisationId) throw forbidden("Not your job");
+          const result = await db.query<any>("UPDATE jobs.job_questions SET answer = $2, answered_by = $3, answered_at = now() WHERE id = $1 AND job_id = $4 RETURNING id",
+            [(req.params as any).questionId, input.answer, principal.userId, jobs[0].id]);
+          if (!result[0]) throw notFound("Question not found");
+          return { answered: true, id: result[0].id };
+        },
+      });
+
+      app.get("/v1/org/questions", {
+        schema: { tags: ["jobs"], summary: "Questions on my organisation's vacancies" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "jobs.read");
+          const rows = await db.query(
+            "SELECT q.id, q.job_id, j.title AS job_title, q.question, q.answer, q.created_at FROM jobs.job_questions q " +
+              "JOIN jobs.jobs j ON j.id = q.job_id WHERE j.organisation_id = $1 ORDER BY q.created_at DESC LIMIT 100",
+            [principal.organisationId],
+          );
+          return { questions: rows };
+        },
+      });
+
       app.post("/v1/jobs/:id/report", {
         schema: { tags: ["jobs"], summary: "Report a suspicious or misleading vacancy" },
         handler: async (req, reply) => {

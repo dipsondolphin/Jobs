@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { ApplyPanel } from "@/components/jobs/ApplyPanel";
 import { JobActions } from "@/components/jobs/JobActions";
 import { CompareButton } from "@/components/jobs/CompareButton";
+import { AskQuestion } from "@/components/jobs/AskQuestion";
 import { JobCard } from "@/components/jobs/JobCard";
 import { apiGet, apiGetSafe } from "@/lib/api";
 import { getSession } from "@/lib/auth";
@@ -44,7 +45,7 @@ export default async function JobDetailPage({ params }: PageProps) {
   if (!job) notFound();
 
   const session = await getSession();
-  const [companyResult, related, myApplications, reviewsResult, vacancies] = await Promise.all([
+  const [companyResult, related, myApplications, reviewsResult, vacancies, questionsResult] = await Promise.all([
     apiGetSafe<{ organisation: Organisation }>("/employers/" + job.organisationId, { organisation: null as unknown as Organisation }),
     apiGetSafe<SearchResponse>("/search/jobs?q=" + encodeURIComponent(job.title.split(" ").slice(0, 2).join(" ")) + "&limit=4", {
       jobs: [], facets: { employmentType: [], arrangement: [], experienceLevel: [], country: [], industry: [] }, total: 0, nextCursor: null,
@@ -54,6 +55,7 @@ export default async function JobDetailPage({ params }: PageProps) {
     apiGetSafe<SearchResponse>("/search/jobs?company=" + encodeURIComponent(job.companyName) + "&limit=1", {
       jobs: [], facets: { employmentType: [], arrangement: [], experienceLevel: [], country: [], industry: [] }, total: 0, nextCursor: null,
     }),
+    apiGetSafe<{ questions: any[] }>("/jobs/" + job.id + "/questions", { questions: [] }),
   ]);
   const company = companyResult.organisation;
   const alreadyApplied = myApplications.applications.some((application) => application.job_id === job.id);
@@ -232,6 +234,25 @@ export default async function JobDetailPage({ params }: PageProps) {
             {missingSkills.length > 0 ? <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>Gaps: {missingSkills.join(", ")}</p> : <p className="mt-1 text-xs" style={{ color: "var(--color-success)" }}>No skill gaps detected.</p>}
           </div>
         ) : null}
+      <section className="card mt-6 p-6">
+        <h2 className="text-base font-semibold" style={{ color: "var(--text-primary)" }}>Questions & answers</h2>
+        {questionsResult.questions.length === 0 ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>No answered questions yet. Be the first to ask.</p> : (
+          <dl className="mt-3 space-y-3">
+            {questionsResult.questions.map((item: any) => (
+              <div key={item.id}>
+                <dt className="text-sm font-medium" style={{ color: "var(--text-primary)" }}>{item.question}</dt>
+                <dd className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>{item.answer}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <AskQuestion jobId={job.id} />
+      </section>
+      {job.locations[0] ? (
+        <section className="card mt-6 overflow-hidden">
+          <iframe title="Vacancy location map" src={"https://maps.google.com/maps?q=" + encodeURIComponent([job.locations[0].city, job.locations[0].country].filter(Boolean).join(", ")) + "&z=11&output=embed"} className="h-64 w-full border-0" loading="lazy" />
+        </section>
+      ) : null}
       </section>
     </div>
   );

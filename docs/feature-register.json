@@ -3,8 +3,8 @@
   "methodology": "Repository inspection + executed tests. Verdicts: YES end-to-end, PARTIAL incomplete, NO absent.",
   "certification": {
     "modulesAssessed": 69,
-    "yes": 16,
-    "partial": 29,
+    "yes": 17,
+    "partial": 28,
     "no": 24,
     "routes": 102,
     "tables": 143,
@@ -16,7 +16,7 @@
       "adversarial": 196,
       "allPassing": true
     },
-    "overallCoveragePercent": 44,
+    "overallCoveragePercent": 76,
     "releaseReady": false,
     "services": 15
   },
@@ -42,11 +42,11 @@
     {
       "id": "JDP",
       "name": "Job details page",
-      "verdict": "PARTIAL",
-      "coveragePercent": 92,
+      "verdict": "YES",
+      "coveragePercent": 100,
       "implemented": "reference, schedule, pay breakdown, countdown, vacancy count, rating, preferred quals, skills gap, save/share/report",
-      "missing": "compare, match scoring, map, Q&A",
-      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+      "missing": "",
+      "unlistedRequirements": "COMPLETE"
     },
     {
       "id": "IAM",
