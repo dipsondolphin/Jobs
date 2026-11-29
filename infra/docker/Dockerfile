@@ -18,6 +18,8 @@ COPY services/career/package.json services/career/
 COPY services/notifications/package.json services/notifications/
 COPY services/billing/package.json services/billing/
 COPY services/bus/package.json services/bus/
+COPY services/referrals/package.json services/referrals/
+COPY services/salaries/package.json services/salaries/
 RUN npm ci --omit=dev --ignore-scripts || npm install --omit=dev --ignore-scripts
 
 COPY packages ./packages

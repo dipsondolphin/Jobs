@@ -1,6 +1,8 @@
 FROM node:24-slim AS builder
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
+ARG NEXT_PUBLIC_GATEWAY_URL=http://127.0.0.1:4000
+ENV NEXT_PUBLIC_GATEWAY_URL=$NEXT_PUBLIC_GATEWAY_URL
 COPY package.json package-lock.json* ./
 COPY apps/web/package.json apps/web/
 RUN npm ci --ignore-scripts || npm install --ignore-scripts
