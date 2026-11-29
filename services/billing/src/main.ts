@@ -298,6 +298,70 @@ async function main() {
         },
       });
 
+      app.get("/v1/billing/pricing-rules", {
+        schema: { tags: ["pricing"], summary: "Pricing rules" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.write");
+          const country = String((req.query as any).country ?? "NG").toUpperCase();
+          return { rules: await db.query("SELECT * FROM billing.pricing_rules WHERE country = $1 ORDER BY code, version DESC", [country]) };
+        },
+      });
+
+      app.post("/v1/billing/pricing-rules", {
+        schema: { tags: ["pricing"], summary: "Create a draft pricing rule" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.write");
+          const input = parse(z.object({
+            country: z.string().length(2), code: z.string().min(2).max(40), name: z.string().min(2).max(120),
+            currency: z.string().length(3), amount: z.number().int().positive(), unit: z.string().max(20).default("job"),
+            segment: z.string().max(40).optional(), industry: z.string().max(60).optional(), category: z.string().max(60).optional(),
+            priority: z.number().int().min(0).max(100).default(0), stackable: z.boolean().default(false),
+            minAmount: z.number().int().positive().optional(), maxAmount: z.number().int().positive().optional(),
+          }), req.body);
+          const maxVersion = await db.query<{ v: number }>("SELECT COALESCE(max(version),0)::int AS v FROM billing.pricing_rules WHERE country = $1 AND code = $2", [input.country.toUpperCase(), input.code]);
+          const id = newId("prc");
+          await db.query("INSERT INTO billing.pricing_rules (id, country, code, name, currency, amount, unit, segment, industry, category, priority, stackable, min_amount, max_amount, version, approval_status, active) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'pending',false)",
+            [id, input.country.toUpperCase(), input.code, input.name, input.currency.toUpperCase(), input.amount, input.unit, input.segment ?? null, input.industry ?? null, input.category ?? null, input.priority, input.stackable, input.minAmount ?? null, input.maxAmount ?? null, (maxVersion[0]?.v ?? 0) + 1]);
+          reply.code(201);
+          return { id, approvalStatus: "pending" };
+        },
+      });
+
+      app.post("/v1/billing/pricing-rules/:id/decision", {
+        schema: { tags: ["pricing"], summary: "Approve or reject a pricing rule" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.write");
+          const input = parse(z.object({ approved: z.boolean() }), req.body);
+          await db.query("UPDATE billing.pricing_rules SET approval_status = $2, active = $2 = 'approved' WHERE id = $1", [(req.params as any).id, input.approved ? "approved" : "rejected"]);
+          return { approvalStatus: input.approved ? "approved" : "rejected" };
+        },
+      });
+
+      app.get("/v1/billing/fx-rates", {
+        schema: { tags: ["pricing"], summary: "FX rates" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.read");
+          return { rates: await db.query("SELECT base, quote, rate, source, effective_at FROM billing.fx_rates ORDER BY effective_at DESC LIMIT 100") };
+        },
+      });
+
+      app.post("/v1/billing/fx-rates", {
+        schema: { tags: ["pricing"], summary: "Set an FX rate" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.write");
+          const input = parse(z.object({ base: z.string().length(3), quote: z.string().length(3), rate: z.number().positive(), source: z.string().max(40).default("manual") }), req.body);
+          const id = newId("fx");
+          await db.query("INSERT INTO billing.fx_rates (id, base, quote, rate, source) VALUES ($1,$2,$3,$4,$5)", [id, input.base.toUpperCase(), input.quote.toUpperCase(), input.rate, input.source]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
       app.get("/v1/billing/invoices", {
         schema: { tags: ["billing"], summary: "Organisation invoices" },
         handler: async (req) => {
