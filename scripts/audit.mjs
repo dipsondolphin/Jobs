@@ -971,6 +971,14 @@ async function main() {
   const loginDeleted = await call("POST", "/auth/login", { email: privacyEmail, password: "Passw0rdStrong1!" });
   check("A213", "critical", "account deletion revokes access", deletedAccount.status === 200 && loginDeleted.status === 401, JSON.stringify({ delete: deletedAccount.status, login: loginDeleted.status }));
 
+  const magicEmail = "magic" + Date.now() + "@audit.test";
+  await call("POST", "/auth/register", { email: magicEmail, password: "Passw0rdStrong1!", fullName: "Magic Audit", kind: "candidate", country: "NG", locale: "en", acceptedTerms: true });
+  const magicRequest = await call("POST", "/auth/passwordless/request", { email: magicEmail });
+  const magicVerify = magicRequest.body?.devToken ? await call("POST", "/auth/passwordless/verify", { token: magicRequest.body.devToken }) : { status: 0 };
+  const magicReuse = magicRequest.body?.devToken ? await call("POST", "/auth/passwordless/verify", { token: magicRequest.body.devToken }) : { status: 0 };
+  check("A214", "high", "passwordless request issues a single-use link", magicRequest.status === 200 && Boolean(magicRequest.body?.devToken), magicRequest.status);
+  check("A215", "critical", "passwordless link signs in once", magicVerify.status === 200 && Boolean(magicVerify.body?.tokens?.accessToken) && magicReuse.status === 401, JSON.stringify({ verify: magicVerify.status, reuse: magicReuse.status }));
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

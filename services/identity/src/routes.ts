@@ -177,6 +177,35 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
     },
   });
 
+  app.post("/v1/auth/passwordless/request", {
+    schema: { tags: ["auth"], summary: "Request a passwordless sign-in link", security: [] },
+    config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+    handler: async (req) => {
+      const input = parse(z.object({ email: z.string().trim().email() }), req.body);
+      const rows = await db.query<any>("SELECT id FROM identity.users WHERE email_normalized = lower($1) AND status = 'active'", [input.email]);
+      if (rows[0]) {
+        const raw = randomToken(32);
+        await db.query("INSERT INTO identity.magic_links (id, user_id, token_hash, expires_at) VALUES ($1,$2,$3, now() + interval '15 minutes')",
+          [newId("ml"), rows[0].id, sha256(raw)]);
+        if (process.env.NODE_ENV !== "production") return { sent: true, devToken: raw };
+      }
+      return { sent: true };
+    },
+  });
+
+  app.post("/v1/auth/passwordless/verify", {
+    schema: { tags: ["auth"], summary: "Verify a passwordless sign-in token", security: [] },
+    handler: async (req) => {
+      const input = parse(z.object({ token: z.string().min(20).max(200) }), req.body);
+      const rows = await db.query<any>("SELECT * FROM identity.magic_links WHERE token_hash = $1", [sha256(input.token)]);
+      const link = rows[0];
+      if (!link || link.used_at || new Date(link.expires_at).getTime() < Date.now()) throw unauthorized("Invalid or expired sign-in link");
+      await db.query("UPDATE identity.magic_links SET used_at = now() WHERE id = $1", [link.id]);
+      const tokens = await auth.issueForUser(link.user_id, { ip: clientIp(req.headers as any, req.ip), userAgent: req.headers["user-agent"], requestId: req.id });
+      return { tokens };
+    },
+  });
+
   app.get("/v1/auth/sessions", {
     schema: { tags: ["auth"], summary: "List active sessions" },
     handler: async (req) => {
