@@ -461,6 +461,24 @@ app.post("/v1/events/:id/feedback", {
         },
       });
 
+      app.post("/v1/org/events/:id/remind", {
+        schema: { tags: ["events"], summary: "Send event reminders" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const ev = await db.query<any>("SELECT id, title, starts_at FROM career.events WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
+          if (!ev[0]) throw notFound("Event not found");
+          const registrations = await db.query<any>("SELECT user_id FROM career.event_registrations WHERE event_id = $1", [ev[0].id]);
+          const notificationsUrl = optionalEnv("NOTIFICATIONS_URL") ?? "http://127.0.0.1:4009";
+          const secret = optionalEnv("EVENT_SIGNING_SECRET") ?? "dev-only-secret";
+          let sent = 0;
+          for (const registration of registrations) {
+            const res = await fetch(notificationsUrl + "/v1/internal/notifications", { method: "POST", headers: { "content-type": "application/json", "x-internal-secret": secret }, body: JSON.stringify({ userId: registration.user_id, title: "Reminder: " + ev[0].title, body: "Your event starts " + new Date(ev[0].starts_at).toUTCString() }) }).catch(() => null);
+            if (res?.ok) sent += 1;
+          }
+          return { registrations: registrations.length, sent };
+        },
+      });
+
       app.post("/v1/events/:id/register", {
         schema: { tags: ["events"], summary: "Register for an event" },
         handler: async (req, reply) => {
