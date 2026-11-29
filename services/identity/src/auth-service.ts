@@ -73,7 +73,8 @@ export function createAuthService(db: Database, cfg: AuthConfig) {
         id: sessionId, userId: target.id, refreshHash: sha256("imp_" + randomToken(24)),
         userAgent: "impersonation", ip: undefined, mfaVerified: true, ttlSeconds,
       });
-      const claims = { ...(await claimsFor(target, sessionId, true)), act: actorId, impersonated: true };
+      const base = await claimsFor(target, sessionId, true);
+      const claims = { ...base, perms: base.perms.filter((permission: string) => permission.endsWith(".read")), act: actorId, impersonated: true, scope: "read_only" };
       const accessToken = await signAccessToken(
         { issuer: cfg.issuer, privateKeyPem: cfg.keys.privatePem, ttlSeconds },
         claims,

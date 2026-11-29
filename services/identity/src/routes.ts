@@ -294,6 +294,17 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
     },
   });
 
+  app.get("/v1/admin/access-reviews/:id", {
+    schema: { tags: ["admin"], summary: "Access review detail" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "admin.users");
+      const reviews = await db.query<any>("SELECT * FROM identity.access_reviews WHERE id = $1", [(req.params as any).id]);
+      if (!reviews[0]) throw notFound("Review not found");
+      return { review: reviews[0], items: await db.query("SELECT id, user_id, role, decision, decided_by, decided_at FROM identity.access_review_items WHERE review_id = $1 ORDER BY user_id", [reviews[0].id]) };
+    },
+  });
+
   app.post("/v1/admin/access-reviews/:id/items/:itemId/decide", {
     schema: { tags: ["admin"], summary: "Decide an access review item" },
     handler: async (req) => {

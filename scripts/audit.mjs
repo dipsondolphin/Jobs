@@ -882,6 +882,26 @@ async function main() {
   const erasureDone = erasure.body?.id ? await call("POST", "/org/erasure/" + erasure.body.id + "/complete", {}, atsToken) : { status: 0 };
   check("A188", "critical", "erasure workflow completes", erasure.status === 201 && erasureDone.status === 200, JSON.stringify({ request: erasure.status, done: erasureDone.status }).slice(0, 80));
 
+  // ── access governance
+  const govTarget = await register("candidate", "Governance Target");
+  const govRole = await call("POST", "/admin/custom-roles", { name: "Analyst " + stamp, permissions: ["analytics.read"] }, cfgToken);
+  check("A189", "high", "custom roles are created", govRole.status === 201, govRole.status);
+  const govAssign = govRole.body?.id ? await call("POST", "/admin/custom-roles/" + govRole.body.id + "/assign", { userId: govTarget.id }, cfgToken) : { status: 0 };
+  const govLogin = await call("POST", "/auth/login", { email: govTarget.email, password: govTarget.password });
+  const govClaims = govLogin.body?.tokens?.accessToken ? JSON.parse(Buffer.from(govLogin.body.tokens.accessToken.split(".")[1], "base64url").toString()) : {};
+  check("A190", "critical", "custom-role permissions reach the token", govAssign.status === 200 && (govClaims.perms ?? []).includes("analytics.read"), JSON.stringify(govClaims.perms ?? []).slice(0, 90));
+  const govPolicy = await call("POST", "/admin/abac-policies", { name: "Audit policy", effect: "allow", subjectRole: "*", action: "audit.action", resource: "audit.resource", condition: { country: "NG" } }, cfgToken);
+  const govAuthz = await call("POST", "/admin/authorize", { action: "audit.action", resource: "audit.resource", attributes: { country: "NG" } }, cfgToken);
+  check("A191", "high", "ABAC policy evaluates", govPolicy.status === 201 && govAuthz.status === 200 && govAuthz.body?.allowed === true, JSON.stringify(govAuthz.body).slice(0, 80));
+  const govReview = await call("POST", "/admin/access-reviews", { name: "Audit review " + stamp }, cfgToken);
+  const govDetail = govReview.body?.id ? await call("GET", "/admin/access-reviews/" + govReview.body.id, undefined, cfgToken) : { body: null };
+  const govItem = govDetail.body?.items?.[0];
+  const govDecision = govReview.body?.id && govItem ? await call("POST", "/admin/access-reviews/" + govReview.body.id + "/items/" + govItem.id + "/decide", { decision: "keep" }, cfgToken) : { status: 0 };
+  check("A192", "high", "access review decisions are recorded", govReview.status === 201 && (govDetail.body?.items?.length ?? 0) > 0 && govDecision.status === 200, JSON.stringify({ items: govDetail.body?.items?.length, decision: govDecision.status }).slice(0, 80));
+  const govImpersonate = await call("POST", "/admin/users/" + govTarget.id + "/impersonate", {}, cfgToken);
+  const govWrite = govImpersonate.body?.accessToken ? await call("POST", "/jobs", { title: "Impersonation write", description: "Attempting to write while impersonating a read-only administrator token.", employmentType: "full_time", arrangement: "remote", experienceLevel: "mid", locations: [{ country: "NG", city: "Lagos", isRemote: true }], skills: ["TypeScript"] }, govImpersonate.body.accessToken) : { status: 0 };
+  check("A193", "critical", "impersonation is read-only", govImpersonate.status === 201 && govWrite.status === 403, JSON.stringify({ impersonate: govImpersonate.status, write: govWrite.status }).slice(0, 80));
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");
