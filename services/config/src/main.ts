@@ -365,11 +365,21 @@ async function main() {
         handler: async (req) => {
           const principal = await helpers.required(req);
           const input = parse(z.object({ trigger: z.string().min(2).max(60), payload: z.record(z.any()).default({}) }), req.body);
-          const workflows = await db.query<any>("SELECT id FROM config.automation_workflows WHERE trigger = $1 AND active = true", [input.trigger]);
+          const workflows = await db.query<any>("SELECT id, actions FROM config.automation_workflows WHERE trigger = $1 AND active = true", [input.trigger]);
+          const notificationsUrl = optionalEnv("NOTIFICATIONS_URL") ?? "http://127.0.0.1:4009";
+          const secret = optionalEnv("EVENT_SIGNING_SECRET") ?? "dev-only-secret";
+          let executed = 0;
           for (const workflow of workflows) {
-            await db.query("INSERT INTO config.automation_runs (id, workflow_id, trigger, payload) VALUES ($1,$2,$3,$4::jsonb)", [newId("run"), workflow.id, input.trigger, JSON.stringify(input.payload)]);
+            let status = "simulated";
+            for (const action of workflow.actions ?? []) {
+              if (action?.type === "notify" && input.payload.userId) {
+                const res = await fetch(notificationsUrl + "/v1/internal/notifications", { method: "POST", headers: { "content-type": "application/json", "x-internal-secret": secret }, body: JSON.stringify({ userId: String(input.payload.userId), title: String(action.title ?? "Automation"), body: String(action.body ?? "Workflow triggered") }) }).catch(() => null);
+                if (res?.ok) { executed += 1; status = "executed"; }
+              }
+            }
+            await db.query("INSERT INTO config.automation_runs (id, workflow_id, trigger, payload, status) VALUES ($1,$2,$3,$4::jsonb,$5)", [newId("run"), workflow.id, input.trigger, JSON.stringify(input.payload), status]);
           }
-          return { matched: workflows.length, mode: "simulated" };
+          return { matched: workflows.length, executed, mode: "live" };
         },
       });
 

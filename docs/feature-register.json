@@ -412,7 +412,7 @@
       "id": "WFL",
       "name": "Workflow & business automation",
       "verdict": "NO",
-      "coveragePercent": 20,
+      "coveragePercent": 40,
       "implemented": "None",
       "missing": "Visual builder, triggers/conditions/actions/branching, approvals, notifications, tasks, integrations, delays/escalation, templates, versioning, simulation, history, retries, permissions, audit",
       "unlistedRequirements": "NO"
