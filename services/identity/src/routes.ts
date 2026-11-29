@@ -200,6 +200,26 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
     },
   });
 
+  app.post("/v1/internal/users/role", {
+    schema: { tags: ["internal"], summary: "Grant a role to an account (operations)", hide: true },
+    handler: async (req) => {
+      const secret = req.headers["x-internal-secret"];
+      if (typeof secret !== "string" || secret !== deps.internalSecret) throw badRequest("Missing internal credential");
+      const input = parse(z.object({ email: z.string().email().max(254), role: z.string().min(3).max(40) }), req.body);
+      const user = await repo.findUserByEmail(db, input.email.toLowerCase());
+      if (!user) throw badRequest("Account not found");
+      await db.query(
+        "INSERT INTO identity.user_roles (user_id, role, tenant_id) VALUES ($1,$2,$3) ON CONFLICT (user_id, role) DO NOTHING",
+        [user.id, input.role, user.tenant_id],
+      );
+      await audit(db, "identity", {
+        actorId: user.id, actorType: "system", action: "user.role_granted", resourceType: "user",
+        resourceId: user.id, requestId: req.id, metadata: { role: input.role },
+      });
+      return { ok: true, userId: user.id, role: input.role };
+    },
+  });
+
   app.patch("/v1/internal/users/:id/organisation", {
     schema: { tags: ["internal"], summary: "Attach an organisation to a user (employer service)", hide: true },
     handler: async (req) => {

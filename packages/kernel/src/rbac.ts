@@ -78,5 +78,8 @@ export function permissionsForRoles(roles: string[]): string[] {
     if (!perms) continue;
     for (const p of perms) set.add(p);
   }
+  // Expand the super-admin wildcard into explicit permissions so tokens and UIs
+  // can make positive checks without understanding the wildcard convention.
+  if (set.has("*")) return [...PERMISSIONS].sort();
   return [...set].sort();
 }

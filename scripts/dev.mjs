@@ -24,6 +24,7 @@ const SERVICES = [
   { name: "billing", port: 4010, entry: "services/billing/src/main.ts" },
   { name: "referrals", port: 4012, entry: "services/referrals/src/main.ts" },
   { name: "salaries", port: 4013, entry: "services/salaries/src/main.ts" },
+  { name: "config", port: 4014, entry: "services/config/src/main.ts" },
   { name: "bus", port: 4011, entry: "services/bus/src/main.ts" },
   { name: "gateway", port: 4000, entry: "services/gateway/src/main.ts" },
 ];

@@ -16,9 +16,9 @@
       "adversarial": 55,
       "allPassing": true
     },
-    "overallCoveragePercent": 40,
+    "overallCoveragePercent": 42,
     "releaseReady": false,
-    "services": 14
+    "services": 15
   },
   "modules": [
     {
@@ -430,18 +430,18 @@
       "id": "ADM",
       "name": "Administrative roles & access",
       "verdict": "PARTIAL",
-      "coveragePercent": 25,
-      "implemented": "18 roles, 35 permissions, RBAC enforcement, audit trail, delegation fields (schema), temporary privileges? (no)",
-      "missing": "21 named admin types wired to consoles, custom roles, permission groups/matrix UI, inheritance, ABAC, regional/department scoping, delegated admin UI, privileged approval, segregation of duties, access reviews, permission history, controlled impersonation, admin session monitoring, audit viewer",
+      "coveragePercent": 30,
+      "implemented": "18 roles, explicit permissions, RBAC, role grant tool, admin settings console",
+      "missing": "full admin consoles, custom roles, ABAC, access reviews, impersonation",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
     },
     {
       "id": "CFG",
       "name": "Central settings management",
       "verdict": "PARTIAL",
-      "coveragePercent": 15,
-      "implemented": "Env-based configuration, feature flags (env), per-country pricing rows, some policy fields",
-      "missing": "All 48 settings groups, scoped configuration (global/region/country/tenant/user), validation, effective dates, versioning, rollback, audit",
+      "coveragePercent": 55,
+      "implemented": "typed registry (35 keys), scoped layering, validation, version history, rollback, audit, event, admin console",
+      "missing": "all groups, effective dates, approvals, diff UI, runtime propagation",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
     },
     {

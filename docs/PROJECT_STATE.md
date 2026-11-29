@@ -22,6 +22,12 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## Central settings (2026-11-29)
+
+- Config service (port 4014): 35-key typed registry, global/country/tenant layering, validation, versioning, history, rollback, audit, `setting.changed`.
+- Admin console `/admin/settings` gated by `admin.config`; role grant tool for operations.
+- Verification: 73/73 adversarial, 29/29 E2E.
+
 ## Saved searches and alerts (2026-11-29)
 
 - Search service: saved searches CRUD, run-now, daily/weekly/instant scheduling, alert sweep, `job.alert.matched` event.

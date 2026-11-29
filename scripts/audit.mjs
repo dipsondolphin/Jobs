@@ -373,6 +373,25 @@ async function main() {
   const anonSaved = await call("POST", "/search/saved", { name: "anonymous" });
   check("A67", "high", "anonymous users cannot create saved searches", anonSaved.status === 401, anonSaved.status);
 
+  // ── central settings
+  const plainUser = await register("candidate", "Settings Non Admin");
+  const plainLogin = await call("POST", "/auth/login", { email: plainUser.email, password: plainUser.password });
+  const forbiddenRegistry = await call("GET", "/settings/registry", undefined, plainLogin.body.tokens.accessToken);
+  check("A68", "high", "non-administrators cannot read the settings catalogue", forbiddenRegistry.status === 403, forbiddenRegistry.status);
+  const adminUser = await register("candidate", "Settings Admin");
+  const { execFileSync } = await import("node:child_process");
+  execFileSync(process.execPath, ["scripts/grant-role.mjs", adminUser.email, "super_admin"], { encoding: "utf8" });
+  const adminLogin = await call("POST", "/auth/login", { email: adminUser.email, password: adminUser.password });
+  const adminToken = adminLogin.body?.tokens?.accessToken;
+  const registry = await call("GET", "/settings/registry", undefined, adminToken);
+  check("A69", "medium", "administrator reads the setting catalogue", registry.status === 200 && registry.body?.registry?.length > 20, registry.status);
+  const updated = await call("PUT", "/settings", { key: "jobs.default_expiry_days", scope: "global", value: 30 }, adminToken);
+  check("A70", "high", "setting update is versioned", updated.status === 200 && updated.body?.version >= 1, JSON.stringify(updated.body).slice(0, 120));
+  const history = await call("GET", "/settings/history?key=jobs.default_expiry_days", undefined, adminToken);
+  check("A71", "high", "setting history records versions", history.status === 200 && history.body?.history?.length >= 1, history.status);
+  const invalid = await call("PUT", "/settings", { key: "jobs.default_expiry_days", scope: "global", value: 999999 }, adminToken);
+  check("A72", "high", "invalid setting values are rejected", invalid.status === 422, invalid.status);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

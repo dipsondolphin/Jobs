@@ -42,7 +42,7 @@ permissions + validation + error handling + accessibility + audit + localisation
 | 31 | Public APIs and developer portal | **Partial** | Versioned APIs, OpenAPI per service and merged. SDK, playground planned |
 | 32 | Notifications and communication | **Partial** | In-app, email outbox, preferences. SMS, push, WhatsApp planned |
 | 33 | Partner and reseller management | **Planned** | — |
-| 34 | Administration and configuration | **Partial** | Roles, audit, feature flags via env. Config versioning UI planned |
+| 34 | Administration and configuration | **Partial** | Roles, audit, versioned settings service + /admin/settings console, role grant tool. Remaining settings groups and approvals |
 | 35 | Analytics and reporting | **Partial** | Recruitment metrics, platform status. Executive dashboards planned |
 | 36 | Optional AI gateway | **Planned (disabled by design)** | Interfaces reserved; no provider key. Platform fully functional without AI |
 | 37 | PWA and mobile optimisation | **Planned** | Responsive web shipped; manifest/service worker planned |

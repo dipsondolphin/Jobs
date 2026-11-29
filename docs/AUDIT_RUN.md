@@ -1,6 +1,6 @@
 # Automated audit run
 
-Executed: 2026-11-29T12:18:19.148Z
+Executed: 2026-11-29T12:28:37.054Z
 
 | ID | Severity | Check | Result | Detail |
 | --- | --- | --- | --- | --- |
@@ -56,7 +56,7 @@ Executed: 2026-11-29T12:18:19.148Z
 | A49 | low | security headers present | PASS | nosniff |
 | A50 | info | notification inbox works | PASS | 200 |
 | A55 | info | referral code issued | PASS | 200 |
-| A56 | high | referral attribution credits the referrer | PASS | {"code":"NTZPABKR","link":"http://localhost:3000/register?ref=NTZPABKR","invited":1,"signedUp":1,"completed":0,"points":10,"rules":{"signupPoints":10,"hirePoint |
+| A56 | high | referral attribution credits the referrer | PASS | {"code":"FQA82XGR","link":"http://localhost:3000/register?ref=FQA82XGR","invited":1,"signedUp":1,"completed":0,"points":10,"rules":{"signupPoints":10,"hirePoint |
 | A57 | high | self-referral is rejected at registration | PASS | 201 |
 | A58 | medium | salary submissions accepted | PASS | accepted 5 |
 | A59 | high | benchmark computes at or above the privacy threshold | PASS | {"suppressed":false,"sampleSize":5,"minimumSample":5,"currency":"NGN","period":"month","p25":725000,"median":750000,"p75":775000,"mean":750000,"min":700000,"max |
@@ -68,6 +68,11 @@ Executed: 2026-11-29T12:18:19.148Z
 | A65 | medium | saved searches are listed for the owner | PASS | 200 |
 | A66 | high | saved search runs and reports matches | PASS | 200 |
 | A67 | high | anonymous users cannot create saved searches | PASS | 401 |
+| A68 | high | non-administrators cannot read the settings catalogue | PASS | 403 |
+| A69 | medium | administrator reads the setting catalogue | PASS | 200 |
+| A70 | high | setting update is versioned | PASS | {"key":"jobs.default_expiry_days","version":2,"value":30} |
+| A71 | high | setting history records versions | PASS | 200 |
+| A72 | high | invalid setting values are rejected | PASS | 422 |
 | A51 | high | search path returns 503 when the service is down | PASS | 503 |
 | A52 | critical | job detail keeps serving while search is down | PASS | 200 |
 | A53 | medium | status page reports a partial outage | PASS | partial_outage |

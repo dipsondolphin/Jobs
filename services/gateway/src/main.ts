@@ -17,6 +17,7 @@ const SERVICES = {
   billing: { url: optionalEnv("BILLING_URL") ?? "http://127.0.0.1:4010", prefix: "/v1" },
   referrals: { url: optionalEnv("REFERRALS_URL") ?? "http://127.0.0.1:4012", prefix: "/v1" },
   salaries: { url: optionalEnv("SALARIES_URL") ?? "http://127.0.0.1:4013", prefix: "/v1" },
+  config: { url: optionalEnv("CONFIG_URL") ?? "http://127.0.0.1:4014", prefix: "/v1" },
 } as const;
 
 type ServiceName = keyof typeof SERVICES;
@@ -40,6 +41,7 @@ const ROUTES: Array<{ prefix: string; service: ServiceName; strip: string }> = [
   { prefix: "/api/v1/billing", service: "billing", strip: "/api/v1/billing" },
   { prefix: "/api/v1/referrals", service: "referrals", strip: "/api/v1/referrals" },
   { prefix: "/api/v1/salaries", service: "salaries", strip: "/api/v1/salaries" },
+  { prefix: "/api/v1/settings", service: "config", strip: "/api/v1/settings" },
 ];
 
 const HOP_BY_HOP = new Set(["host", "connection", "content-length", "accept-encoding", "transfer-encoding", "keep-alive"]);

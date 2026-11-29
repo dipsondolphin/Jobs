@@ -33,6 +33,7 @@ Every requirement line in these modules is unfulfilled.
 - CVB: profile-generated A4 PDF CV with classic/modern preview and authenticated download.
 - SRC: saved searches with CRUD, run-now, daily/weekly/instant alert scheduling and event emission.
 - NTF: job-alert notifications with match counts and deep links.
+- CFG: versioned settings service (35 keys), scoped layering, validation, rollback, admin console.
 
 ## 3b. Highest-value partials (product completion)
 

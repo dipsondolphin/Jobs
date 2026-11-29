@@ -25,6 +25,7 @@ x-service: &service
     BUS_URL: http://bus:4011
     REFERRALS_URL: http://referrals:4012
     SALARIES_URL: http://salaries:4013
+    CONFIG_URL: http://config:4014
     PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://192.168.100.81:3000}
     CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://192.168.100.81:3000}
     TRUST_FORWARDED_HEADERS: "false"
@@ -62,12 +63,13 @@ services:
   bus: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: bus } }, ports: ["4011:4011"] }
   referrals: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: referrals } }, ports: ["4012:4012"] }
   salaries: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: salaries } }, ports: ["4013:4013"] }
+  config: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: config } }, ports: ["4014:4014"] }
 
   gateway:
     <<: *service
     build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: gateway } }
     ports: ["4000:4000"]
-    depends_on: [identity, employers, jobs, search, candidates, ats, universities, career, notifications, billing, referrals, salaries, bus]
+    depends_on: [identity, employers, jobs, search, candidates, ats, universities, career, notifications, billing, referrals, salaries, config, bus]
 
   web:
     build:
