@@ -334,6 +334,41 @@ async function main() {
         },
       });
 
+      app.get("/v1/admin/automation/workflows", {
+        schema: { tags: ["automation"], summary: "Automation workflows" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "settings.write");
+          return { workflows: await db.query("SELECT id, name, trigger, conditions, actions, active, created_at FROM config.automation_workflows ORDER BY created_at DESC") };
+        },
+      });
+
+      app.post("/v1/admin/automation/workflows", {
+        schema: { tags: ["automation"], summary: "Create an automation workflow" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "settings.write");
+          const input = parse(z.object({ name: z.string().min(2).max(120), trigger: z.string().min(2).max(60), conditions: z.array(z.any()).max(20).default([]), actions: z.array(z.any()).max(20).default([]) }), req.body);
+          const id = newId("wfl");
+          await db.query("INSERT INTO config.automation_workflows (id, name, trigger, conditions, actions) VALUES ($1,$2,$3,$4::jsonb,$5::jsonb)", [id, input.name, input.trigger, JSON.stringify(input.conditions), JSON.stringify(input.actions)]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.post("/v1/automation/run", {
+        schema: { tags: ["automation"], summary: "Simulate workflows for a trigger" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ trigger: z.string().min(2).max(60), payload: z.record(z.any()).default({}) }), req.body);
+          const workflows = await db.query<any>("SELECT id FROM config.automation_workflows WHERE trigger = $1 AND active = true", [input.trigger]);
+          for (const workflow of workflows) {
+            await db.query("INSERT INTO config.automation_runs (id, workflow_id, trigger, payload) VALUES ($1,$2,$3,$4::jsonb)", [newId("run"), workflow.id, input.trigger, JSON.stringify(input.payload)]);
+          }
+          return { matched: workflows.length, mode: "simulated" };
+        },
+      });
+
       app.get("/v1/settings/registry", {
         schema: { tags: ["settings"], summary: "Setting catalogue with types, bounds and scopes" },
         handler: async (req) => {
