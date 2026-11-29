@@ -309,6 +309,17 @@ async function main() {
   }, 15 * 60_000);
   digestTimer.unref();
 
+  const slaBreachTimer = setInterval(async () => {
+    if (!backgroundWorkersEnabled()) return;
+    try {
+      await db.query(
+        "UPDATE notifications.support_tickets SET sla_breached_at = now(), escalated = true, priority = 'urgent', updated_at = now() " +
+          "WHERE status NOT IN ('resolved','closed') AND sla_breached_at IS NULL AND ((first_response_at IS NULL AND first_response_due < now()) OR resolve_due < now())",
+      );
+    } catch (err) { log.error({ err }, "sla breach sweep failed"); }
+  }, 60_000);
+  slaBreachTimer.unref();
+
   async function renderWithTemplate(key: string, base: Rendered, variables: Record<string, unknown>): Promise<Rendered> {
     const template = await templateFor(key);
     if (!template) return base;
@@ -407,7 +418,7 @@ async function main() {
         handler: async (req) => {
           const principal = await helpers.required(req);
           requirePermission(principal, "users.read");
-          return { tickets: await db.query("SELECT id, user_id, subject, category, status, created_at FROM notifications.support_tickets ORDER BY created_at DESC LIMIT 100") };
+          return { tickets: await db.query("SELECT id, user_id, subject, category, priority, status, assigned_to, escalated, created_at FROM notifications.support_tickets ORDER BY created_at DESC LIMIT 100") };
         },
       });
 
