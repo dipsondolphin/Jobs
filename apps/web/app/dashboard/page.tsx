@@ -9,6 +9,7 @@ import { MilestoneList } from "@/components/dashboard/MilestoneList";
 import { timeAgo } from "@/lib/format";
 import { SavedSearches } from "@/components/dashboard/SavedSearches";
 import { InvitationActions } from "@/components/dashboard/InvitationActions";
+import { DashboardCustomizer } from "@/components/dashboard/DashboardCustomizer";
 
 export const metadata: Metadata = { title: "Candidate dashboard" };
 export const dynamic = "force-dynamic";
@@ -34,6 +35,10 @@ export default async function DashboardPage() {
   ]);
   const topSkill = candidate.skills?.[0]?.skill ?? candidate.profile?.headline?.split(" ")[0];
   const recommendations = topSkill ? await apiGetSafe<{ jobs: any[] }>("/search/jobs?q=" + encodeURIComponent(topSkill) + "&limit=4", { jobs: [] }, { token }) : { jobs: [] };
+  const ownedSkills = new Set((candidate.skills ?? []).map((item: any) => String(item.skill).toLowerCase()));
+  const requestedSkills = new Set<string>();
+  for (const job of recommendations.jobs ?? []) for (const skill of job.skills ?? []) requestedSkills.add(skill);
+  const skillGaps = [...requestedSkills].filter((skill) => !ownedSkills.has(skill.toLowerCase())).slice(0, 6);
   const savedJobDetails = (await Promise.all(savedJobsResult.jobIds.slice(0, 4).map((jobId) => apiGetSafe<any>("/jobs/" + jobId, { job: null })))).map((result) => result.job).filter(Boolean);
   const salaryInsight = candidate.profile?.headline
     ? await apiGetSafe<any>("/salaries/benchmark?title=" + encodeURIComponent(candidate.profile.headline) + "&country=" + (candidate.profile.country ?? "NG"), { suppressed: true }, { token })
@@ -46,7 +51,8 @@ export default async function DashboardPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="eyebrow">Candidate workspace</p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>Welcome back, {session.user.email.split("@")[0]}</h1>
+          <div className="flex items-center gap-3"><h1 className="mt-1 text-2xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>Welcome back, {session.user.email.split("@")[0]}</h1>
+          <DashboardCustomizer /></div>
           <p className="text-sm" style={{ color: "var(--text-muted)" }}>{unread} unread notifications · {applications.applications.length} applications</p>
         </div>
         <div className="flex gap-2">
@@ -153,31 +159,31 @@ export default async function DashboardPage() {
         </aside>
       </div>
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        <section className="card p-5">
+        <section data-widget="interviews" className="card p-5">
           <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Upcoming interviews</h2>
           {interviews.interviews.length === 0 ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>No interviews scheduled.</p> : interviews.interviews.slice(0, 4).map((interview) => (
             <p key={interview.id} className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>{interview.job_title} · {new Date(interview.scheduled_at).toLocaleString("en-GB")}</p>
           ))}
         </section>
-        <section className="card p-5">
+        <section data-widget="assessments" className="card p-5">
           <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Assessments</h2>
           {assessments.assessments.length === 0 ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>No pending assessments.</p> : assessments.assessments.slice(0, 4).map((assessment) => (
             <p key={assessment.id} className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>{assessment.title} · {assessment.job_title}</p>
           ))}
         </section>
-        <section className="card p-5">
+        <section data-widget="messages" className="card p-5">
           <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Messages</h2>
           {threads.threads.length === 0 ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>No employer messages.</p> : threads.threads.slice(0, 4).map((thread) => (
             <p key={thread.thread_id} className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>{thread.job_title} · {thread.unread > 0 ? thread.unread + " unread" : "read"}</p>
           ))}
         </section>
-        <section className="card p-5 lg:col-span-2">
+        <section data-widget="saved" className="card p-5 lg:col-span-2">
           <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Saved jobs</h2>
           {savedJobDetails.length === 0 ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>Save jobs from any vacancy page.</p> : (
             <ul className="mt-2 space-y-2">{savedJobDetails.map((job: any) => <li key={job.id} className="text-sm"><Link className="link" href={"/jobs/" + job.id}>{job.title}</Link> <span style={{ color: "var(--text-muted)" }}>· {job.companyName}</span></li>)}</ul>
           )}
         </section>
-        <section className="card p-5">
+        <section data-widget="salary" className="card p-5">
           <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Salary insight</h2>
           {salaryInsight?.suppressed ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>Add a headline and more data to see market pay.</p> : (
             <p className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>Median {salaryInsight.median?.toLocaleString()} {salaryInsight.currency} · p75 {salaryInsight.p75?.toLocaleString()}</p>
@@ -185,13 +191,13 @@ export default async function DashboardPage() {
           <p className="mt-2 text-xs" style={{ color: "var(--text-muted)" }}>Referral code: {referrals.referral?.code ?? "—"}{referrals.referral?.conversions ? " · " + referrals.referral.conversions + " conversions" : ""}</p>
           <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>Passkeys: {passkeys.passkeys.length} · <Link className="link" href="/settings/security">manage security</Link></p>
         </section>
-        <section className="card p-5 lg:col-span-2">
+        <section data-widget="recommendations" className="card p-5 lg:col-span-2">
           <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Recommended jobs</h2>
           {recommendations.jobs.length === 0 ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>Add skills to unlock recommendations.</p> : (
             <ul className="mt-2 space-y-2">{recommendations.jobs.map((job: any) => <li key={job.id} className="text-sm"><Link className="link" href={"/jobs/" + job.id}>{job.title}</Link> <span style={{ color: "var(--text-muted)" }}>· {job.companyName} · {job.location?.city ?? job.location?.country ?? ""}</span></li>)}</ul>
           )}
         </section>
-        <section className="card p-5">
+        <section data-widget="invitations" className="card p-5">
           <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Invitations</h2>
           {invitations.invitations.length === 0 ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>No recruiter invitations.</p> : invitations.invitations.slice(0, 4).map((invitation) => (
             <div key={invitation.id} className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>
@@ -200,14 +206,32 @@ export default async function DashboardPage() {
             </div>
           ))}
         </section>
-        <section className="card p-5">
+        <section data-widget="documents" className="card p-5">
           <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Documents</h2>
           {(candidate.documents ?? []).length === 0 ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>Upload a CV in the document studio.</p> : (candidate.documents ?? []).slice(0, 4).map((document: any) => <p key={document.id} className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>{document.filename} · {document.kind}</p>)}
           <Link href="/cv" className="link mt-2 inline-block text-xs">Open document studio</Link>
         </section>
-        <section className="card p-5 lg:col-span-2">
+        <section data-widget="activity" className="card p-5 lg:col-span-2">
           <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Recent activity</h2>
           {notifications.notifications.length === 0 ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>No recent activity.</p> : notifications.notifications.slice(0, 5).map((item: any) => <p key={item.id} className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>{item.title}</p>)}
+        </section>
+        <section data-widget="skills" className="card p-5">
+          <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Skills gap</h2>
+          {skillGaps.length === 0 ? <p className="mt-2 text-sm" style={{ color: "var(--text-muted)" }}>Your profile covers the skills in the recommended roles.</p> : (
+            <ul className="mt-2 space-y-1 text-sm" style={{ color: "var(--text-secondary)" }}>{skillGaps.map((skill) => <li key={skill}>{skill}</li>)}</ul>
+          )}
+          <Link href="/profile" className="link mt-2 inline-block text-xs">Update skills</Link>
+        </section>
+        <section data-widget="subscription" className="card p-5">
+          <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Plan</h2>
+          <p className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>Free candidate plan</p>
+          <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>Unlimited applications and saved jobs.</p>
+          <Link href="/pricing" className="link mt-2 inline-block text-xs">See paid options</Link>
+        </section>
+        <section className="card p-5">
+          <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Calendar</h2>
+          <p className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>{interviews.interviews.length} upcoming interview{interviews.interviews.length === 1 ? "" : "s"}.</p>
+          <Link href="/dashboard/calendar" className="link mt-2 inline-block text-xs">Open calendar</Link>
         </section>
       </div>
     </div>

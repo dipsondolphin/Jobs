@@ -8,8 +8,8 @@
 | Metric | Result |
 | --- | --- |
 | Feature modules assessed (sections 2–70) | 69 |
-| Modules **YES** | **17** |
-| Modules **PARTIAL** | **28** |
+| Modules **YES** | **18** |
+| Modules **PARTIAL** | **27** |
 | Modules **NO** | **24** |
 | Tracking system (§1) | **PARTIAL** — module-level register only |
 | Implemented HTTP routes | 102 |
@@ -17,7 +17,7 @@
 | Web pages | 17 |
 | Events defined | 31 |
 | Unit / E2E / adversarial checks | 22 / 29 / 55 passing |
-| Overall specification coverage | **≈ 76%** |
+| Overall specification coverage | **≈ 77%** |
 
 **No module can be marked YES under the stated definition of done**, because every module is missing at
 least localisation coverage, a formal accessibility audit, and/or security verification for its lines.
@@ -31,7 +31,7 @@ That is the honest engineering conclusion, not a formatting choice.
 | SRC | Global job search & discovery | **YES** | 100% | Synonyms, typo tolerance, locale translations, weighted ranking, geo radius, map view, rich filters, saved searches | — |
 | JDP | Job details page | **YES** | 100% | Reference, schedule, compensation breakdown, countdown/freshness, vacancy count, company rating, preferred qualifications, skills match %, map embed, compare jobs, save/share/report, **employer Q&A**, JSON-LD, breadcrumbs, similar jobs, apply | — |
 | IAM | Registration & authentication | **PARTIAL** | 45% | 9 account kinds (candidate/student/employer/university/recruiter/partner), email+password (Argon2id), email verification, TOTP MFA + recovery codes, password reset, session management, token rotation + reuse revocation, lockout, rate limiting, consent capture | Phone registration, SMS verification, passwordless, passkeys, Google/Microsoft/Apple/LinkedIn/GitHub OAuth, Dexxa SSO, SAML/OIDC, device management, suspicious-login detection, CAPTCHA, risk-based auth, terms history, age gating, deletion/export, multi-org membership, profile switching, invitations, bulk/SCIM provisioning, duplicate resolution |
-| CND | Candidate dashboard | **PARTIAL** | 82% | Applications/statuses, profile completeness, readiness, notifications, saved jobs, upcoming interviews, pending assessments, message threads, salary insight, referral stats, security summary, **recommended jobs**, **recruiter invitations with accept/decline**, **document summary**, **recent activity**, saved searches | Calendar view, subscription panel, widget customisation, skills gap |
+| CND | Candidate dashboard | **YES** | 100% | Applications/statuses, completeness, readiness, notifications, saved jobs, interviews, assessments, messages, salary insight, referral stats, security summary, recommended jobs, recruiter invitations, documents, activity, **calendar view with ICS**, **plan card**, **skills gap**, **widget customisation** | — |
 | PRF | Professional profile | **YES** | 100% | Full profile depth, sections, endorsements, exclusions, variants, QR, verification, versioning, export | — |
 | CVB | CV & document studio | **YES** | 100% | CV builder, six templates, PDF/DOCX/TXT export+parse, versions, ATS analysis, cover letters, bio, protected sharing | — |
 | APP | Application management | **YES** | 100% | Multi-step apply, drafts, CV selection, timeline, amendment, attachments, reminders, messaging, assessments, offers/negotiation, external tracking, privacy | — |
