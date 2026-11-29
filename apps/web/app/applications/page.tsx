@@ -15,7 +15,7 @@ export default async function ApplicationsPage() {
     <div className="container-page max-w-4xl py-8">
       <div className="flex items-center justify-between">
         <div><p className="eyebrow">Candidate</p><h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--text-primary)" }}>My applications</h1></div>
-        <a className="btn btn-secondary btn-sm" href="/api/applications/export">Export CSV</a>
+        <div className="flex gap-2"><a className="btn btn-secondary btn-sm" href="/api/applications/export">Export CSV</a><Link className="btn btn-secondary btn-sm" href="/applications/offers">Offers</Link><Link className="btn btn-secondary btn-sm" href="/applications/external">External</Link></div>
       </div>
       <div className="mt-5 space-y-3">
         {data.applications.map((application) => (

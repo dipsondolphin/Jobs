@@ -861,7 +861,7 @@ async function main() {
         handler: async (req) => {
           const principal = await helpers.required(req);
           const offers = await db.query<any>(
-            "SELECT o.id, a.job_title, a.organisation_id, o.salary, o.currency, o.period, o.start_date, o.status, o.expires_at, o.notes " +
+            "SELECT o.id, o.application_id, a.job_title, a.organisation_id, o.salary, o.currency, o.period, o.start_date, o.status, o.expires_at, o.notes " +
               "FROM ats.offers o JOIN ats.applications a ON a.id = o.application_id WHERE a.candidate_id = $1 ORDER BY o.created_at DESC",
             [principal.userId],
           );

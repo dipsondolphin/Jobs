@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { apiGetSafe } from "@/lib/api";
 import { getSession } from "@/lib/auth";
+import { ApplicationWorkspace } from "@/components/applications/ApplicationWorkspace";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,7 @@ export default async function ApplicationTimelinePage({ params }: { params: Prom
           </ol>
         )}
       </section>
+      <ApplicationWorkspace applicationId={id} />
       {data.interviews?.length ? (
         <section className="card mt-4 p-5">
           <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Interviews</h2>
