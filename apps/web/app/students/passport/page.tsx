@@ -5,6 +5,7 @@ import { apiGetSafe } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { AchievementsManager } from "@/components/students/AchievementsManager";
 import { PassportPrivacy } from "@/components/students/PassportPrivacy";
+import { PassportActions } from "@/components/students/PassportActions";
 
 export const metadata: Metadata = { title: "Student career passport", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -29,6 +30,7 @@ export default async function StudentPassportPage() {
         <div className="card p-4"><p className="text-xs" style={{ color: "var(--text-muted)" }}>Verification</p><p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>{verification.verification?.status ?? "not requested"}</p></div>
       </div>
       <AchievementsManager />
+      <PassportActions />
       <PassportPrivacy initialVisibility={passport.passport?.visibility ?? "private"} shareToken={passport.passport?.share_token} />
       <section className="card mt-5 p-5">
         <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Roadmap</h2>

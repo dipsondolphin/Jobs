@@ -17,3 +17,6 @@ export * from "./consumer.ts";
 export * from "./storage.ts";
 
 export * from "./workers.ts";
+
+export { buildCvPdf } from "./pdf.ts";
+export type { CvLine, CvOptions } from "./pdf.ts";

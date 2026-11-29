@@ -1,4 +1,5 @@
 import QRCode from "qrcode";
+import { buildCvPdf, type CvLine } from "@dexxa/kernel";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { z } from "zod";
@@ -278,6 +279,39 @@ async function main() {
           const svg = await QRCode.toString(base + "/passport/" + token, { type: "svg", margin: 1, width: 240 });
           reply.type("image/svg+xml").header("cache-control", "no-store");
           return svg;
+        },
+      });
+
+      app.get("/v1/career/passport.pdf", {
+        schema: { tags: ["career"], summary: "Download my career passport as PDF" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const passport = (await db.query<any>("SELECT * FROM career.passports WHERE user_id = $1", [principal.userId]))[0] ?? {};
+          const milestones = await db.query<any>("SELECT label, status FROM career.milestones WHERE user_id = $1 ORDER BY weight DESC", [principal.userId]);
+          const achievements = await db.query<any>("SELECT kind, title, organisation, year FROM career.achievements WHERE user_id = $1 ORDER BY year DESC NULLS LAST", [principal.userId]);
+          const lines: CvLine[] = [
+            { text: "Career Passport", size: 22, bold: true },
+            { text: passport.institution_name ?? "Student", size: 12, gap: 4 },
+            { text: (passport.programme ?? "") + (passport.level ? " · Level " + passport.level : ""), size: 10, gap: 2 },
+            { text: passport.expected_graduation ? "Expected graduation: " + new Date(passport.expected_graduation).toLocaleDateString("en-GB") : "", size: 10, gap: 2 },
+            { text: "Readiness: " + (passport.readiness ?? 0) + "%", size: 10, gap: 10, rule: true },
+            { text: "Milestones", size: 14, bold: true, gap: 8 },
+            ...milestones.map((milestone: any) => ({ text: "- " + milestone.label + " (" + milestone.status + ")", size: 10, gap: 2 })),
+            { text: "Projects and experience", size: 14, bold: true, gap: 10 },
+            ...(achievements.length ? achievements.map((item: any) => ({ text: "- " + item.title + (item.organisation ? " · " + item.organisation : "") + (item.year ? " (" + item.year + ")" : ""), size: 10, gap: 2 })) : [{ text: "No achievements added yet.", size: 10, gap: 2 }]),
+          ];
+          reply.header("content-type", "application/pdf").header("content-disposition", 'attachment; filename="career-passport.pdf"');
+          return reply.send(buildCvPdf(lines));
+        },
+      });
+
+      app.post("/v1/career/graduate", {
+        schema: { tags: ["career"], summary: "Transition from student to alumnus" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          await ensurePassport(principal.userId);
+          await db.query("UPDATE career.passports SET level = 'alumni', alumni = true, graduated_at = COALESCE(graduated_at, now()) WHERE user_id = $1", [principal.userId]);
+          return { alumni: true, graduatedAt: new Date().toISOString() };
         },
       });
 

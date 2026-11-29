@@ -106,7 +106,7 @@
       "id": "STU",
       "name": "Student career passport",
       "verdict": "PARTIAL",
-      "coveragePercent": 78,
+      "coveragePercent": 88,
       "implemented": "Student registration, passport, readiness milestones, sharing token, public passport endpoint, programme/level/expected graduation, career plan API, institution selection fields",
       "missing": "Academic email/ID verification, graduation countdown, achievements, grades, projects/publications, extracurriculars, internships/industrial training, skills passport, assessments, roadmap UI, reminders, QR, verification, downloadable PDF, privacy UI, graduation transition, alumni, lifetime history",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
