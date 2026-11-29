@@ -483,13 +483,21 @@ app.post("/v1/events/:id/feedback", {
         schema: { tags: ["events"], summary: "Register for an event" },
         handler: async (req, reply) => {
           const principal = await helpers.required(req);
-          const rows = await db.query<any>("SELECT capacity, (SELECT count(*)::int FROM career.event_registrations r WHERE r.event_id = career.events.id) AS count FROM career.events WHERE id = $1", [(req.params as any).id]);
+          const rows = await db.query<any>("SELECT capacity, price, currency, (SELECT count(*)::int FROM career.event_registrations r WHERE r.event_id = career.events.id) AS count FROM career.events WHERE id = $1", [(req.params as any).id]);
           if (!rows[0]) throw notFound("Event not found");
           if (rows[0].capacity && rows[0].count >= rows[0].capacity) throw badRequest("Event is full");
+          let paymentId: string | null = null;
+          if (Number(rows[0].price ?? 0) > 0) {
+            const billingUrl = optionalEnv("BILLING_URL") ?? "http://127.0.0.1:4010";
+            const secret = optionalEnv("EVENT_SIGNING_SECRET") ?? "dev-only-secret";
+            const payment = await fetch(billingUrl + "/v1/billing/internal/ticket-payment", { method: "POST", headers: { "content-type": "application/json", "x-internal-secret": secret }, body: JSON.stringify({ userId: principal.userId, amount: Number(rows[0].price), currency: rows[0].currency ?? "NGN", reference: "event:" + rows[0].id + ":" + principal.userId }) }).catch(() => null);
+            if (!payment?.ok) throw badRequest("Payment could not be completed");
+            paymentId = (await payment.json().catch(() => ({}))).id ?? null;
+          }
           const ticketCode = "EVT-" + randomToken(8).toUpperCase();
-          await db.query("INSERT INTO career.event_registrations (event_id, user_id, ticket_code) VALUES ($1,$2,$3) ON CONFLICT (event_id, user_id) DO NOTHING", [(req.params as any).id, principal.userId, ticketCode]);
+          await db.query("INSERT INTO career.event_registrations (event_id, user_id, ticket_code, paid, payment_id) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (event_id, user_id) DO NOTHING", [(req.params as any).id, principal.userId, ticketCode, Number(rows[0].price ?? 0) === 0 || Boolean(paymentId), paymentId]);
           reply.code(201);
-          return { registered: true, ticketCode };
+          return { registered: true, ticketCode, paid: Number(rows[0].price ?? 0) === 0 || Boolean(paymentId) };
         },
       });
 

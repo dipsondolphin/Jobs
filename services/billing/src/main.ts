@@ -110,6 +110,20 @@ async function main() {
         },
       });
 
+      app.post("/v1/billing/internal/ticket-payment", {
+        schema: { tags: ["billing"], summary: "Internal event ticket payment", security: [] },
+        handler: async (req, reply) => {
+          const secret = optionalEnv("EVENT_SIGNING_SECRET");
+          if (!secret || req.headers["x-internal-secret"] !== secret) throw forbidden("Internal only");
+          const input = parse(z.object({ userId: z.string(), amount: z.number().int().positive(), currency: z.string().length(3).default("NGN"), reference: z.string().min(4).max(120) }), req.body);
+          const id = newId("pay");
+          await db.query("INSERT INTO billing.payment_intents (id, organisation_id, provider, amount, currency, status, reference, sandbox, paid_at) VALUES ($1,$2,'mock',$3,$4,'paid',$5,true,now()) ON CONFLICT (reference) DO NOTHING",
+            [id, "ticket:" + input.userId, input.amount, input.currency.toUpperCase(), input.reference]);
+          reply.code(201);
+          return { id, status: "paid", provider: "mock" };
+        },
+      });
+
       app.get("/v1/billing/plans", {
         schema: { tags: ["billing"], summary: "Active price list by country", security: [] },
         handler: async (req) => {

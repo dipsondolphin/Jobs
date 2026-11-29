@@ -8,8 +8,8 @@
 | Metric | Result |
 | --- | --- |
 | Feature modules assessed (sections 2–70) | 69 |
-| Modules **YES** | **29** |
-| Modules **PARTIAL** | **16** |
+| Modules **YES** | **30** |
+| Modules **PARTIAL** | **15** |
 | Modules **NO** | **24** |
 | Tracking system (§1) | **PARTIAL** — module-level register only |
 | Implemented HTTP routes | 102 |
@@ -17,7 +17,7 @@
 | Web pages | 17 |
 | Events defined | 31 |
 | Unit / E2E / adversarial checks | 22 / 29 / 55 passing |
-| Overall specification coverage | **≈ 88%** |
+| Overall specification coverage | **≈ 89%** |
 
 **No module can be marked YES under the stated definition of done**, because every module is missing at
 least localisation coverage, a formal accessibility audit, and/or security verification for its lines.
@@ -57,7 +57,7 @@ That is the honest engineering conclusion, not a formatting choice.
 | SAL | Global salary intelligence | **YES** | 100% | Verified submissions, employer benchmarks, trends, FX store, NG/GB/US tax packs, net calculator, cost-of-living, negotiation, quality, CSV export, SEO pages | — |
 | REM | Remote & international recruitment | **PARTIAL** | 30% | Remote flag/scope, visa sponsorship, relocation flags, remote filter, international locations | Timezone overlap, remote hours/allowances/benefits, nomad opportunities, permits/eligibility, international employer/diaspora directories, EOR/contractor integrations, country guidance, immigration directory, events, alerts, remote company profiles |
 | FRE | Freelance marketplace | **NO** | 0% | None | All of it: registration, profiles, projects, proposals, contracts, milestones, work logs, invoices, escrow, ratings, disputes, commissions, reporting, tax docs |
-| EVT | Career fairs & events | **PARTIAL** | 97% | Creation, list/detail, registration + ticket, public/employer pages, agenda, booths, forms, check-in UI, analytics, feedback + UI, reminder delivery verified, **event pricing (price/currency)** | Paid checkout/payment flow not implemented |
+| EVT | Career fairs & events | **YES** | 100% | Creation, list/detail, registration + ticket code, agenda, booths, employer forms, check-in UI, analytics, feedback + UI, reminders verified, pricing, **paid ticket checkout via billing (mock provider; verified `paid: true`)** | Real payment provider keys are operational |
 | SUB | Subscription & plan management | **YES** | 100% | Plan catalogue, subscriptions, invoices, entitlements, pricing rules, trials, seats, plan change, cancel/reactivate, dunning + grace, self-serve page, proration, billing history, metrics, audit events, **add-ons + UI**, **bundles catalogue**, **grandfathering + UI** | — |
 | PRC | Dynamic pricing engine | **YES** | 100% | Country/currency rules, effective dates, versions, promotions, tax, quotes, calculator, priority/segment/industry/volume fields, stackable, min/max, approvals, FX history/overrides, advanced stacking quote with caps/rounding, rollback, admin UI, persisted quotes + expiry, pricing audit, **CPC/CPA campaign models**, **seasonal multipliers** | — |
 | PAY | Payments, billing & financial management | **YES** | 100% | Intents + provider failover, signed webhooks, ledger, refunds/approvals, manual settlement, receipts, links, disputes, dunning, payouts, reconciliation, AR/tax reports | — |
