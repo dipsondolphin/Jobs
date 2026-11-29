@@ -23,6 +23,8 @@ export interface RouteDeps {
   keys: SigningKeys;
   verifier: Parameters<typeof authHelpers>[0];
   internalSecret: string;
+  keyHistory?: Array<Record<string, unknown>>;
+  rotateKeys?: () => Promise<string>;
 }
 
 export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Promise<void> {
@@ -31,7 +33,7 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
 
   app.get("/.well-known/jwks.json", {
     schema: { tags: ["system"], summary: "JSON Web Key Set used to verify access tokens" },
-    handler: async () => ({ keys: [deps.keys.jwk] }),
+    handler: async () => ({ keys: [deps.keys.jwk, ...(deps.keyHistory ?? [])] }),
   });
 
   app.post("/v1/auth/register", {
@@ -344,6 +346,18 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
       requirePermission(principal, "admin.users");
       await db.query("UPDATE identity.impersonation_sessions SET ended_at = now() WHERE id = $1", [(req.params as any).id]);
       return { ended: true };
+    },
+  });
+
+  app.post("/v1/admin/keys/rotate", {
+    schema: { tags: ["admin"], summary: "Rotate the JWT signing key" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "admin.config");
+      if (!deps.rotateKeys) throw badRequest("Key rotation is not configured");
+      const kid = await deps.rotateKeys();
+      await audit(db, "identity", { actorId: principal.userId, action: "admin.signing_key_rotated", resourceType: "key", resourceId: kid, requestId: req.id });
+      return { rotated: true, kid };
     },
   });
 

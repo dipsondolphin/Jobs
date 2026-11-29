@@ -4,7 +4,8 @@ import {
   authHelpers, createDatabase, createService, createTokenVerifier, loadDotEnv,
   optionalEnv, runMigrations, startOutboxPublisher, sharedTablesSQL, envInt, createLogger,
 } from "@dexxa/kernel";
-import { loadSigningKeys } from "./keys.ts";
+import { loadSigningKeys, generateSigningKeys, type SigningKeys } from "./keys.ts";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createAuthService } from "./auth-service.ts";
 import { registerRoutes } from "./routes.ts";
 
@@ -24,6 +25,17 @@ async function main() {
   await db.exec(sharedTablesSQL("identity"));
 
   const keys = await loadSigningKeys();
+  const historyPath = path.resolve("var", "keys", "jwks-history.json");
+  let keyHistory: Array<Record<string, unknown>> = [];
+  try { keyHistory = existsSync(historyPath) ? JSON.parse(readFileSync(historyPath, "utf8")) : []; } catch { keyHistory = []; }
+  const persistHistory = () => { try { writeFileSync(historyPath, JSON.stringify(keyHistory), { mode: 0o600 }); } catch { /* ignore */ } };
+  async function rotateKeys(): Promise<string> {
+    keyHistory.push({ ...keys.jwk });
+    persistHistory();
+    const next: SigningKeys = await generateSigningKeys("dexxa-identity-" + Date.now());
+    Object.assign(keys, next);
+    return next.kid;
+  }
   const auth = createAuthService(db, {
     issuer,
     accessTtlSeconds: accessTtl,
@@ -33,7 +45,7 @@ async function main() {
     internalSecret,
   });
 
-  const verifier = createTokenVerifier({ issuer, publicKeyPem: keys.publicPem });
+  const verifier = createTokenVerifier({ issuer, publicKeyPem: keys.publicPem, jwksUrl: issuer + "/.well-known/jwks.json" });
   const busUrl = optionalEnv("BUS_URL") ?? "http://127.0.0.1:4011";
   const publisher = startOutboxPublisher({
     db, schema: "identity", service: "identity", busUrl, secret: internalSecret,
@@ -44,7 +56,7 @@ async function main() {
     version: "1.0.0",
     port: PORT,
     description: "Account lifecycle, authentication, sessions, MFA, tenancy and role assignment.",
-    register: async (app) => registerRoutes(app, { auth, db, keys, verifier, internalSecret }),
+    register: async (app) => registerRoutes(app, { auth, db, keys, verifier, internalSecret, keyHistory, rotateKeys }),
     checks: [{ name: "database", check: () => db.ping() }],
     onShutdown: async () => {
       publisher.stop();

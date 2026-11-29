@@ -58,3 +58,17 @@ export async function loadSigningKeys(): Promise<SigningKeys> {
   cached = { privatePem, publicPem, kid: jwk.kid as string, jwk };
   return cached;
 }
+
+export async function generateSigningKeys(kid: string): Promise<SigningKeys> {
+  const pair = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  });
+  const keyObject = createPublicKey(pair.publicKey);
+  const jwk = (await exportJWK(keyObject)) as Record<string, unknown>;
+  jwk.use = "sig";
+  jwk.alg = "RS256";
+  jwk.kid = kid;
+  return { privatePem: pair.privateKey, publicPem: pair.publicKey, kid, jwk };
+}
