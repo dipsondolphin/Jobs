@@ -5,7 +5,7 @@ import { backgroundWorkersEnabled } from "@dexxa/kernel";
 import {
   audit, authHelpers, createDatabase, createService, createTokenVerifier, emitEvent, envInt,
   loadDotEnv, newId, notFound, optionalEnv, parse, registerInbox, requirePermission,
-  runMigrations, sharedTablesSQL, startOutboxPublisher, createLogger, forbidden, unprocessable,
+  runMigrations, sharedTablesSQL, startOutboxPublisher, createLogger, badRequest, forbidden, unprocessable,
 } from "@dexxa/kernel";
 
 loadDotEnv();

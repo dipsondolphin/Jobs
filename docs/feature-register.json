@@ -403,7 +403,7 @@
       "id": "AIG",
       "name": "AI gateway & automation",
       "verdict": "NO",
-      "coveragePercent": 50,
+      "coveragePercent": 55,
       "implemented": "None — by design; platform has no AI dependency",
       "missing": "All of it: providers, activation, models, failover, prompts/versioning, quotas/budgets/caching, cost monitoring, use-cases, redaction, injection protection, consent, explanations, human review, bias testing, audit, kill switch",
       "unlistedRequirements": "NO"
