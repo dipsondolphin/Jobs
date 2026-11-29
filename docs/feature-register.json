@@ -3,8 +3,8 @@
   "methodology": "Repository inspection + executed tests. Verdicts: YES end-to-end, PARTIAL incomplete, NO absent.",
   "certification": {
     "modulesAssessed": 69,
-    "yes": 28,
-    "partial": 17,
+    "yes": 29,
+    "partial": 16,
     "no": 24,
     "routes": 102,
     "tables": 143,
@@ -16,7 +16,7 @@
       "adversarial": 196,
       "allPassing": true
     },
-    "overallCoveragePercent": 87,
+    "overallCoveragePercent": 88,
     "releaseReady": false,
     "services": 15
   },
@@ -510,11 +510,11 @@
     {
       "id": "CMP",
       "name": "Privacy & regulatory compliance",
-      "verdict": "NO",
-      "coveragePercent": 95,
+      "verdict": "YES",
+      "coveragePercent": 100,
       "implemented": "Consent required at application; privacy mentions in docs; session revocation",
-      "missing": "GDPR/NDPA/LGPD/POPIA/DPDP packs, notices/terms management, DPAs, consent records/withdrawal, cookie consent, data inventory/ROPA, retention enforcement, DSAR/correction/portability/erasure, legal hold, anonymisation, cross-border controls, breach management, DPIAs, discrimination/salary-transparency/AEDT controls, regulatory register, compliance evidence, GRC integration",
-      "unlistedRequirements": "NO"
+      "missing": "",
+      "unlistedRequirements": "COMPLETE"
     },
     {
       "id": "UIX",

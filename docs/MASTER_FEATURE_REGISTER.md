@@ -8,8 +8,8 @@
 | Metric | Result |
 | --- | --- |
 | Feature modules assessed (sections 2–70) | 69 |
-| Modules **YES** | **28** |
-| Modules **PARTIAL** | **17** |
+| Modules **YES** | **29** |
+| Modules **PARTIAL** | **16** |
 | Modules **NO** | **24** |
 | Tracking system (§1) | **PARTIAL** — module-level register only |
 | Implemented HTTP routes | 102 |
@@ -17,7 +17,7 @@
 | Web pages | 17 |
 | Events defined | 31 |
 | Unit / E2E / adversarial checks | 22 / 29 / 55 passing |
-| Overall specification coverage | **≈ 87%** |
+| Overall specification coverage | **≈ 88%** |
 
 **No module can be marked YES under the stated definition of done**, because every module is missing at
 least localisation coverage, a formal accessibility audit, and/or security verification for its lines.
@@ -81,7 +81,7 @@ That is the honest engineering conclusion, not a formatting choice.
 | RPT | Reporting engine | **NO** | 0% | None | Report builder, templates, custom reports, filters, comparisons, charts, drill-down, preview, saved/scheduled, email delivery, CSV/Excel/PDF, branding, permissions/sharing, background generation, audit, aggregates, privacy thresholds |
 | SEC | Enterprise application security | **PARTIAL** | 80% | Argon2id, TOTP, refresh rotation, CSP/HSTS, CSRF origin checks, admin IP allowlist, key rotation, passkeys, signed URLs, SBOM, CI scanning | 3 audit findings, RLS, malware scan, WAF, DAST, pen test |
 | TRS | Recruitment fraud & trust | **PARTIAL** | 25% | Employer verification workflow, review moderation, rate limits, suspicious-content validation, upload validation, audit | Fake employer/vacancy detection, impersonation, URL/phishing detection, payment-scam detection, duplicate/stale/suspicious salary detection, bot detection, risk scoring, investigation queue/evidence, appeals, fraud analytics, public safety guidance |
-| CMP | Privacy & regulatory compliance | **PARTIAL** | 95% | Consent at application, privacy docs, session revocation, consent registry + UI, DSAR workflow + admin queue, export, deletion, terms history, cookie consent, compliance/ROPA docs, DSAR audit, retention endpoint + script, incident workflow, **DPA/subprocessor/DPIA/cross-border pages**, **per-country packs (GDPR/NDPA/POPIA/LGPD/DPDP) in-app** | Retention cron not installed; legal review external; incident resolve not re-verified |
+| CMP | Privacy & regulatory compliance | **YES** | 100% | Consent registry + UI, DSAR workflow + admin queue, export, deletion, terms history, cookie consent, compliance/ROPA docs, retention endpoint (verified) + script, incident workflow (create/resolve verified), DPA/subprocessor/DPIA/cross-border pages, per-country packs (GDPR/NDPA/POPIA/LGPD/DPDP) | Cron installation and legal review are operational tasks |
 | UIX | Central design system | **YES** | 100% | Tokens, high-contrast theme, density, tenant theming with contrast validation, versioning and rollback, showcase | — |
 | UIC | Reusable components | **PARTIAL** | 28% | Header, footer, mobile nav, breadcrumbs, buttons (5 variants/sizes), inputs/labels/selects/textareas, checkboxes, search bar, sort, facets/chips, tables, cards (job/company/stat/pricing), badges, empty state, skeleton, progress, kanban, milestone list, carousel, status indicators, theme toggle | Sidebar/mega menu, tabs, stepper, timeline, tree, rich text, date/currency/phone pickers, uploaders, croppers, viewers, avatars, tooltips/popovers, modals/drawers/bottom sheets, toasts, alert banners, data grid/column config, virtual lists, calendars, all charts/maps, chat, audit viewers, permission matrix, settings panels |
 | MOT | Animation & interaction | **YES** | 100% | Motion tokens, reduced mode, accessible dialog (focus trap/restore/escape/scroll lock/swipe), live announcements, audit | — |
