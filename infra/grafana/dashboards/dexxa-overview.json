@@ -108,6 +108,36 @@
           "expr": "probe_success"
         }
       ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Bus request rate",
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(dexxa_http_requests_total{service=\"bus\"}[5m]))"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Bus / notifications 5xx",
+      "gridPos": {
+        "x": 12,
+        "y": 31,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(dexxa_http_requests_total{service=~\"bus|notifications\",status=~\"5..\"}[5m])) by (service)"
+        }
+      ]
     }
   ]
 }

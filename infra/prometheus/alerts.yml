@@ -35,3 +35,15 @@ groups:
         for: 3m
         labels: { severity: critical }
         annotations: { summary: "Endpoint probe failing: {{ $labels.instance }}" }
+  - name: dexxa-queue
+    rules:
+      - alert: BusErrorRate
+        expr: sum(rate(dexxa_http_requests_total{service="bus",status=~"5.."}[5m])) > 0.01
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Event bus 5xx rate elevated" }
+      - alert: NotificationFailures
+        expr: sum(rate(dexxa_http_requests_total{service="notifications",status=~"5.."}[5m])) > 0.05
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "Notification delivery 5xx rate elevated" }
