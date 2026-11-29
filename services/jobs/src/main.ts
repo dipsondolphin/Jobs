@@ -667,9 +667,10 @@ async function main() {
           await db.transaction(async (tx) => {
             await tx.query("UPDATE jobs.jobs SET status = 'published', published_at = now(), updated_at = now() WHERE id = $1", [id]);
             const fresh = await tx.query<any>("SELECT * FROM jobs.jobs WHERE id = $1", [id]);
+            const translations = await tx.query<any>("SELECT locale, title, summary, description, requirements FROM jobs.job_translations WHERE job_id = $1", [id]);
             await emitEvent(tx, SCHEMA, SCHEMA, {
               type: "job.published", aggregateType: "job", aggregateId: id, tenantId: principal.tenantId,
-              traceId: req.id, payload: snapshot(fresh[0], company, locations, skills),
+              traceId: req.id, payload: { ...snapshot(fresh[0], company, locations, skills), translations: Object.fromEntries(translations.map((row: any) => [row.locale, row])) },
             });
           });
 
