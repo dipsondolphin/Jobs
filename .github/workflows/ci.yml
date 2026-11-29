@@ -16,6 +16,7 @@ jobs:
       - run: npm test
       - run: node --check scripts/audit.mjs
       - run: node scripts/check-migrations.mjs
+      - run: node scripts/check-contracts.mjs
       - run: npm run build -w @dexxa/web
   security:
     runs-on: ubuntu-latest
