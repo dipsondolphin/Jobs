@@ -829,6 +829,19 @@ async function main() {
   const assessmentList = flowApp ? await call("GET", "/applications/" + flowApp.id + "/assessments", undefined, atsCandidateToken) : { body: null };
   check("A175", "high", "assessments are assigned and visible", assessment.status === 201 && (assessmentList.body?.assessments?.length ?? 0) >= 1, assessment.status);
 
+  // ── search discovery
+  const synonym = await call("POST", "/admin/search/synonyms", { term: "qa", expansion: ["tester"] }, cfgToken);
+  check("A176", "medium", "search synonyms are configurable", synonym.status === 201, synonym.status);
+  const typoSearch = await call("GET", "/search/jobs?q=enginerr&limit=3");
+  check("A177", "high", "typo tolerance returns corrected matches", typoSearch.status === 200 && typoSearch.body?.total > 0, typoSearch.body?.total);
+  const rankPut = await call("PUT", "/admin/search/ranking", { title: 1.2, company: 0.5, description: 0.2, recencyBoost: 0.2, recencyDays: 10 }, cfgToken);
+  const rankGet = await call("GET", "/admin/search/ranking", undefined, cfgToken);
+  check("A178", "high", "ranking weights are configurable", rankPut.status === 200 && rankGet.body?.weights?.title === 1.2, rankGet.status);
+  const benefitFilter = await call("GET", "/search/jobs?benefits=Health&limit=3");
+  check("A180", "medium", "benefit filters are accepted", benefitFilter.status === 200, benefitFilter.status);
+  const salaryFilter = await call("GET", "/search/jobs?minSalary=100000&maxSalary=5000000&limit=3");
+  check("A181", "medium", "salary range filters are accepted", salaryFilter.status === 200, salaryFilter.status);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");
