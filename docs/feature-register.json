@@ -16,7 +16,7 @@
       "adversarial": 55,
       "allPassing": true
     },
-    "overallCoveragePercent": 68,
+    "overallCoveragePercent": 69,
     "releaseReady": false,
     "services": 15
   },
@@ -88,9 +88,9 @@
       "id": "APP",
       "name": "Application management",
       "verdict": "PARTIAL",
-      "coveragePercent": 72,
+      "coveragePercent": 90,
       "implemented": "multi-step apply, drafts, CV selection, questionnaire, timeline, amend, attachments, export, feedback",
-      "missing": "reminders, messaging, assessments, negotiation, external tracking",
+      "missing": "workspace UI, follow-up automation",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
     },
     {

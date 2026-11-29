@@ -89,6 +89,15 @@ function render(event: { type: string; payload: any }): Rendered | null {
     case "referral.conversion.completed":
       return { userId: p.referrerId, type: "referral", category: "referrals", title: "Referral reward earned",
         body: "You earned " + p.points + " points from a referral (" + p.stage + ").", href: "/referrals" } as any;
+    case "application.reminder.due":
+      return { userId: p.candidateId, type: "reminder", category: "applications", title: "Reminder: " + (p.jobTitle ?? "your application"),
+        body: "Your " + String(p.kind ?? "follow-up").replace("_", " ") + " reminder is due.", href: "/applications" } as any;
+    case "application.message.sent":
+      return { userId: p.from === "candidate" ? p.organisationId : p.candidateId, type: "message", category: "applications",
+        title: "New message about your application", body: String(p.body ?? "").slice(0, 140), href: "/applications" } as any;
+    case "offer.negotiation.requested":
+      return { userId: p.candidateId, type: "offer", category: "offers", title: "Negotiation request sent",
+        body: "The employer has been notified of your negotiation request.", href: "/applications" } as any;
     case "student.career_passport.created":
       return { userId: p.userId, type: "career", category: "career", title: "Career passport ready",
         body: "Your shareable career passport is live.", href: "/career" } as any;
@@ -303,7 +312,7 @@ async function main() {
         handlers: Object.fromEntries(
           ["user.registered", "job.alert.matched", "application.submitted", "application.shortlisted", "application.rejected",
            "interview.scheduled", "offer.created", "offer.accepted", "employer.verified",
-           "referral.conversion.completed", "student.career_passport.created"]
+           "referral.conversion.completed", "student.career_passport.created", "application.reminder.due", "application.message.sent", "offer.negotiation.requested"]
             .map((type) => [type, async (evt: any) => {
               const rendered = render({ type: evt.type, payload: evt.payload });
               if (!rendered) return;

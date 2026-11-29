@@ -733,6 +733,228 @@ async function main() {
         },
       });
 
+      async function ownApplication(principal: any, id: string) {
+        const rows = await db.query<any>("SELECT * FROM ats.applications WHERE id = $1 AND candidate_id = $2", [id, principal.userId]);
+        if (!rows[0]) throw notFound("Application not found");
+        return rows[0];
+      }
+
+      app.post("/v1/applications/:id/reminders", {
+        schema: { tags: ["applications"], summary: "Schedule a deadline or follow-up reminder" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const application = await ownApplication(principal, (req.params as any).id);
+          const input = parse(z.object({
+            dueAt: z.string().datetime(), kind: z.enum(["deadline", "follow_up", "interview"]).default("follow_up"),
+          }), req.body);
+          const id = newId("rem");
+          await db.query("INSERT INTO ats.application_reminders (id, application_id, candidate_id, kind, due_at) VALUES ($1,$2,$3,$4,$5)",
+            [id, application.id, principal.userId, input.kind, input.dueAt]);
+          reply.code(201);
+          return { id, dueAt: input.dueAt };
+        },
+      });
+
+      app.get("/v1/applications/:id/reminders", {
+        schema: { tags: ["applications"], summary: "My reminders for an application" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const application = await ownApplication(principal, (req.params as any).id);
+          return { reminders: await db.query("SELECT id, kind, due_at, sent_at FROM ats.application_reminders WHERE application_id = $1 ORDER BY due_at", [application.id]) };
+        },
+      });
+
+      app.get("/v1/applications/:id/messages", {
+        schema: { tags: ["applications"], summary: "Message thread for an application" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query<any>("SELECT * FROM ats.applications WHERE id = $1", [(req.params as any).id]);
+          const application = rows[0];
+          if (!application) throw notFound("Application not found");
+          const isCandidate = application.candidate_id === principal.userId;
+          const isEmployer = application.organisation_id === principal.organisationId;
+          if (!isCandidate && !isEmployer) throw forbidden("Not your application");
+          const threads = await db.query<any>("SELECT * FROM ats.message_threads WHERE application_id = $1", [application.id]);
+          const thread = threads[0];
+          if (!thread) return { threadId: null, messages: [] };
+          await db.query("UPDATE ats.messages SET read_at = now() WHERE thread_id = $1 AND sender_id <> $2 AND read_at IS NULL", [thread.id, principal.userId]);
+          return { threadId: thread.id, messages: await db.query("SELECT id, sender_id, sender_role, body, read_at, created_at FROM ats.messages WHERE thread_id = $1 ORDER BY created_at", [thread.id]) };
+        },
+      });
+
+      app.post("/v1/applications/:id/messages", {
+        schema: { tags: ["applications"], summary: "Send a message about an application" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query<any>("SELECT * FROM ats.applications WHERE id = $1", [(req.params as any).id]);
+          const application = rows[0];
+          if (!application) throw notFound("Application not found");
+          const isCandidate = application.candidate_id === principal.userId;
+          const isEmployer = application.organisation_id === principal.organisationId;
+          if (!isCandidate && !isEmployer) throw forbidden("Not your application");
+          const input = parse(z.object({ body: z.string().min(1).max(4000) }), req.body);
+          let threads = await db.query<any>("SELECT * FROM ats.message_threads WHERE application_id = $1", [application.id]);
+          if (!threads[0]) {
+            const threadId = newId("thr");
+            await db.query("INSERT INTO ats.message_threads (id, application_id, organisation_id, candidate_id) VALUES ($1,$2,$3,$4)",
+              [threadId, application.id, application.organisation_id, application.candidate_id]);
+            threads = [{ id: threadId }];
+          }
+          const id = newId("msg");
+          await db.query("INSERT INTO ats.messages (id, thread_id, sender_id, sender_role, body) VALUES ($1,$2,$3,$4,$5)",
+            [id, threads[0].id, principal.userId, isCandidate ? "candidate" : "employer", input.body]);
+          await emitEvent(db, SCHEMA, SCHEMA, {
+            type: "application.message.sent", aggregateType: "application", aggregateId: application.id,
+            payload: { applicationId: application.id, candidateId: application.candidate_id, organisationId: application.organisation_id, from: isCandidate ? "candidate" : "employer", body: input.body },
+          });
+          reply.code(201);
+          return { id, threadId: threads[0].id };
+        },
+      });
+
+      app.get("/v1/applications/:id/notes", {
+        schema: { tags: ["applications"], summary: "Private organiser notes" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const application = await ownApplication(principal, (req.params as any).id);
+          return { notes: await db.query("SELECT id, body, created_at FROM ats.application_notes WHERE application_id = $1 AND candidate_id = $2 ORDER BY created_at DESC", [application.id, principal.userId]) };
+        },
+      });
+
+      app.post("/v1/applications/:id/notes", {
+        schema: { tags: ["applications"], summary: "Add a private organiser note" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const application = await ownApplication(principal, (req.params as any).id);
+          const input = parse(z.object({ body: z.string().min(1).max(2000) }), req.body);
+          const id = newId("note");
+          await db.query("INSERT INTO ats.application_notes (id, application_id, candidate_id, body) VALUES ($1,$2,$3,$4)",
+            [id, application.id, principal.userId, input.body]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.post("/v1/applications/:id/negotiate", {
+        schema: { tags: ["applications"], summary: "Request a salary negotiation" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const application = await ownApplication(principal, (req.params as any).id);
+          const input = parse(z.object({
+            message: z.string().min(5).max(2000), proposedSalary: z.number().int().positive().optional(),
+            currency: z.string().length(3).optional(),
+          }), req.body);
+          const id = newId("neg");
+          await db.query("INSERT INTO ats.offer_negotiations (id, application_id, candidate_id, message, proposed_salary, currency) VALUES ($1,$2,$3,$4,$5,$6)",
+            [id, application.id, principal.userId, input.message, input.proposedSalary ?? null, input.currency?.toUpperCase() ?? null]);
+          await emitEvent(db, SCHEMA, SCHEMA, {
+            type: "offer.negotiation.requested", aggregateType: "application", aggregateId: application.id,
+            payload: { applicationId: application.id, organisationId: application.organisation_id, candidateId: principal.userId, proposedSalary: input.proposedSalary ?? null },
+          });
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.get("/v1/applications/me/offers", {
+        schema: { tags: ["applications"], summary: "Compare my offers" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const offers = await db.query<any>(
+            "SELECT o.id, a.job_title, a.organisation_id, o.salary, o.currency, o.period, o.start_date, o.status, o.expires_at, o.notes " +
+              "FROM ats.offers o JOIN ats.applications a ON a.id = o.application_id WHERE a.candidate_id = $1 ORDER BY o.created_at DESC",
+            [principal.userId],
+          );
+          return { offers };
+        },
+      });
+
+      app.get("/v1/applications/privacy", {
+        schema: { tags: ["applications"], summary: "My application privacy settings" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query("SELECT hide_from_search, retain_documents, allow_feedback FROM ats.application_privacy WHERE candidate_id = $1", [principal.userId]);
+          return { privacy: rows[0] ?? { hide_from_search: false, retain_documents: true, allow_feedback: true } };
+        },
+      });
+
+      app.put("/v1/applications/privacy", {
+        schema: { tags: ["applications"], summary: "Update application privacy settings" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({
+            hideFromSearch: z.boolean().default(false), retainDocuments: z.boolean().default(true), allowFeedback: z.boolean().default(true),
+          }), req.body);
+          await db.query(
+            "INSERT INTO ats.application_privacy (candidate_id, hide_from_search, retain_documents, allow_feedback) VALUES ($1,$2,$3,$4) " +
+              "ON CONFLICT (candidate_id) DO UPDATE SET hide_from_search = $2, retain_documents = $3, allow_feedback = $4, updated_at = now()",
+            [principal.userId, input.hideFromSearch, input.retainDocuments, input.allowFeedback]);
+          return { ok: true };
+        },
+      });
+
+      app.get("/v1/applications/external", {
+        schema: { tags: ["applications"], summary: "External applications tracked manually" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          return { applications: await db.query("SELECT * FROM ats.external_applications WHERE candidate_id = $1 ORDER BY applied_at DESC", [principal.userId]) };
+        },
+      });
+
+      app.post("/v1/applications/external", {
+        schema: { tags: ["applications"], summary: "Track an external application" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({
+            company: z.string().min(1).max(160), title: z.string().min(1).max(160),
+            url: z.string().url().max(500).optional(), status: z.enum(["applied", "screening", "interview", "offer", "rejected", "withdrawn"]).default("applied"),
+            appliedAt: z.string().date().optional(), notes: z.string().max(1000).optional(),
+          }), req.body);
+          const id = newId("ext");
+          await db.query("INSERT INTO ats.external_applications (id, candidate_id, company, title, url, status, applied_at, notes) VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7::date, current_date),$8)",
+            [id, principal.userId, input.company, input.title, input.url ?? null, input.status, input.appliedAt ?? null, input.notes ?? null]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.post("/v1/org/applications/:id/assessments", {
+        schema: { tags: ["ats"], summary: "Assign an assessment" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          const rows = await db.query<any>("SELECT id FROM ats.applications WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
+          if (!rows[0]) throw notFound("Application not found");
+          const input = parse(z.object({ title: z.string().min(2).max(160), instructions: z.string().max(4000).optional(), dueAt: z.string().datetime().optional() }), req.body);
+          const id = newId("asmt");
+          await db.query("INSERT INTO ats.assessments (id, application_id, organisation_id, title, instructions, due_at) VALUES ($1,$2,$3,$4,$5,$6)",
+            [id, rows[0].id, principal.organisationId, input.title, input.instructions ?? null, input.dueAt ?? null]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.get("/v1/applications/:id/assessments", {
+        schema: { tags: ["applications"], summary: "My assessments" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const application = await ownApplication(principal, (req.params as any).id);
+          return { assessments: await db.query("SELECT id, title, instructions, due_at, status, score FROM ats.assessments WHERE application_id = $1", [application.id]) };
+        },
+      });
+
+      app.post("/v1/applications/:id/assessments/:assessmentId/submit", {
+        schema: { tags: ["applications"], summary: "Submit an assessment" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const application = await ownApplication(principal, (req.params as any).id);
+          const input = parse(z.object({ submission: z.string().min(1).max(20000) }), req.body);
+          await db.query("UPDATE ats.assessments SET submission = $2, status = 'submitted' WHERE id = $1 AND application_id = $3",
+            [(req.params as any).assessmentId, input.submission, application.id]);
+          return { submitted: true };
+        },
+      });
+
       app.post("/v1/interviews", {
         schema: { tags: ["ats"], summary: "Schedule an interview" },
         handler: async (req, reply) => {
@@ -886,6 +1108,25 @@ async function main() {
       });
     },
   });
+  const reminderTimer = setInterval(async () => {
+    try {
+      const due = await db.query<any>(
+        "SELECT r.*, a.job_title FROM ats.application_reminders r JOIN ats.applications a ON a.id = r.application_id " +
+          "WHERE r.sent_at IS NULL AND r.due_at <= now() LIMIT 25",
+      );
+      for (const reminder of due) {
+        await db.transaction(async (tx) => {
+          await tx.query("UPDATE ats.application_reminders SET sent_at = now() WHERE id = $1", [reminder.id]);
+          await emitEvent(tx, SCHEMA, SCHEMA, {
+            type: "application.reminder.due", aggregateType: "application", aggregateId: reminder.application_id,
+            payload: { candidateId: reminder.candidate_id, applicationId: reminder.application_id, jobTitle: reminder.job_title, kind: reminder.kind },
+          });
+        });
+      }
+    } catch (err) { log.error({ err }, "reminder sweep failed"); }
+  }, 60_000);
+  reminderTimer.unref();
+
   service.app.log.info("ats ready");
 }
 

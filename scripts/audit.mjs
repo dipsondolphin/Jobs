@@ -810,6 +810,25 @@ async function main() {
   const nlInvalid = await call("POST", "/newsletter/subscribe", { email: "not-an-email", consent: true });
   check("A168", "high", "newsletter rejects invalid email", nlInvalid.status === 422, nlInvalid.status);
 
+  // ── candidate application workspace
+  const atsCandidateToken = atsCandidateLogin?.body?.tokens?.accessToken;
+  const flowApp = atsApp;
+  const reminder = flowApp ? await call("POST", "/applications/" + flowApp.id + "/reminders", { dueAt: new Date(Date.now() + 3600000).toISOString(), kind: "follow_up" }, atsCandidateToken) : { status: 0 };
+  check("A169", "medium", "follow-up reminder is scheduled", reminder.status === 201, reminder.status);
+  const message = flowApp ? await call("POST", "/applications/" + flowApp.id + "/messages", { body: "Could you share the salary band?" }, atsCandidateToken) : { status: 0 };
+  check("A170", "high", "candidate and employer can message", message.status === 201, message.status);
+  const note = flowApp ? await call("POST", "/applications/" + flowApp.id + "/notes", { body: "Prepare portfolio" }, atsCandidateToken) : { status: 0 };
+  check("A171", "medium", "private organiser notes are stored", note.status === 201, note.status);
+  const negotiate = flowApp ? await call("POST", "/applications/" + flowApp.id + "/negotiate", { message: "I would like to discuss the base salary.", proposedSalary: 950000, currency: "NGN" }, atsCandidateToken) : { status: 0 };
+  check("A172", "high", "offer negotiation can be requested", negotiate.status === 201, negotiate.status);
+  const extTrack = await call("POST", "/applications/external", { company: "Acme", title: "Backend Engineer", status: "applied" }, atsCandidateToken);
+  check("A173", "medium", "external applications can be tracked", extTrack.status === 201, extTrack.status);
+  const privacy = await call("PUT", "/applications/privacy", { hideFromSearch: true, retainDocuments: false, allowFeedback: true }, atsCandidateToken);
+  check("A174", "high", "application privacy settings save", privacy.status === 200, privacy.status);
+  const assessment = flowApp ? await call("POST", "/org/applications/" + flowApp.id + "/assessments", { title: "Take-home" }, atsToken) : { status: 0 };
+  const assessmentList = flowApp ? await call("GET", "/applications/" + flowApp.id + "/assessments", undefined, atsCandidateToken) : { body: null };
+  check("A175", "high", "assessments are assigned and visible", assessment.status === 201 && (assessmentList.body?.assessments?.length ?? 0) >= 1, assessment.status);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");
