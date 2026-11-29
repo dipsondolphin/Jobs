@@ -5,7 +5,7 @@ import {
   audit, authHelpers, clientIp, conflict, createDatabase, createService, createTokenVerifier,
   emitEvent, envInt, forbidden, loadDotEnv, newId, notFound, optionalEnv, parse,
   registerInbox, requirePermission, runMigrations, shortCode, sharedTablesSQL, slugify,
-  startOutboxPublisher, createLogger, badRequest, validationFailed,
+  startOutboxPublisher, createLogger, badRequest, unprocessable, validationFailed,
 } from "@dexxa/kernel";
 import { CreateJobInput } from "@dexxa/contracts";
 
@@ -119,6 +119,23 @@ async function main() {
     };
   }
 
+  const CONFIG_URL = optionalEnv("CONFIG_URL") ?? "http://127.0.0.1:4014";
+  let settingsCache: { at: number; values: Record<string, unknown> } | null = null;
+  async function platformSettings(): Promise<Record<string, unknown>> {
+    try {
+      const res = await fetch(CONFIG_URL + "/v1/internal/settings", {
+        headers: { "x-internal-secret": optionalEnv("EVENT_SIGNING_SECRET") ?? "dev-only-secret" },
+        signal: AbortSignal.timeout(1500),
+      });
+      if (res.ok) {
+        const data = await res.json() as { values: Record<string, unknown> };
+        settingsCache = { at: Date.now(), values: data.values };
+        return data.values;
+      }
+    } catch { /* fall back to defaults */ }
+    return settingsCache?.values ?? {};
+  }
+
   const service = await createService({
     name: "jobs",
     version: "1.0.0",
@@ -161,6 +178,12 @@ async function main() {
           requirePermission(principal, "jobs.write");
           if (!principal.organisationId) throw badRequest("Create an organisation before posting jobs");
           const input = parse(CreateJobInput, req.body);
+          const settings = await platformSettings();
+          if (settings["jobs.require_salary_range"] === true && (input.salaryMin === undefined || input.salaryMin === null || input.salaryMax === undefined || input.salaryMax === null)) {
+            throw unprocessable("Platform policy requires a published salary range for every vacancy");
+          }
+          const expiryDays = Number(settings["jobs.default_expiry_days"] ?? 45);
+          const closesAt = input.closesAt ?? new Date(Date.now() + (Number.isFinite(expiryDays) ? expiryDays : 45) * 86_400_000).toISOString();
           const id = newId("job");
           const slug = slugify(input.title) + "-" + shortCode(5).toLowerCase();
 
@@ -179,7 +202,7 @@ async function main() {
                input.salary?.period ?? null, input.salaryVisible, input.visaSponsorship, input.relocationSupport,
                input.benefits, input.requirements, input.responsibilities, JSON.stringify(input.screeningQuestions),
                input.applicationMode, input.externalApplyUrl ?? null, input.visibility,
-               input.isGraduateFriendly, input.accessibilityFriendly, input.closesAt ?? null],
+               input.isGraduateFriendly, input.accessibilityFriendly, closesAt],
             );
             for (const loc of input.locations) {
               await tx.query(

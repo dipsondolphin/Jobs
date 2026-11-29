@@ -22,6 +22,10 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## CFG propagation (2026-11-29)
+
+Added internal resolved-settings endpoint and wired the jobs service to platform policy: with `jobs.require_salary_range=true`, job creation is rejected (422); with it false, creation succeeds. Default-expiry propagation is implemented but not yet verified. No audit entries or governance UI yet.
+
 ## CFG advanced (2026-11-29)
 
 Expanded registry to 79 keys across 21 groups; added schedule/effective-date sweeps, sensitive-setting approvals, version diff, export/import, search, encrypted themes. Verified manually: schedule applied, approval applied, export. Not yet audited; runtime propagation still open.

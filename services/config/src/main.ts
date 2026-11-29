@@ -535,6 +535,28 @@ async function main() {
         },
       });
 
+      app.get("/v1/internal/settings", {
+        schema: { tags: ["settings"], summary: "Resolved settings for trusted services", security: [] },
+        handler: async (req, reply) => {
+          const secret = optionalEnv("EVENT_SIGNING_SECRET") ?? "dev-only-secret";
+          if (req.headers["x-internal-secret"] !== secret) {
+            reply.code(401);
+            return { code: "invalid_internal_secret" };
+          }
+          const q = req.query as { country?: string; tenant?: string };
+          const rows = await db.query<any>("SELECT key, scope, scope_value, value FROM config.settings");
+          const values: Record<string, unknown> = {};
+          for (const definition of REGISTRY) values[definition.key] = definition.default;
+          const layer = (scope: string, scopeValue: string) => {
+            for (const row of rows.filter((candidate) => candidate.scope === scope && candidate.scope_value === scopeValue)) values[row.key] = row.value;
+          };
+          layer("global", "");
+          if (q.country) layer("country", q.country.toUpperCase());
+          if (q.tenant) layer("tenant", q.tenant);
+          return { values, country: q.country ?? null, tenant: q.tenant ?? null };
+        },
+      });
+
       app.get("/v1/settings/history", {
         schema: { tags: ["settings"], summary: "Version history for a setting" },
         handler: async (req) => {
