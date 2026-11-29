@@ -385,7 +385,8 @@ async function main() {
           const input = parse(z.object({ subject: z.string().min(4).max(160), message: z.string().min(10).max(5000), category: z.enum(["general", "billing", "technical", "privacy", "fraud"]).default("general"), priority: z.enum(["low", "normal", "high", "urgent"]).default("normal") }), req.body);
           const id = newId("tkt");
           await db.transaction(async (tx) => {
-            await tx.query("INSERT INTO notifications.support_tickets (id, user_id, subject, category, priority, first_response_due, resolve_due) VALUES ($1,$2,$3,$4,$5, now() + (CASE $5 WHEN 'urgent' THEN interval '1 hour' WHEN 'high' THEN interval '4 hours' WHEN 'normal' THEN interval '1 day' ELSE interval '3 days' END), now() + (CASE $5 WHEN 'urgent' THEN interval '4 hours' WHEN 'high' THEN interval '1 day' WHEN 'normal' THEN interval '3 days' ELSE interval '7 days' END))", [id, principal.userId, input.subject, input.category, input.priority]);
+            const rule = await tx.query<any>("SELECT assign_to FROM notifications.support_routing_rules WHERE active = true AND (category IS NULL OR category = $1) AND (priority IS NULL OR priority = $2) ORDER BY created_at LIMIT 1", [input.category, input.priority]);
+            await tx.query("INSERT INTO notifications.support_tickets (id, user_id, subject, category, priority, assigned_to, first_response_due, resolve_due) VALUES ($1,$2,$3,$4,$5,$6, now() + (CASE $5 WHEN 'urgent' THEN interval '1 hour' WHEN 'high' THEN interval '4 hours' WHEN 'normal' THEN interval '1 day' ELSE interval '3 days' END), now() + (CASE $5 WHEN 'urgent' THEN interval '4 hours' WHEN 'high' THEN interval '1 day' WHEN 'normal' THEN interval '3 days' ELSE interval '7 days' END))", [id, principal.userId, input.subject, input.category, input.priority, rule[0]?.assign_to ?? null]);
             await tx.query("INSERT INTO notifications.support_messages (id, ticket_id, author_id, author_role, body) VALUES ($1,$2,$3,'customer',$4)", [newId("msg"), id, principal.userId, input.message]);
           });
           reply.code(201);
@@ -527,6 +528,37 @@ async function main() {
               "FROM notifications.support_tickets",
           );
           return rows[0] ?? {};
+        },
+      });
+
+      app.get("/v1/admin/support/routing-rules", {
+        schema: { tags: ["support"], summary: "Routing rules" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "users.read");
+          return { rules: await db.query("SELECT id, category, priority, assign_to, active, created_at FROM notifications.support_routing_rules ORDER BY created_at DESC") };
+        },
+      });
+
+      app.post("/v1/admin/support/routing-rules", {
+        schema: { tags: ["support"], summary: "Create a routing rule" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "users.write");
+          const input = parse(z.object({ category: z.string().max(40).optional(), priority: z.string().max(20).optional(), assignTo: z.string().min(2) }), req.body);
+          const id = newId("rte");
+          await db.query("INSERT INTO notifications.support_routing_rules (id, category, priority, assign_to) VALUES ($1,$2,$3,$4)", [id, input.category ?? null, input.priority ?? null, input.assignTo]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.get("/v1/admin/support/breaches", {
+        schema: { tags: ["support"], summary: "SLA breaches" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "users.read");
+          return { breaches: await db.query("SELECT id, subject, priority, status, first_response_due, resolve_due, sla_breached_at FROM notifications.support_tickets WHERE sla_breached_at IS NOT NULL ORDER BY sla_breached_at DESC LIMIT 100") };
         },
       });
 
