@@ -5,6 +5,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { Header } from "@/components/layout/Header";
 import { ServiceWorkerRegistration } from "@/components/pwa/ServiceWorkerRegistration";
+import { PwaUi } from "@/components/pwa/InstallPrompt";
 import { Footer } from "@/components/layout/Footer";
 import { getSession } from "@/lib/auth";
 
@@ -38,6 +39,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className={inter.variable} style={{ fontFamily: "var(--font-primary)" }}>
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm">Skip to content</a>
         <ServiceWorkerRegistration />
+        <PwaUi />
         <Header signedIn={Boolean(session)} kind={session?.user.kind} locale={locale} />
         <main id="main">{children}</main>
         <Footer />
