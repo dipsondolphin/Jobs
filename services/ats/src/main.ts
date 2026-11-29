@@ -1446,6 +1446,38 @@ async function main() {
         },
       });
 
+      app.get("/v1/org/question-bank", {
+        schema: { tags: ["assessments"], summary: "Question bank" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          return { questions: await db.query("SELECT id, category, prompt, type, options, points, created_at FROM ats.question_bank WHERE organisation_id = $1 ORDER BY created_at DESC", [principal.organisationId]) };
+        },
+      });
+
+      app.post("/v1/org/question-bank", {
+        schema: { tags: ["assessments"], summary: "Add a question to the bank" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          const input = parse(z.object({ category: z.string().max(60).optional(), prompt: z.string().min(2).max(1000), type: z.enum(["single", "multiple", "boolean"]).default("single"), options: z.array(z.string().max(200)).max(10).default([]), answer: z.union([z.string(), z.array(z.string())]), points: z.number().int().min(1).max(10).default(1) }), req.body);
+          const id = newId("qbn");
+          await db.query("INSERT INTO ats.question_bank (id, organisation_id, category, prompt, type, options, answer, points) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8)", [id, principal.organisationId, input.category ?? null, input.prompt, input.type, JSON.stringify(input.options), JSON.stringify(input.answer), input.points]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.delete("/v1/org/question-bank/:id", {
+        schema: { tags: ["assessments"], summary: "Remove a bank question" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          await db.query("DELETE FROM ats.question_bank WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
+          return { removed: true };
+        },
+      });
+
       app.get("/v1/org/assessment-templates", {
         schema: { tags: ["assessments"], summary: "Assessment templates" },
         handler: async (req) => {
@@ -1462,14 +1494,41 @@ async function main() {
           requirePermission(principal, "ats.write");
           const input = parse(z.object({
             title: z.string().min(2).max(160), description: z.string().max(2000).optional(),
-            durationMinutes: z.number().int().min(5).max(240).default(30), passScore: z.number().int().min(0).max(100).default(60),
+            durationMinutes: z.number().int().min(5).max(240).default(30), passScore: z.number().int().min(0).max(100).default(60), shuffle: z.boolean().default(false),
             questions: z.array(z.object({ id: z.string().max(40), prompt: z.string().min(2).max(1000), type: z.enum(["single", "multiple", "boolean"]).default("single"), options: z.array(z.string().max(200)).max(10).default([]), answer: z.union([z.string(), z.array(z.string())]), points: z.number().int().min(1).max(10).default(1) })).min(1).max(100),
           }), req.body);
           const id = newId("atm");
-          await db.query("INSERT INTO ats.assessment_templates (id, organisation_id, title, description, duration_minutes, pass_score, questions, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)",
-            [id, principal.organisationId, input.title, input.description ?? null, input.durationMinutes, input.passScore, JSON.stringify(input.questions), principal.userId]);
+          await db.query("INSERT INTO ats.assessment_templates (id, organisation_id, title, description, duration_minutes, pass_score, questions, created_by, shuffle) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9)",
+            [id, principal.organisationId, input.title, input.description ?? null, input.durationMinutes, input.passScore, JSON.stringify(input.questions), principal.userId, input.shuffle]);
           reply.code(201);
           return { id };
+        },
+      });
+
+      app.patch("/v1/org/assessment-templates/:id", {
+        schema: { tags: ["assessments"], summary: "Update a template and version it" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          const input = parse(z.object({ title: z.string().min(2).max(160).optional(), description: z.string().max(2000).optional(), durationMinutes: z.number().int().min(5).max(240).optional(), passScore: z.number().int().min(0).max(100).optional(), shuffle: z.boolean().optional(), questions: z.array(z.any()).min(1).max(100).optional() }), req.body);
+          const rows = await db.query<any>("SELECT * FROM ats.assessment_templates WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
+          if (!rows[0]) throw notFound("Template not found");
+          await db.transaction(async (tx) => {
+            await tx.query("UPDATE ats.assessment_templates SET title = COALESCE($2,title), description = COALESCE($3,description), duration_minutes = COALESCE($4,duration_minutes), pass_score = COALESCE($5,pass_score), shuffle = COALESCE($6,shuffle), questions = COALESCE($7::jsonb,questions), version = version + 1 WHERE id = $1",
+              [rows[0].id, input.title ?? null, input.description ?? null, input.durationMinutes ?? null, input.passScore ?? null, input.shuffle ?? null, input.questions ? JSON.stringify(input.questions) : null]);
+            const fresh = await tx.query<any>("SELECT * FROM ats.assessment_templates WHERE id = $1", [rows[0].id]);
+            if (fresh[0]) await tx.query("INSERT INTO ats.assessment_template_versions (id, template_id, version, snapshot) VALUES ($1,$2,$3,$4::jsonb)", [newId("avs"), rows[0].id, fresh[0].version, JSON.stringify(fresh[0])]);
+          });
+          return { updated: true };
+        },
+      });
+
+      app.get("/v1/org/assessment-templates/:id/versions", {
+        schema: { tags: ["assessments"], summary: "Template versions" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          return { versions: await db.query("SELECT version, created_at FROM ats.assessment_template_versions v JOIN ats.assessment_templates t ON t.id = v.template_id WHERE v.template_id = $1 AND t.organisation_id = $2 ORDER BY version DESC", [(req.params as any).id, principal.organisationId]) };
         },
       });
 
@@ -1550,12 +1609,16 @@ async function main() {
         schema: { tags: ["assessments"], summary: "Start an assessment" },
         handler: async (req) => {
           const principal = await helpers.required(req);
-          const rows = await db.query<any>("SELECT a.*, t.questions, t.duration_minutes FROM ats.assessment_attempts a JOIN ats.assessment_templates t ON t.id = a.template_id WHERE a.id = $1", [(req.params as any).id]);
+          const rows = await db.query<any>("SELECT a.*, t.questions, t.duration_minutes, t.shuffle FROM ats.assessment_attempts a JOIN ats.assessment_templates t ON t.id = a.template_id WHERE a.id = $1", [(req.params as any).id]);
           const attempt = rows[0];
           if (!attempt || attempt.candidate_id !== principal.userId) throw forbidden("Not your assessment");
           if (attempt.status === "completed") throw badRequest("Assessment already submitted");
           await db.query("UPDATE ats.assessment_attempts SET status = 'in_progress', started_at = COALESCE(started_at, now()) WHERE id = $1", [attempt.id]);
-          const questions = (attempt.questions ?? []).map((question: any) => ({ id: question.id, prompt: question.prompt, type: question.type, options: question.options, points: question.points }));
+          let source = [...(attempt.questions ?? [])];
+          if (attempt.shuffle) {
+            source = source.sort(() => Math.random() - 0.5).map((question: any) => ({ ...question, options: [...(question.options ?? [])].sort(() => Math.random() - 0.5) }));
+          }
+          const questions = source.map((question: any) => ({ id: question.id, prompt: question.prompt, type: question.type, options: question.options, points: question.points }));
           return { id: attempt.id, questions, durationMinutes: attempt.duration_minutes, startedAt: attempt.started_at ?? new Date().toISOString() };
         },
       });
