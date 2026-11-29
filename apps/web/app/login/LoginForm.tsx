@@ -12,6 +12,7 @@ export function LoginForm({ next }: { next: string }) {
   const [needsMfa, setNeedsMfa] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [passkeyLoading, setPasskeyLoading] = useState(false);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -37,6 +38,26 @@ export function LoginForm({ next }: { next: string }) {
     setLoading(false);
   }
 
+  async function passkeyLogin() {
+    if (!email) { setError("Enter your email address first."); return; }
+    setPasskeyLoading(true);
+    setError("");
+    try {
+      const { startAuthentication } = await import("@simplewebauthn/browser");
+      const optionsRes = await fetch("/api/passkeys/login/options", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) });
+      const options = await optionsRes.json();
+      if (!optionsRes.ok) throw new Error(options.detail ?? "No passkey available for this account.");
+      const response = await startAuthentication({ optionsJSON: options });
+      const verifyRes = await fetch("/api/passkeys/login/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, response }) });
+      if (!verifyRes.ok) { const data = await verifyRes.json().catch(() => ({})); throw new Error(data.detail ?? "Passkey sign-in failed."); }
+      router.push(next.startsWith("/") ? next : "/dashboard");
+      router.refresh();
+    } catch (err) {
+      setError((err as Error).message);
+      setPasskeyLoading(false);
+    }
+  }
+
   return (
     <form onSubmit={submit} className="mt-5 space-y-4">
       <div>
@@ -55,6 +76,9 @@ export function LoginForm({ next }: { next: string }) {
       ) : null}
       {error ? <p role="alert" className="text-xs" style={{ color: "var(--color-danger)" }}>{error}</p> : null}
       <button type="submit" className="btn btn-primary w-full" disabled={loading}>{loading ? "Signing in…" : "Sign in"}</button>
+      <button type="button" onClick={passkeyLogin} disabled={passkeyLoading} className="btn btn-secondary w-full">
+        {passkeyLoading ? "Waiting for passkey…" : "Sign in with a passkey"}
+      </button>
       <p className="text-center text-xs" style={{ color: "var(--text-muted)" }}>
         New to Dexxa Jobs? <Link href="/register" className="link">Create an account</Link>
       </p>

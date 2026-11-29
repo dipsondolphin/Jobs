@@ -365,6 +365,28 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
   const RP_ID = optionalEnv("WEBAUTHN_RP_ID") ?? "localhost";
   const WEBAUTHN_ORIGIN = optionalEnv("WEBAUTHN_ORIGIN") ?? optionalEnv("PUBLIC_WEB_URL") ?? "http://localhost:3000";
 
+  app.get("/v1/auth/passkeys", {
+    schema: { tags: ["auth"], summary: "My passkeys" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      const rows = await db.query(
+        "SELECT id, device_type, backed_up, created_at, last_used_at FROM identity.passkey_credentials WHERE user_id = $1 ORDER BY created_at DESC",
+        [principal.userId],
+      );
+      return { passkeys: rows };
+    },
+  });
+
+  app.delete("/v1/auth/passkeys/:id", {
+    schema: { tags: ["auth"], summary: "Remove a passkey" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      const result = await db.query<any>("DELETE FROM identity.passkey_credentials WHERE id = $1 AND user_id = $2 RETURNING id", [(req.params as any).id, principal.userId]);
+      if (!result[0]) throw notFound("Passkey not found");
+      return { removed: true };
+    },
+  });
+
   app.post("/v1/auth/passkeys/register/options", {
     schema: { tags: ["auth"], summary: "Start passkey registration" },
     handler: async (req) => {
