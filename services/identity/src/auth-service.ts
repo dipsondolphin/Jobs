@@ -65,6 +65,12 @@ export function createAuthService(db: Database, cfg: AuthConfig) {
   }
 
   return {
+    async issueForUser(userId: string, ctx: AuthContext) {
+      const user = await repo.findUserById(db, userId);
+      if (!user) throw notFound("User not found");
+      return issueSession(user, ctx, true);
+    },
+
     async impersonate(actorId: string, targetId: string, ttlSeconds = 900) {
       const target = await repo.findUserById(db, targetId);
       if (!target) throw notFound("User not found");

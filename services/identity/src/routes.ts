@@ -1,7 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { LoginInput, RegisterInput } from "@dexxa/contracts";
-import { audit, clientIp, parse, badRequest, requirePermission, forbidden, newId, notFound } from "@dexxa/kernel";
+import { audit, clientIp, parse, badRequest, requirePermission, forbidden, unauthorized, newId, notFound, optionalEnv } from "@dexxa/kernel";
+import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from "@simplewebauthn/server";
 import type { Database } from "@dexxa/kernel";
 import { authHelpers } from "@dexxa/kernel";
 import type { createAuthService } from "./auth-service.ts";
@@ -358,6 +359,105 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
       const kid = await deps.rotateKeys();
       await audit(db, "identity", { actorId: principal.userId, action: "admin.signing_key_rotated", resourceType: "key", resourceId: kid, requestId: req.id });
       return { rotated: true, kid };
+    },
+  });
+
+  const RP_ID = optionalEnv("WEBAUTHN_RP_ID") ?? "localhost";
+  const WEBAUTHN_ORIGIN = optionalEnv("WEBAUTHN_ORIGIN") ?? optionalEnv("PUBLIC_WEB_URL") ?? "http://localhost:3000";
+
+  app.post("/v1/auth/passkeys/register/options", {
+    schema: { tags: ["auth"], summary: "Start passkey registration" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      const user = await repo.findUserById(db, principal.userId);
+      if (!user) throw notFound("User not found");
+      const existing = await db.query<any>("SELECT credential_id, transports FROM identity.passkey_credentials WHERE user_id = $1", [user.id]);
+      const options = await generateRegistrationOptions({
+        rpName: "Dexxa Jobs OS", rpID: RP_ID, userID: Buffer.from(user.id), userName: user.email,
+        attestationType: "none", excludeCredentials: existing.map((row) => ({ id: row.credential_id, transports: row.transports })),
+        authenticatorSelection: { residentKey: "preferred", userVerification: "preferred" },
+      });
+      await db.query("INSERT INTO identity.webauthn_challenges (id, user_id, challenge, kind, expires_at) VALUES ($1,$2,$3,'registration', now() + interval '5 minutes')",
+        [newId("wac"), user.id, options.challenge]);
+      return options;
+    },
+  });
+
+  app.post("/v1/auth/passkeys/register/verify", {
+    schema: { tags: ["auth"], summary: "Finish passkey registration" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      const input = parse(z.object({ response: z.any() }), req.body);
+      const challenges = await db.query<any>("SELECT challenge FROM identity.webauthn_challenges WHERE user_id = $1 AND kind = 'registration' AND expires_at > now() ORDER BY created_at DESC LIMIT 1", [principal.userId]);
+      if (!challenges[0]) throw badRequest("No registration challenge in progress");
+      const verification = await verifyRegistrationResponse({
+        response: input.response, expectedChallenge: challenges[0].challenge,
+        expectedOrigin: WEBAUTHN_ORIGIN, expectedRPID: RP_ID,
+      });
+      if (!verification.verified || !verification.registrationInfo) throw badRequest("Passkey verification failed");
+      const credential = verification.registrationInfo.credential;
+      await db.transaction(async (tx) => {
+        await tx.query(
+          "INSERT INTO identity.passkey_credentials (id, user_id, credential_id, public_key, counter, transports, device_type, backed_up) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+          [newId("pk"), principal.userId, credential.id, Buffer.from(credential.publicKey).toString("base64"), credential.counter,
+           credential.transports ?? [], verification.registrationInfo!.credentialDeviceType ?? null, verification.registrationInfo!.credentialBackedUp ?? false],
+        );
+        await tx.query("DELETE FROM identity.webauthn_challenges WHERE user_id = $1 AND kind = 'registration'", [principal.userId]);
+      });
+      await audit(db, "identity", { actorId: principal.userId, action: "auth.passkey_registered", resourceType: "passkey", resourceId: credential.id, requestId: req.id });
+      return { verified: true };
+    },
+  });
+
+  app.post("/v1/auth/passkeys/login/options", {
+    schema: { tags: ["auth"], summary: "Start passkey sign-in", security: [] },
+    handler: async (req) => {
+      const input = parse(z.object({ email: z.string().email().max(254) }), req.body);
+      const user = await repo.findUserByEmail(db, input.email);
+      if (!user) throw unauthorized("No passkey available");
+      const credentials = await db.query<any>("SELECT credential_id, transports FROM identity.passkey_credentials WHERE user_id = $1", [user.id]);
+      if (credentials.length === 0) throw unauthorized("No passkey available");
+      const options = await generateAuthenticationOptions({
+        rpID: RP_ID,
+        allowCredentials: credentials.map((row) => ({ id: row.credential_id, transports: row.transports })),
+        userVerification: "preferred",
+      });
+      await db.query("INSERT INTO identity.webauthn_challenges (id, user_id, challenge, kind, expires_at) VALUES ($1,$2,$3,'authentication', now() + interval '5 minutes')",
+        [newId("wac"), user.id, options.challenge]);
+      return options;
+    },
+  });
+
+  app.post("/v1/auth/passkeys/login/verify", {
+    schema: { tags: ["auth"], summary: "Finish passkey sign-in", security: [] },
+    handler: async (req) => {
+      const input = parse(z.object({ email: z.string().email().max(254), response: z.any() }), req.body);
+      const user = await repo.findUserByEmail(db, input.email);
+      if (!user) throw unauthorized("Invalid credentials");
+      const credentialId = String(input.response?.id ?? "");
+      const rows = await db.query<any>("SELECT * FROM identity.passkey_credentials WHERE user_id = $1 AND credential_id = $2", [user.id, credentialId]);
+      const credential = rows[0];
+      if (!credential) throw unauthorized("Invalid credentials");
+      const challenges = await db.query<any>("SELECT challenge FROM identity.webauthn_challenges WHERE user_id = $1 AND kind = 'authentication' AND expires_at > now() ORDER BY created_at DESC LIMIT 1", [user.id]);
+      if (!challenges[0]) throw unauthorized("No sign-in challenge in progress");
+      const verification = await verifyAuthenticationResponse({
+        response: input.response, expectedChallenge: challenges[0].challenge,
+        expectedOrigin: WEBAUTHN_ORIGIN, expectedRPID: RP_ID,
+        authenticator: {
+          credentialID: Buffer.from(credential.credential_id, "base64url"),
+          credentialPublicKey: Buffer.from(credential.public_key, "base64"),
+          counter: Number(credential.counter),
+          transports: credential.transports,
+        },
+      });
+      if (!verification.verified) throw unauthorized("Invalid credentials");
+      await db.transaction(async (tx) => {
+        await tx.query("UPDATE identity.passkey_credentials SET counter = $2, last_used_at = now() WHERE id = $1", [credential.id, verification.authenticationInfo.newCounter]);
+        await tx.query("DELETE FROM identity.webauthn_challenges WHERE user_id = $1 AND kind = 'authentication'", [user.id]);
+      });
+      const tokens = await auth.issueForUser(user.id, { ip: clientIp(req), userAgent: req.headers["user-agent"], requestId: req.id });
+      await audit(db, "identity", { actorId: user.id, action: "auth.passkey_login", resourceType: "passkey", resourceId: credential.id, requestId: req.id });
+      return { tokens };
     },
   });
 

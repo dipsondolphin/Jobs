@@ -74,3 +74,9 @@ remediation programme are **not yet executed** — tracked as Sprint 39 / Sprint
 ## Outstanding
 
 Passkeys/WebAuthn, encryption-key rotation, RLS policies on Postgres, malware scanning, signed URLs, WAF, penetration test, DAST, signed builds and remediation tracking.
+
+## Passkeys and key rotation (added)
+
+- WebAuthn registration and authentication endpoints backed by @simplewebauthn/server; credentials and challenges stored in identity tables. Registration options verified (challenge issued); the full attestation/assertion flow still needs a real authenticator/browser test.
+- JWT signing-key rotation endpoint publishes the previous key in JWKS history so pre-rotation tokens keep validating. New tokens can be rejected for up to the 15s JWKS cooldown after rotation.
+- SBOM and CI scanning are configured; neither has been executed in this environment.

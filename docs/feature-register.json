@@ -493,7 +493,7 @@
       "id": "SEC",
       "name": "Enterprise application security",
       "verdict": "PARTIAL",
-      "coveragePercent": 58,
+      "coveragePercent": 74,
       "implemented": "Argon2id, TOTP+recovery, rotating refresh + reuse revocation, lockout, rate limiting, RLS-ready tenant context, tenant scoping, parameterised SQL, Zod, upload magic-byte checks, CORS allowlist, security headers, signed events, audit trails, secret redaction, non-root container, CI secret scanning",
       "missing": "Passkeys, CSRF tokens (SameSite only), CSP, HSTS, encryption key rotation, secrets manager, RLS policies applied, signed URLs, malware scanning, WAF/origin lockdown, IP rules, SAST/DAST/container scanning, SBOM, signed builds, pen test, remediation tracking, security regression",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
