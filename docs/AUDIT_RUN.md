@@ -1,6 +1,6 @@
 # Automated audit run
 
-Executed: 2026-11-29T14:02:24.396Z
+Executed: 2026-11-29T14:27:51.499Z
 
 | ID | Severity | Check | Result | Detail |
 | --- | --- | --- | --- | --- |
@@ -56,7 +56,7 @@ Executed: 2026-11-29T14:02:24.396Z
 | A49 | low | security headers present | PASS | nosniff |
 | A50 | info | notification inbox works | PASS | 200 |
 | A55 | info | referral code issued | PASS | 200 |
-| A56 | high | referral attribution credits the referrer | PASS | {"code":"TFF8R94P","link":"http://localhost:3000/register?ref=TFF8R94P","invited":1,"signedUp":1,"completed":0,"points":10,"rules":{"signupPoints":10,"hirePoint |
+| A56 | high | referral attribution credits the referrer | PASS | {"code":"GTJFHG4W","link":"http://localhost:3000/register?ref=GTJFHG4W","invited":1,"signedUp":1,"completed":0,"points":10,"rules":{"signupPoints":10,"hirePoint |
 | A57 | high | self-referral is rejected at registration | PASS | 201 |
 | A58 | medium | salary submissions accepted | PASS | accepted 5 |
 | A59 | high | benchmark computes at or above the privacy threshold | PASS | {"suppressed":false,"sampleSize":5,"minimumSample":5,"currency":"NGN","period":"month","p25":725000,"median":750000,"p75":775000,"mean":750000,"min":700000,"max |
@@ -70,7 +70,7 @@ Executed: 2026-11-29T14:02:24.396Z
 | A67 | high | anonymous users cannot create saved searches | PASS | 401 |
 | A68 | high | non-administrators cannot read the settings catalogue | PASS | 403 |
 | A69 | medium | administrator reads the setting catalogue | PASS | 200 |
-| A70 | high | setting update is versioned | PASS | {"key":"jobs.default_expiry_days","version":29,"value":30} |
+| A70 | high | setting update is versioned | PASS | {"key":"jobs.default_expiry_days","version":31,"value":30} |
 | A71 | high | setting history records versions | PASS | 200 |
 | A72 | high | invalid setting values are rejected | PASS | 422 |
 | A73 | medium | administrator reads platform statistics | PASS | 200 |
@@ -90,7 +90,7 @@ Executed: 2026-11-29T14:02:24.396Z
 | A87 | low | cost-of-living reference is available | PASS | 200 |
 | A88 | high | comparison suppresses thin samples | PASS | 200 |
 | A89 | medium | salary trends endpoint responds | PASS | 200 |
-| A90 | high | subscription creates a numbered open invoice | PASS | "INV-202611-R916PQ" |
+| A90 | high | subscription creates a numbered open invoice | PASS | "INV-202611-CEPB17" |
 | A91 | high | payment intent returns a checkout session | PASS | 201 |
 | A92 | critical | webhook with an invalid signature is rejected | PASS | 401 |
 | A93 | critical | signed webhook settles the payment | PASS | 202 |
@@ -98,7 +98,7 @@ Executed: 2026-11-29T14:02:24.396Z
 | A95 | high | settlement marks the invoice paid | PASS | paid |
 | A96 | high | refund records a credit note and ledger entry | PASS | 201 |
 | A97 | medium | ledger contains payment and refund entries | PASS | 200 |
-| A98 | high | reconciliation matches provider events to the ledger | PASS | {"provider":"mock","events":17,"ledgerEntries":32,"matched":17,"unmatched":[]} |
+| A98 | high | reconciliation matches provider events to the ledger | PASS | {"provider":"mock","events":19,"ledgerEntries":36,"matched":19,"unmatched":[]} |
 | A99 | high | manual bank transfer settles an invoice | PASS | 201 |
 | A100 | high | refunds above threshold require approval | PASS | 202 |
 | A101 | high | approved refund is executed | PASS | 200 |
@@ -106,12 +106,12 @@ Executed: 2026-11-29T14:02:24.396Z
 | A103 | high | bank statement matches the ledger | PASS | {"matched":1,"unmatched":0,"unmatchedTransactions":[]} |
 | A104 | high | subscription renewal raises the next invoice | PASS | 201 |
 | A105 | medium | commission statement is available | PASS | 200 |
-| A106 | high | verified employer benchmarks publish above threshold | PASS | {"suppressed":false,"employer":"BenchCo","sampleSize":65,"median":1000000,"currency":"NGN","period":"month","allVerified |
+| A106 | high | verified employer benchmarks publish above threshold | PASS | {"suppressed":false,"employer":"BenchCo","sampleSize":75,"median":1000000,"currency":"NGN","period":"month","allVerified |
 | A107 | high | versioned jurisdiction tax pack is used | PASS | 200 |
 | A108 | medium | conversion uses stored FX rates | PASS | stored_fx_rates |
 | A109 | high | negotiation guidance derives from percentiles | PASS | 200 |
 | A110 | medium | data quality and freshness are reported | PASS | 200 |
-| A111 | medium | notification preferences store channels and quiet hours | PASS | {"user_id":"usr_01m8kst01x6js9jnz3k6dn8hbe","email":true,"in_app":true,"digest_frequency":"daily","updated_at":"2026-11- |
+| A111 | medium | notification preferences store channels and quiet hours | PASS | {"user_id":"usr_01m8kv83s9q66vkwyyx4pmdhw2","email":true,"in_app":true,"digest_frequency":"daily","updated_at":"2026-11- |
 | A112 | high | notifications create per-channel delivery records | PASS | {"deliveries":[{"channel":"sms","provider":"mock","status":"queued","attempts":0,"last_error":null,"sent_at":null,"creat |
 | A113 | high | notification templates are stored and listed | PASS | 8 |
 | A114 | medium | template preview substitutes variables | PASS | 200 |
@@ -127,10 +127,10 @@ Executed: 2026-11-29T14:02:24.396Z
 | A124 | medium | profile verification can be requested | PASS | 200 |
 | A125 | high | validated theme is created with contrast reporting | PASS | 200 |
 | A126 | high | low-contrast theme is rejected | PASS | 422 |
-| A127 | medium | theme updates increment the version | PASS | {"id":"thm_01m8kr0s9rj8gab3qgsgbmdhay","version":23,"contrast":{"textOnSurface": |
+| A127 | medium | theme updates increment the version | PASS | {"id":"thm_01m8kr0s9rj8gab3qgsgbmdhay","version":29,"contrast":{"textOnSurface": |
 | A128 | medium | theme versions are retained | PASS | 200 |
 | A129 | high | theme rollback restores a previous version | PASS | 200 |
-| A130 | high | CV document is created from the profile | PASS | {"id":"cv_01m8kst1a016cve5sgq0yn2qh3","version":1} |
+| A130 | high | CV document is created from the profile | PASS | {"id":"cv_01m8kv855ww7xra3bs4sh2mcw6","version":1} |
 | A131 | high | CV exports as PDF | PASS | 200 |
 | A132 | high | CV exports as DOCX | PASS | 200 |
 | A133 | medium | CV exports as plain text | PASS | 200 |
@@ -145,7 +145,7 @@ Executed: 2026-11-29T14:02:24.396Z
 | A142 | medium | settings registry is searchable | PASS | 200 |
 | A143 | medium | setting versions diff | PASS | 200 |
 | A144 | high | scheduled setting applies on the sweep | PASS | {"schedule":201,"applied":1} |
-| A145 | high | sensitive setting requires approval | PASS | {"pendingApproval":true,"approvalId":"apr_01m8kst1m3vf26f021rpe4bqjs"} |
+| A145 | high | sensitive setting requires approval | PASS | {"pendingApproval":true,"approvalId":"apr_01m8kv85kkbv0nc238z2nt2eay"} |
 | A146 | high | approved setting is applied | PASS | 200 |
 | A147 | medium | settings export returns stored values | PASS | 200 |
 | A148 | critical | internal settings require the shared secret and return values | PASS | 200 |
@@ -156,6 +156,9 @@ Executed: 2026-11-29T14:02:24.396Z
 | A153 | medium | vacancy close date can be extended | PASS | 200 |
 | A154 | medium | vacancy translation is stored | PASS | 200 |
 | A155 | medium | RSS distribution feed responds | PASS | 200 |
+| A156 | high | bulk import creates multiple drafts | PASS | {"created":2,"ids":["job_01m8kv899qmp1pajkkvc60eh38","job_01m8kv899vxm47t0egyn9f2gmd"],"errors":[]} |
+| A157 | medium | vacancy templates save and instantiate | PASS | {"save":201,"use":201} |
+| A158 | high | scheduled vacancy publishes via the sweep | PASS | true |
 | A51 | high | search path returns 503 when the service is down | PASS | 503 |
 | A52 | critical | job detail keeps serving while search is down | PASS | 200 |
 | A53 | medium | status page reports a partial outage | PASS | partial_outage |

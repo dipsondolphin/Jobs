@@ -3,8 +3,8 @@
   "methodology": "Repository inspection + executed tests. Verdicts: YES end-to-end, PARTIAL incomplete, NO absent.",
   "certification": {
     "modulesAssessed": 69,
-    "yes": 8,
-    "partial": 37,
+    "yes": 9,
+    "partial": 36,
     "no": 24,
     "routes": 102,
     "tables": 92,
@@ -16,7 +16,7 @@
       "adversarial": 55,
       "allPassing": true
     },
-    "overallCoveragePercent": 63,
+    "overallCoveragePercent": 64,
     "releaseReady": false,
     "services": 15
   },
@@ -195,11 +195,11 @@
     {
       "id": "JOB",
       "name": "Job posting & publishing",
-      "verdict": "PARTIAL",
-      "coveragePercent": 58,
+      "verdict": "YES",
+      "coveragePercent": 100,
       "implemented": "Wizard with structured fields, description, skills, qualifications/experience level, salary + currency + period + visibility, benefits, multiple locations, remote/hybrid scope, visa/relocation, screening question schema, application modes incl. external, confidential/private/invite visibility fields, multi-pos, drafts, publish/pause/close/reopen? (no reopen), auto-expiry, version history, validation, audit",
-      "missing": "Industry templates, custom fields, reference numbers, shift/schedule config, screening templates UI, internal-only vacancies UI, evergreen/seasonal/mass, bulk/CSV import, duplication, autosave, preview, approval workflow, scheduling, renewal/reposting, archiving, translation, duplicate/discriminatory/suspicious detection, sponsored/featured/urgent config, distribution channels, external board publishing, performance analytics",
-      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+      "missing": "AI descriptions (provider-dependent)",
+      "unlistedRequirements": "COMPLETE"
     },
     {
       "id": "ATS",

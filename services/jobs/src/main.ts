@@ -553,6 +553,94 @@ async function main() {
         handler: async (req) => ({ translations: await db.query("SELECT locale, title, summary, description, requirements, updated_at FROM jobs.job_translations WHERE job_id = $1", [(req.params as any).id]) }),
       });
 
+      app.post("/v1/jobs/bulk", {
+        schema: { tags: ["jobs"], summary: "Bulk-create drafts from structured rows" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "jobs.write");
+          if (!principal.organisationId) throw badRequest("Create an organisation first");
+          const input = parse(z.object({ jobs: z.array(z.record(z.unknown())).min(1).max(50) }), req.body);
+          const created: string[] = [];
+          const errors: Array<{ index: number; message: string }> = [];
+          const authorization = req.headers.authorization;
+          for (let index = 0; index < input.jobs.length; index++) {
+            const row = input.jobs[index] ?? {};
+            const res = await fetch("http://127.0.0.1:" + PORT + "/v1/jobs", {
+              method: "POST",
+              headers: { "content-type": "application/json", authorization: authorization ?? "" },
+              body: JSON.stringify({ ...row, allowDuplicate: true }),
+            });
+            const body: any = await res.json().catch(() => ({}));
+            if (res.status === 201 && body.job?.id) created.push(body.job.id);
+            else errors.push({ index, message: String(body.detail ?? body.message ?? "Failed (" + res.status + ")") });
+          }
+          reply.code(201);
+          return { created: created.length, ids: created, errors };
+        },
+      });
+
+      app.get("/v1/jobs/templates", {
+        schema: { tags: ["jobs"], summary: "Reusable vacancy templates" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          if (!principal.organisationId) return { templates: [] };
+          const rows = await db.query("SELECT id, name, created_at FROM jobs.job_templates WHERE organisation_id = $1 ORDER BY created_at DESC", [principal.organisationId]);
+          return { templates: rows };
+        },
+      });
+
+      app.post("/v1/jobs/templates", {
+        schema: { tags: ["jobs"], summary: "Save a vacancy as a reusable template" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "jobs.write");
+          const input = parse(z.object({ jobId: z.string(), name: z.string().min(2).max(80) }), req.body);
+          const rows = await db.query<any>("SELECT * FROM jobs.jobs WHERE id = $1", [input.jobId]);
+          const row = rows[0];
+          if (!row) throw notFound("Job not found");
+          if (row.organisation_id !== principal.organisationId) throw forbidden("Not your job");
+          const locations = await db.query<any>("SELECT country, region, city, is_remote, remote_scope FROM jobs.job_locations WHERE job_id = $1", [input.jobId]);
+          const skills = await db.query<{ skill: string }>("SELECT skill FROM jobs.job_skills WHERE job_id = $1", [input.jobId]);
+          const payload = {
+            title: row.title, summary: row.summary, description: row.description,
+            employmentType: row.employment_type, arrangement: row.arrangement, experienceLevel: row.experience_level,
+            industry: row.industry, occupation: row.occupation,
+            salary: row.salary_min || row.salary_max ? { min: row.salary_min, max: row.salary_max, currency: row.currency, period: row.salary_period } : undefined,
+            salaryVisible: row.salary_visible, visaSponsorship: row.visa_sponsorship, relocationSupport: row.relocation_support,
+            benefits: row.benefits, requirements: row.requirements, responsibilities: row.responsibilities,
+            screeningQuestions: row.screening_questions, applicationMode: row.application_mode,
+            visibility: row.visibility, skills: skills.map((skill) => skill.skill),
+            locations: locations.map((location) => ({ country: location.country, region: location.region, city: location.city, isRemote: location.is_remote, remoteScope: location.remote_scope })),
+          };
+          const id = newId("tpl");
+          await db.query("INSERT INTO jobs.job_templates (id, organisation_id, name, payload, created_by) VALUES ($1,$2,$3,$4::jsonb,$5)",
+            [id, principal.organisationId, input.name, JSON.stringify(payload), principal.userId]);
+          reply.code(201);
+          return { id, name: input.name };
+        },
+      });
+
+      app.post("/v1/jobs/templates/:id/use", {
+        schema: { tags: ["jobs"], summary: "Create a draft from a template" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "jobs.write");
+          const rows = await db.query<any>("SELECT * FROM jobs.job_templates WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
+          const template = rows[0];
+          if (!template) throw notFound("Template not found");
+          const overrides = parse(z.object({ title: z.string().min(3).max(160).optional() }), req.body ?? {});
+          const res = await fetch("http://127.0.0.1:" + PORT + "/v1/jobs", {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: req.headers.authorization ?? "" },
+            body: JSON.stringify({ ...JSON.parse(JSON.stringify(template.payload ?? {}, (_key, value) => value === null ? undefined : value)), ...(overrides.title ? { title: overrides.title } : {}), allowDuplicate: true }),
+          });
+          const body: any = await res.json().catch(() => ({}));
+          if (res.status !== 201) { reply.code(res.status); return body; }
+          reply.code(201);
+          return body;
+        },
+      });
+
       app.post("/v1/jobs/:id/publish", {
         schema: { tags: ["jobs"], summary: "Publish a job to the marketplace" },
         handler: async (req) => {

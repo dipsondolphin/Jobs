@@ -739,6 +739,32 @@ async function main() {
   const flowFeed = await call("GET", "/jobs/feed.xml");
   check("A155", "medium", "RSS distribution feed responds", flowFeed.status === 200, flowFeed.status);
 
+  // ── job bulk, templates, scheduled sweep
+  const flowBase = {
+    description: "We are hiring a platform engineer to build reliable systems for our growing team across the region.",
+    employmentType: "full_time", arrangement: "hybrid", experienceLevel: "mid",
+    locations: [{ country: "NG", city: "Lagos", isRemote: false }], skills: ["TypeScript"],
+    salaryMin: 500000, salaryMax: 900000, currency: "NGN", salaryPeriod: "month",
+  };
+  const bulkJobs = await call("POST", "/jobs/bulk", { jobs: [{ ...flowBase, title: "Bulk Audit One" }, { ...flowBase, title: "Bulk Audit Two" }] }, jobFlowToken);
+  check("A156", "high", "bulk import creates multiple drafts", bulkJobs.status === 201 && bulkJobs.body?.created === 2, JSON.stringify(bulkJobs.body).slice(0, 100));
+  const templateSave = await call("POST", "/jobs/templates", { jobId: bulkJobs.body?.ids?.[0], name: "Audit Template" }, jobFlowToken);
+  const templateUse = templateSave.body?.id ? await call("POST", "/jobs/templates/" + templateSave.body.id + "/use", { title: "Template Audit Use" }, jobFlowToken) : { status: 0 };
+  check("A157", "medium", "vacancy templates save and instantiate", templateSave.status === 201 && templateUse.status === 201, JSON.stringify({ save: templateSave.status, use: templateUse.status }).slice(0, 80));
+  const scheduledJob = await call("POST", "/jobs", { ...flowBase, title: "Scheduled Audit Engineer" }, jobFlowToken);
+  if (scheduledJob.body?.job?.id) {
+    await call("POST", "/jobs/" + scheduledJob.body.job.id + "/schedule", { publishAt: new Date(Date.now() + 2000).toISOString() }, jobFlowToken);
+    let published = false;
+    for (let attempt = 0; attempt < 12 && !published; attempt++) {
+      await sleep(2000);
+      const current = await call("GET", "/jobs/" + scheduledJob.body.job.id, undefined, jobFlowToken);
+      published = current.body?.job?.status === "published";
+    }
+    check("A158", "high", "scheduled vacancy publishes via the sweep", published, published);
+  } else {
+    check("A158", "high", "scheduled vacancy publishes via the sweep", false, "create failed");
+  }
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

@@ -35,7 +35,7 @@ npm test            # 22 kernel unit/integration tests (node:test)
 npm run smoke       # 29 end-to-end checks across the platform
 ```
 
-Last recorded run: **22/22 unit tests**, **29/29 smoke checks**, **150/150 adversarial checks**.
+Last recorded run: **22/22 unit tests**, **29/29 smoke checks**, **159/159 adversarial checks**.
 
 ---
 
