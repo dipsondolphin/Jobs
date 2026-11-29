@@ -320,6 +320,21 @@ async function main() {
   }, 60_000);
   slaBreachTimer.unref();
 
+  const escalationTimer = setInterval(async () => {
+    if (!backgroundWorkersEnabled()) return;
+    try {
+      const policies = await db.query<any>("SELECT * FROM notifications.support_escalation_policies WHERE active = true ORDER BY level");
+      for (const policy of policies) {
+        await db.query(
+          "UPDATE notifications.support_tickets SET escalated = true, escalated_at = COALESCE(escalated_at, now()), priority = 'urgent', assigned_to = COALESCE($3, assigned_to), updated_at = now() " +
+            "WHERE status NOT IN ('resolved','closed') AND NOT escalated AND created_at < now() - ($1 || ' minutes')::interval",
+          [policy.after_minutes, policy.level, policy.assign_to ?? null],
+        );
+      }
+    } catch (err) { log.error({ err }, "escalation sweep failed"); }
+  }, 5 * 60_000);
+  escalationTimer.unref();
+
   async function renderWithTemplate(key: string, base: Rendered, variables: Record<string, unknown>): Promise<Rendered> {
     const template = await templateFor(key);
     if (!template) return base;
@@ -570,6 +585,45 @@ async function main() {
           const principal = await helpers.required(req);
           requirePermission(principal, "users.read");
           return { breaches: await db.query("SELECT id, subject, priority, status, first_response_due, resolve_due, sla_breached_at FROM notifications.support_tickets WHERE sla_breached_at IS NOT NULL ORDER BY sla_breached_at DESC LIMIT 100") };
+        },
+      });
+
+      app.post("/v1/internal/support/email", {
+        schema: { tags: ["support"], summary: "Email-to-ticket ingestion", security: [] },
+        handler: async (req, reply) => {
+          const secret = optionalEnv("EVENT_SIGNING_SECRET");
+          if (!secret || req.headers["x-internal-secret"] !== secret) throw forbidden("Internal only");
+          const input = parse(z.object({ from: z.string().email(), subject: z.string().min(2).max(160), body: z.string().min(2).max(20000) }), req.body);
+          const id = newId("tkt");
+          const userId = "email:" + input.from.toLowerCase();
+          await db.transaction(async (tx) => {
+            await tx.query("INSERT INTO notifications.support_tickets (id, user_id, subject, category, source, from_email, first_response_due, resolve_due) VALUES ($1,$2,$3,'general','email',$4, now() + interval '1 day', now() + interval '3 days')", [id, userId, input.subject, input.from]);
+            await tx.query("INSERT INTO notifications.support_messages (id, ticket_id, author_id, author_role, body) VALUES ($1,$2,$3,'customer',$4)", [newId("msg"), id, userId, input.body]);
+          });
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.get("/v1/admin/support/escalation-policies", {
+        schema: { tags: ["support"], summary: "Escalation policies" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "users.read");
+          return { policies: await db.query("SELECT id, after_minutes, level, assign_to, active FROM notifications.support_escalation_policies ORDER BY after_minutes") };
+        },
+      });
+
+      app.post("/v1/admin/support/escalation-policies", {
+        schema: { tags: ["support"], summary: "Create escalation policy" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "users.write");
+          const input = parse(z.object({ afterMinutes: z.number().int().min(1).max(10080), level: z.number().int().min(1).max(5).default(1), assignTo: z.string().max(80).optional() }), req.body);
+          const id = newId("esc");
+          await db.query("INSERT INTO notifications.support_escalation_policies (id, after_minutes, level, assign_to) VALUES ($1,$2,$3,$4)", [id, input.afterMinutes, input.level, input.assignTo ?? null]);
+          reply.code(201);
+          return { id };
         },
       });
 

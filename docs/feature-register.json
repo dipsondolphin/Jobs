@@ -457,7 +457,7 @@
       "id": "SUP",
       "name": "Customer support & help desk",
       "verdict": "NO",
-      "coveragePercent": 85,
+      "coveragePercent": 90,
       "implemented": "None",
       "missing": "Help centre, KB, tickets/queues/SLA/escalation, live chat, email support, surveys, feature requests, bugs, complaints, incident announcements, release notes, reporting",
       "unlistedRequirements": "NO"
