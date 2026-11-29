@@ -376,7 +376,7 @@
       "id": "API",
       "name": "Developer & public API platform",
       "verdict": "PARTIAL",
-      "coveragePercent": 92,
+      "coveragePercent": 95,
       "implemented": "Versioned REST, OpenAPI 3.1 per service + merged, rate limits, pagination, standard errors, correlation IDs, idempotency tables, webhook receiver",
       "missing": "Developer portal, interactive docs, sandbox/playground, developer/application registration, API key lifecycle, OAuth2/OIDC flows, service accounts, scopes enforcement, quotas/metering/billing, versioning/deprecation policy, access logs dashboard, SDKs (JS/Python/Go), Postman, support",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"

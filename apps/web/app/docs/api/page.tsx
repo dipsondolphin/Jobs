@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ApiPlayground } from "@/components/developer/ApiPlayground";
 
 export const metadata: Metadata = { title: "API reference" };
 export const revalidate = 300;
@@ -14,6 +15,7 @@ export default async function ApiDocsPage() {
       <p className="eyebrow">Reference</p>
       <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--text-primary)" }}>API reference</h1>
       <p className="mt-1 text-sm" style={{ color: "var(--text-muted)" }}>{spec?.info?.title ?? "Dexxa Jobs OS"} · version {spec?.info?.version ?? "1"} · {Object.keys(paths).length} paths. Authenticate with a bearer access token obtained from your API key.</p>
+      <ApiPlayground endpoints={Object.keys(paths).filter((route) => route.startsWith("/api/")).slice(0, 200)} />
       <div className="mt-5 space-y-2">
         {Object.entries(paths).slice(0, 200).map(([route, methods]: [string, any]) => (
           <details key={route} className="card p-3">

@@ -1,0 +1,82 @@
+{
+  "info": {
+    "name": "Dexxa Jobs OS",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:4000"
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Exchange API key",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "content-type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"apiKey\":\"dxk_...\"}"
+        },
+        "url": "{{baseUrl}}/api/v1/auth/api-key/token"
+      }
+    },
+    {
+      "name": "Search jobs",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/search/jobs?q=engineer&limit=10"
+      }
+    },
+    {
+      "name": "Job detail",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/jobs/:id",
+        "variable": [
+          {
+            "key": "id",
+            "value": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "Create API key",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "content-type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Postman\",\"scopes\":[\"jobs.read\"]}"
+        },
+        "url": "{{baseUrl}}/api/v1/developer/api-keys"
+      }
+    }
+  ]
+}

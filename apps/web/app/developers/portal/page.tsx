@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { ApiKeyManager } from "@/components/developer/ApiKeyManager";
+import { OAuthClientManager } from "@/components/developer/OAuthClientManager";
 
 export const metadata: Metadata = { title: "Developer portal", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -17,6 +18,7 @@ export default async function DeveloperPortalPage() {
       <p className="mt-1 text-sm" style={{ color: "var(--text-muted)" }}>Create API keys, exchange them for short-lived access tokens, and browse the API reference.</p>
       <div className="mt-3 flex gap-2"><Link className="btn btn-secondary btn-sm" href="/docs/api">API reference</Link><Link className="btn btn-secondary btn-sm" href="/status">Status</Link></div>
       <ApiKeyManager />
+      <OAuthClientManager />
     </div>
   );
 }
