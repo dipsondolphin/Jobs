@@ -597,7 +597,7 @@ async function main() {
           const id = newId("tkt");
           const userId = "email:" + input.from.toLowerCase();
           await db.transaction(async (tx) => {
-            await tx.query("INSERT INTO notifications.support_tickets (id, user_id, subject, category, source, from_email, first_response_due, resolve_due) VALUES ($1,$2,$3,'general','email',$4, now() + interval '1 day', now() + interval '3 days')", [id, userId, input.subject, input.from]);
+            await tx.query("INSERT INTO notifications.support_tickets (id, user_id, subject, category, source, from_email) VALUES ($1,$2,$3,'general','email',$4)", [id, userId, input.subject, input.from]);
             await tx.query("INSERT INTO notifications.support_messages (id, ticket_id, author_id, author_role, body) VALUES ($1,$2,$3,'customer',$4)", [newId("msg"), id, userId, input.body]);
           });
           reply.code(201);
