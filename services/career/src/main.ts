@@ -315,6 +315,61 @@ async function main() {
         },
       });
 
+      app.get("/v1/career/history", {
+        schema: { tags: ["career"], summary: "Lifetime passport timeline" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const [achievements, milestones, passport, assessments] = await Promise.all([
+            db.query<any>("SELECT id, kind AS type, title, organisation, created_at FROM career.achievements WHERE user_id = $1", [principal.userId]),
+            db.query<any>("SELECT key, label, completed_at FROM career.milestones WHERE user_id = $1 AND completed_at IS NOT NULL", [principal.userId]),
+            db.query<any>("SELECT created_at, graduated_at FROM career.passports WHERE user_id = $1", [principal.userId]),
+            db.query<any>("SELECT id, kind AS type, score, created_at FROM career.assessments WHERE user_id = $1", [principal.userId]),
+          ]);
+          const events = [
+            ...achievements.map((item: any) => ({ id: item.id, type: item.type, title: item.title, detail: item.organisation, at: item.created_at })),
+            ...milestones.map((item: any) => ({ id: "ms_" + item.key, type: "milestone", title: item.label, detail: null, at: item.completed_at })),
+            ...assessments.map((item: any) => ({ id: item.id, type: "assessment", title: "Career assessment", detail: item.score + "%", at: item.created_at })),
+            ...(passport[0]?.graduated_at ? [{ id: "graduation", type: "graduation", title: "Graduated", detail: null, at: passport[0].graduated_at }] : []),
+          ].filter((event) => event.at).sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+          return { events };
+        },
+      });
+
+      app.get("/v1/career/reminders", {
+        schema: { tags: ["career"], summary: "Upcoming passport reminders" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const passport = (await db.query<any>("SELECT expected_graduation FROM career.passports WHERE user_id = $1", [principal.userId]))[0];
+          const pending = await db.query<{ label: string }>("SELECT label FROM career.milestones WHERE user_id = $1 AND status <> 'done' ORDER BY weight DESC LIMIT 5", [principal.userId]);
+          const days = passport?.expected_graduation ? Math.ceil((new Date(passport.expected_graduation).getTime() - Date.now()) / 86_400_000) : null;
+          const reminders: Array<{ kind: string; label: string }> = [];
+          if (days !== null && days > 0 && days <= 180) reminders.push({ kind: "graduation", label: "Graduation in " + days + " days — finish your readiness milestones" });
+          for (const milestone of pending) reminders.push({ kind: "milestone", label: "Complete: " + milestone.label });
+          return { reminders };
+        },
+      });
+
+      app.get("/v1/career/assessments", {
+        schema: { tags: ["career"], summary: "My career assessments" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          return { assessments: await db.query("SELECT id, kind, score, created_at FROM career.assessments WHERE user_id = $1 ORDER BY created_at DESC", [principal.userId]) };
+        },
+      });
+
+      app.post("/v1/career/assessments", {
+        schema: { tags: ["career"], summary: "Take a readiness assessment" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ answers: z.array(z.number().int().min(1).max(5)).min(5).max(10) }), req.body);
+          const score = Math.round((input.answers.reduce((sum, value) => sum + value, 0) / (input.answers.length * 5)) * 100);
+          const id = newId("asm");
+          await db.query("INSERT INTO career.assessments (id, user_id, score, answers) VALUES ($1,$2,$3,$4::jsonb)", [id, principal.userId, score, JSON.stringify(input.answers)]);
+          reply.code(201);
+          return { id, score };
+        },
+      });
+
       app.put("/v1/career/plan", {
         schema: { tags: ["career"], summary: "Save a personalised career plan" },
         handler: async (req) => {

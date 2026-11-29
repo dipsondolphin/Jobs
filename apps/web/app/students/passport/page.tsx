@@ -6,6 +6,7 @@ import { getSession } from "@/lib/auth";
 import { AchievementsManager } from "@/components/students/AchievementsManager";
 import { PassportPrivacy } from "@/components/students/PassportPrivacy";
 import { PassportActions } from "@/components/students/PassportActions";
+import { AssessmentForm } from "@/components/students/AssessmentForm";
 
 export const metadata: Metadata = { title: "Student career passport", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -14,10 +15,12 @@ export default async function StudentPassportPage() {
   const session = await getSession();
   if (!session) redirect("/login?next=/students/passport");
   const token = session.token;
-  const [passport, roadmap, verification] = await Promise.all([
+  const [passport, roadmap, verification, history, reminders] = await Promise.all([
     apiGetSafe<any>("/career/passport", { passport: null, milestones: [] }, { token }),
     apiGetSafe<any>("/career/roadmap", { daysToGraduation: null, steps: [] }, { token }),
     apiGetSafe<any>("/career/verification", { verification: null }, { token }),
+    apiGetSafe<{ events: any[] }>("/career/history", { events: [] }, { token }),
+    apiGetSafe<{ reminders: any[] }>("/career/reminders", { reminders: [] }, { token }),
   ]);
   const days = roadmap.daysToGraduation;
   return (
@@ -31,6 +34,20 @@ export default async function StudentPassportPage() {
       </div>
       <AchievementsManager />
       <PassportActions />
+      {reminders.reminders.length > 0 ? (
+        <section className="card mt-5 p-5">
+          <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Reminders</h2>
+          <ul className="mt-2 space-y-1 text-sm" style={{ color: "var(--text-secondary)" }}>{reminders.reminders.map((reminder: any) => <li key={reminder.label}>{reminder.label}</li>)}</ul>
+        </section>
+      ) : null}
+      <AssessmentForm />
+      <section className="card mt-5 p-5">
+        <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Lifetime history</h2>
+        <ol className="mt-3 space-y-2">
+          {history.events.map((event: any) => <li key={event.id} className="text-sm" style={{ color: "var(--text-secondary)" }}>{event.title}{event.detail ? " · " + event.detail : ""} · {new Date(event.at).toLocaleDateString("en-GB")}</li>)}
+          {history.events.length === 0 ? <li className="text-sm" style={{ color: "var(--text-muted)" }}>No history yet.</li> : null}
+        </ol>
+      </section>
       <PassportPrivacy initialVisibility={passport.passport?.visibility ?? "private"} shareToken={passport.passport?.share_token} />
       <section className="card mt-5 p-5">
         <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Roadmap</h2>

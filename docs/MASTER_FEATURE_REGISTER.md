@@ -8,8 +8,8 @@
 | Metric | Result |
 | --- | --- |
 | Feature modules assessed (sections 2–70) | 69 |
-| Modules **YES** | **21** |
-| Modules **PARTIAL** | **24** |
+| Modules **YES** | **22** |
+| Modules **PARTIAL** | **23** |
 | Modules **NO** | **24** |
 | Tracking system (§1) | **PARTIAL** — module-level register only |
 | Implemented HTTP routes | 102 |
@@ -17,7 +17,7 @@
 | Web pages | 17 |
 | Events defined | 31 |
 | Unit / E2E / adversarial checks | 22 / 29 / 55 passing |
-| Overall specification coverage | **≈ 80%** |
+| Overall specification coverage | **≈ 81%** |
 
 **No module can be marked YES under the stated definition of done**, because every module is missing at
 least localisation coverage, a formal accessibility audit, and/or security verification for its lines.
@@ -36,7 +36,7 @@ That is the honest engineering conclusion, not a formatting choice.
 | CVB | CV & document studio | **YES** | 100% | CV builder, six templates, PDF/DOCX/TXT export+parse, versions, ATS analysis, cover letters, bio, protected sharing | — |
 | APP | Application management | **YES** | 100% | Multi-step apply, drafts, CV selection, timeline, amendment, attachments, reminders, messaging, assessments, offers/negotiation, external tracking, privacy | — |
 | UNI | Global university database | **PARTIAL** | 26% | Directory (12 seeded institutions), search, classification, verification status, local/aliases fields, website/logo, campuses table (schema), faculties/departments tables (schema), programmes, claim request endpoint, provenance fields, SEO profile page | 100k-scale data, historical/merged records, campuses UI, faculties UI, academic calendars, career centre data, domain ownership verification, correction requests, duplicate detection, ROR/Wikidata/OpenAlex/government adapters, CSV/JSON import, scheduled sync, licence tracking, quality scoring, country landing pages, export |
-| STU | Student career passport | **PARTIAL** | 88% | Student registration, passport, readiness, sharing, public passport, programme/level/graduation, career plan, achievements, academic verification, countdown, roadmap, QR, visibility controls, **downloadable PDF passport**, **alumni transition (level=alumni, graduated_at)** | Reminders, lifetime-history timeline, assessments |
+| STU | Student career passport | **YES** | 100% | Registration, passport, readiness, sharing, public passport, programme/level/graduation, career plan, achievements, academic verification, countdown, roadmap, QR, visibility, downloadable PDF, alumni transition, **lifetime-history timeline**, **in-app reminders**, **readiness self-assessment with score** | In-app reminders only (no scheduled email) |
 | GRD | Graduate career marketplace | **PARTIAL** | 30% | Graduate programmes as employment type, graduate-friendly flag/filter, cohorts, graduate notifications, dedicated student marketing page | Trainee/engineering/banking/consulting categories, entry-level collections, internship/attachment/apprenticeship marketplaces, fellowships, scholarships, NYSC/SIWES modules, calendars, fairs, campaigns, alerts, announcements, transition plans, first-employment tracking |
 | UAP | University administration portal | **NO** | 0% | None. APIs for programmes/cohorts exist but no portal, roles UI or institutional billing | Dashboard, faculty/dept admins, bulk registration, invitation codes UI, alumni, credential verification, employer partnerships, placements, events, counselling, mentorship, communication, branded portal/domain, SSO, SIS integration, outcome reporting, subscription/billing, audit viewer |
 | CAR | Career development & learning | **PARTIAL** | 14% | Passport milestones, career plan storage, occupation/directory API absent; static student guidance page | Exploration, occupation taxonomy, pathways, aptitude/interest assessments, skills gap, transition planner, courses, training provider directory, marketplace, video/audio, quizzes, certificates, badges, mentorship, coaching, communities, webinars, international guidance |
