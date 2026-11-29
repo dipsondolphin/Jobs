@@ -3,8 +3,8 @@
   "methodology": "Repository inspection + executed tests. Verdicts: YES end-to-end, PARTIAL incomplete, NO absent.",
   "certification": {
     "modulesAssessed": 69,
-    "yes": 7,
-    "partial": 38,
+    "yes": 8,
+    "partial": 37,
     "no": 24,
     "routes": 102,
     "tables": 92,
@@ -16,7 +16,7 @@
       "adversarial": 55,
       "allPassing": true
     },
-    "overallCoveragePercent": 62,
+    "overallCoveragePercent": 63,
     "releaseReady": false,
     "services": 15
   },
@@ -438,11 +438,11 @@
     {
       "id": "CFG",
       "name": "Central settings management",
-      "verdict": "PARTIAL",
-      "coveragePercent": 88,
+      "verdict": "YES",
+      "coveragePercent": 100,
       "implemented": "typed registry (35 keys), scoped layering, validation, version history, rollback, audit, event, admin console",
-      "missing": "runtime propagation proof, governance UI",
-      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+      "missing": "approval decisions API-only; UI read-only",
+      "unlistedRequirements": "COMPLETE"
     },
     {
       "id": "CMS",

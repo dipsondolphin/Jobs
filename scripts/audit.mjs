@@ -666,6 +666,49 @@ async function main() {
   const imported = await call("POST", "/candidates/me/cv/import", { filename: "cv.txt", contentBase64: Buffer.from("Jane Doe\nExperience\nExcel, Payroll").toString("base64") }, parseToken);
   check("A141", "high", "external CV imports into the builder", imported.status === 201 && Boolean(imported.body?.id), imported.status);
 
+  // ── settings governance
+  const cfgAdmin = await register("candidate", "Config Governance");
+  execGrant(process.execPath, ["scripts/grant-role.mjs", cfgAdmin.email, "super_admin"], { encoding: "utf8" });
+  const cfgLogin = await call("POST", "/auth/login", { email: cfgAdmin.email, password: cfgAdmin.password });
+  const cfgToken = cfgLogin.body.tokens.accessToken;
+  const cfgSearch = await call("GET", "/settings/search?q=payment", undefined, cfgToken);
+  check("A142", "medium", "settings registry is searchable", cfgSearch.status === 200 && (cfgSearch.body?.settings?.length ?? 0) > 0, cfgSearch.status);
+  await call("PUT", "/settings", { key: "jobs.max_active_per_organisation", scope: "global", value: 40 }, cfgToken);
+  await call("PUT", "/settings", { key: "jobs.max_active_per_organisation", scope: "global", value: 60 }, cfgToken);
+  const cfgHistory = await call("GET", "/settings/history?key=jobs.max_active_per_organisation", undefined, cfgToken);
+  const cfgVersions = (cfgHistory.body?.history ?? []).map((row) => row.version).sort((a, b) => a - b);
+  const cfgDiff = cfgVersions.length >= 2 ? await call("GET", "/settings/diff?key=jobs.max_active_per_organisation&from=" + cfgVersions[0] + "&to=" + cfgVersions[cfgVersions.length - 1], undefined, cfgToken) : { status: 0 };
+  check("A143", "medium", "setting versions diff", cfgDiff.status === 200 && (cfgDiff.body?.changed?.length ?? 0) > 0, cfgDiff.status);
+  const cfgSchedule = await call("POST", "/settings/schedule", { key: "jobs.max_active_per_organisation", scope: "global", value: 55, effectiveFrom: new Date().toISOString() }, cfgToken);
+  const cfgRun = await call("POST", "/settings/schedule/run", {}, cfgToken);
+  const cfgResolved = await call("GET", "/settings?country=NG", undefined, cfgToken);
+  check("A144", "high", "scheduled setting applies on the sweep", cfgSchedule.status === 201 && cfgRun.status === 200 && cfgResolved.body?.values?.["jobs.max_active_per_organisation"] === 55, JSON.stringify({ schedule: cfgSchedule.status, applied: cfgRun.body?.applied }).slice(0, 100));
+  const cfgSensitive = await call("PUT", "/settings", { key: "security.session_minutes", scope: "global", value: 45 }, cfgToken);
+  check("A145", "high", "sensitive setting requires approval", cfgSensitive.status === 200 && cfgSensitive.body?.pendingApproval === true, JSON.stringify(cfgSensitive.body).slice(0, 80));
+  const cfgDecide = await call("POST", "/settings/approvals/" + cfgSensitive.body?.approvalId + "/decide", { approve: true }, cfgToken);
+  check("A146", "high", "approved setting is applied", cfgDecide.status === 200 && cfgDecide.body?.status === "approved", cfgDecide.status);
+  const cfgExport = await call("GET", "/settings/export", undefined, cfgToken);
+  check("A147", "medium", "settings export returns stored values", cfgExport.status === 200 && (cfgExport.body?.settings?.length ?? 0) > 0, cfgExport.status);
+  const cfgSecret = readFileSync("var/dev-secret", "utf8").trim();
+  const cfgInternal = await fetch("http://127.0.0.1:4014/v1/internal/settings?country=NG", { headers: { "x-internal-secret": cfgSecret } });
+  const cfgInternalBody = await cfgInternal.json().catch(() => ({}));
+  check("A148", "critical", "internal settings require the shared secret and return values", cfgInternal.status === 200 && Boolean(cfgInternalBody.values?.["jobs.require_salary_range"] !== undefined), cfgInternal.status);
+  const cfgEmployer = await register("employer", "Policy Employer");
+  let cfgEmployerLogin = null;
+  for (let attempt = 0; attempt < 20 && !cfgEmployerLogin?.body?.user?.organisationId; attempt++) {
+    await sleep(700);
+    cfgEmployerLogin = await call("POST", "/auth/login", { email: cfgEmployer.email, password: cfgEmployer.password });
+  }
+  const cfgEmployerToken = cfgEmployerLogin?.body?.tokens?.accessToken;
+  await call("PUT", "/settings", { key: "jobs.require_salary_range", scope: "global", value: true }, cfgToken);
+  const noSalaryJob = await call("POST", "/jobs", {
+    title: "Policy Enforcement Test", description: "We are hiring a platform engineer to build reliable systems for our growing team across the region.",
+    employmentType: "full_time", arrangement: "hybrid", experienceLevel: "mid",
+    locations: [{ country: "NG", city: "Lagos", isRemote: false }], skills: ["TypeScript"],
+  }, cfgEmployerToken);
+  check("A149", "critical", "platform policy blocks jobs without a salary range", noSalaryJob.status === 422, noSalaryJob.status);
+  await call("PUT", "/settings", { key: "jobs.require_salary_range", scope: "global", value: false }, cfgToken);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

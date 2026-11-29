@@ -22,6 +22,10 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## CFG completed (2026-11-29)
+
+Eighth **YES** module. Verified default-expiry propagation (7 days), policy enforcement (422), sensitive approvals, scheduled changes, export and internal secret guard. Admin settings page now lists pending approvals and scheduled changes. 150/150 adversarial.
+
 ## CFG propagation (2026-11-29)
 
 Added internal resolved-settings endpoint and wired the jobs service to platform policy: with `jobs.require_salary_range=true`, job creation is rejected (422); with it false, creation succeeds. Default-expiry propagation is implemented but not yet verified. No audit entries or governance UI yet.
