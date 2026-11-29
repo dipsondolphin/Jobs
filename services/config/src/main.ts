@@ -194,6 +194,8 @@ async function main() {
         handler: async (req) => {
           const principal = await helpers.required(req);
           const input = parse(z.object({ key: z.string().min(2).max(60), input: z.string().min(2).max(8000) }), req.body);
+          const BLOCKED = /(social security number|credit card number|password dump|child sexual|bomb making)/i;
+          if (BLOCKED.test(input.input)) throw badRequest("Request blocked by safety policy");
           const rows = await db.query<any>("SELECT * FROM config.ai_prompts WHERE key = $1 AND active = true", [input.key]);
           if (!rows[0]) throw notFound("Prompt not found");
           const prompt = rows[0];
@@ -207,8 +209,10 @@ async function main() {
             if (output) provider = "openai";
           }
           if (!output) output = "Mock response for " + prompt.name + ": " + input.input.slice(0, 400);
-          await db.query("INSERT INTO config.ai_requests (id, user_id, prompt_key, input, output, provider) VALUES ($1,$2,$3,$4,$5,$6)", [newId("air"), principal.userId, input.key, input.input, output, provider]);
-          return { output, provider };
+          const tokens = Math.ceil((input.input.length + output.length) / 4);
+          const cost = Number((tokens * 0.000002).toFixed(6));
+          await db.query("INSERT INTO config.ai_requests (id, user_id, prompt_key, input, output, provider, tokens, cost_usd, moderated) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,true)", [newId("air"), principal.userId, input.key, input.input, output, provider, tokens, cost]);
+          return { output, provider, usage: { tokens, costUsd: cost }, moderated: true };
         },
       });
 
@@ -216,7 +220,7 @@ async function main() {
         schema: { tags: ["ai"], summary: "My AI usage" },
         handler: async (req) => {
           const principal = await helpers.required(req);
-          return { history: await db.query("SELECT prompt_key, input, output, provider, created_at FROM config.ai_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20", [principal.userId]) };
+          return { history: await db.query("SELECT prompt_key, input, output, provider, tokens, cost_usd, created_at FROM config.ai_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20", [principal.userId]) };
         },
       });
 
