@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { apiGetSafe } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { BranchManager } from "@/components/employer/BranchManager";
+import { DomainVerification } from "@/components/employer/DomainVerification";
 
 export const metadata: Metadata = { title: "Organisation settings", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -32,6 +33,7 @@ export default async function EmployerSettingsPage() {
         <p className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>{activity.applications30d} applications · {activity.upcomingInterviews} upcoming interviews</p>
         <ul className="mt-2 space-y-1 text-xs" style={{ color: "var(--text-muted)" }}>{(activity.stages ?? []).map((stage: any) => <li key={stage.stage}>{stage.stage}: {stage.n}</li>)}</ul>
       </section>
+      <DomainVerification orgId={org.id} />
       <BranchManager orgId={org.id} />
       <section className="card mt-5 p-5">
         <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Locations</h2>

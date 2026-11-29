@@ -1,9 +1,10 @@
+import { resolveTxt } from "node:dns/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { z } from "zod";
 import {
   audit, authHelpers, clientIp, conflict, createDatabase, createService, createTokenVerifier,
-  emitEvent, envInt, forbidden, loadDotEnv, newId, notFound, optionalEnv, parse,
+  emitEvent, envInt, forbidden, loadDotEnv, newId, notFound, optionalEnv, parse, randomToken,
   registerInbox, requirePermission, runMigrations, shortCode, sharedTablesSQL, slugify,
   startOutboxPublisher, createLogger,
 } from "@dexxa/kernel";
@@ -387,6 +388,41 @@ async function main() {
             [(req.params as any).id, input.suspended ? "suspended" : "active", input.suspended ? input.reason ?? null : null]);
           if (!result[0]) throw notFound("Organisation not found");
           return result[0];
+        },
+      });
+
+      app.post("/v1/employers/:id/verification/domain/start", {
+        schema: { tags: ["employers"], summary: "Start DNS domain verification" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "org.write");
+          if (principal.organisationId !== (req.params as any).id) throw forbidden("Not your organisation");
+          const input = parse(z.object({ domain: z.string().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/i).max(200) }), req.body);
+          const token = "dexxa-verify-" + randomToken(16);
+          await db.query("INSERT INTO employers.employer_verifications (id, org_id, method, status, evidence, submitted_by) VALUES ($1,$2,'domain','pending',$3::jsonb,$4)",
+            [newId("ver"), (req.params as any).id, JSON.stringify({ domain: input.domain.toLowerCase(), token }), principal.userId]);
+          return { domain: input.domain.toLowerCase(), recordName: "_dexxa." + input.domain.toLowerCase(), recordValue: token };
+        },
+      });
+
+      app.post("/v1/employers/:id/verification/domain/check", {
+        schema: { tags: ["employers"], summary: "Check DNS domain verification" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "org.write");
+          if (principal.organisationId !== (req.params as any).id) throw forbidden("Not your organisation");
+          const rows = await db.query<any>("SELECT id, evidence FROM employers.employer_verifications WHERE org_id = $1 AND method = 'domain' AND status = 'pending' ORDER BY created_at DESC LIMIT 1", [(req.params as any).id]);
+          if (!rows[0]) throw notFound("No pending domain verification");
+          const evidence = rows[0].evidence ?? {};
+          let records: string[][] = [];
+          try { records = await resolveTxt("_dexxa." + evidence.domain); } catch { records = []; }
+          const found = records.flat().includes(evidence.token);
+          if (!found) return { verified: false, detail: "TXT record not found yet" };
+          await db.transaction(async (tx) => {
+            await tx.query("UPDATE employers.employer_verifications SET status = 'approved', reviewed_at = now() WHERE id = $1", [rows[0].id]);
+            await tx.query("UPDATE employers.organisations SET verification_status = 'verified', verified_at = now(), verified_method = 'domain' WHERE id = $1", [(req.params as any).id]);
+          });
+          return { verified: true };
         },
       });
 

@@ -169,7 +169,7 @@
       "id": "EMP",
       "name": "Employer & organisation management",
       "verdict": "PARTIAL",
-      "coveragePercent": 85,
+      "coveragePercent": 92,
       "implemented": "Org auto-provisioning, types, verification submit/decision, approval status, branding fields, hierarchy table (org_units), recruiter/hiring-manager roles, audit, suspension field (schema)",
       "missing": "Business-registry checks, domain/identity verification providers, renewal, subsidiaries/legal entities UI, branches, cost centres, multiple locations UI, external consultants, delegated admins, permission UI, subscription/billing, activity reports, suspension workflow, data export",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
