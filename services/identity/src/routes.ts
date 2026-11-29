@@ -775,6 +775,40 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
     },
   });
 
+  app.get("/v1/admin/incidents", {
+    schema: { tags: ["admin"], summary: "Security and privacy incidents" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "users.read");
+      return { incidents: await db.query("SELECT id, title, severity, status, description, affected_count, created_at, resolved_at FROM identity.security_incidents ORDER BY created_at DESC LIMIT 100") };
+    },
+  });
+
+  app.post("/v1/admin/incidents", {
+    schema: { tags: ["admin"], summary: "Record an incident" },
+    handler: async (req, reply) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "users.write");
+      const input = parse(z.object({ title: z.string().min(4).max(160), severity: z.enum(["low", "medium", "high", "critical"]), description: z.string().max(5000).optional(), affectedCount: z.number().int().min(0).optional() }), req.body);
+      const id = newId("inc");
+      await db.query("INSERT INTO identity.security_incidents (id, title, severity, description, affected_count, created_by) VALUES ($1,$2,$3,$4,$5,$6)", [id, input.title, input.severity, input.description ?? null, input.affectedCount ?? null, principal.userId]);
+      await audit(db, "identity", { actorId: principal.userId, action: "privacy.incident_created", resourceType: "incident", resourceId: id, requestId: req.id });
+      reply.code(201);
+      return { id, status: "open" };
+    },
+  });
+
+  app.post("/v1/admin/incidents/:id/resolve", {
+    schema: { tags: ["admin"], summary: "Resolve an incident" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "users.write");
+      const input = parse(z.object({ status: z.enum(["contained", "resolved", "closed"]), notes: z.string().max(2000).optional() }), req.body);
+      await db.query("UPDATE identity.security_incidents SET status = $2, description = COALESCE(description || E'\n' || $3, description), resolved_at = now() WHERE id = $1", [(req.params as any).id, input.status, input.notes ?? null]);
+      return { updated: true };
+    },
+  });
+
   app.get("/v1/admin/dsar", {
     schema: { tags: ["admin"], summary: "Data subject requests" },
     handler: async (req) => {

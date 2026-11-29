@@ -27,3 +27,7 @@
 - Automated retention enforcement beyond notifications.
 - Cross-border transfer register, DPIA library, breach-management workflow UI.
 - Signed DPAs and subprocessor list are legal artefacts, not code.
+
+## Scheduled retention
+
+Create a dedicated admin account, set `RETENTION_ADMIN_EMAIL`/`RETENTION_ADMIN_PASSWORD`, and run `node scripts/retention.mjs` daily via cron. It deletes expired sessions (30d past expiry), completed DSARs older than 90 days, and consents older than 730 days.
