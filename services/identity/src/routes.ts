@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { LoginInput, RegisterInput } from "@dexxa/contracts";
-import { audit, clientIp, parse, badRequest, requirePermission, forbidden, unauthorized, newId, notFound, optionalEnv } from "@dexxa/kernel";
+import { audit, clientIp, parse, badRequest, requirePermission, forbidden, unauthorized, sha256, randomToken, newId, notFound, optionalEnv } from "@dexxa/kernel";
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from "@simplewebauthn/server";
 import type { Database } from "@dexxa/kernel";
 import { authHelpers } from "@dexxa/kernel";
@@ -480,6 +480,64 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
       const tokens = await auth.issueForUser(user.id, { ip: clientIp(req), userAgent: req.headers["user-agent"], requestId: req.id });
       await audit(db, "identity", { actorId: user.id, action: "auth.passkey_login", resourceType: "passkey", resourceId: credential.id, requestId: req.id });
       return { tokens };
+    },
+  });
+
+  app.get("/v1/developer/api-keys", {
+    schema: { tags: ["developer"], summary: "My API keys" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      const rows = await db.query(
+        "SELECT id, name, prefix, scopes, last_used_at, expires_at, revoked_at, created_at FROM identity.api_keys WHERE user_id = $1 ORDER BY created_at DESC",
+        [principal.userId],
+      );
+      return { keys: rows };
+    },
+  });
+
+  app.post("/v1/developer/api-keys", {
+    schema: { tags: ["developer"], summary: "Create an API key (shown once)" },
+    handler: async (req, reply) => {
+      const principal = await helpers.required(req);
+      const input = parse(z.object({
+        name: z.string().min(2).max(80),
+        scopes: z.array(z.string().max(60)).max(30).default([]),
+        expiresInDays: z.number().int().min(1).max(365).default(90),
+      }), req.body);
+      const raw = "dxk_" + randomToken(32);
+      const prefix = raw.slice(0, 12);
+      const id = newId("key");
+      const expiresAt = new Date(Date.now() + input.expiresInDays * 86_400_000).toISOString();
+      await db.query(
+        "INSERT INTO identity.api_keys (id, user_id, name, prefix, key_hash, scopes, expires_at) VALUES ($1,$2,$3,$4,$5,$6::text[],$7)",
+        [id, principal.userId, input.name, prefix, sha256(raw), input.scopes, expiresAt],
+      );
+      await audit(db, "identity", { actorId: principal.userId, action: "developer.api_key_created", resourceType: "api_key", resourceId: id, requestId: req.id });
+      reply.code(201);
+      return { id, name: input.name, key: raw, prefix, scopes: input.scopes, expiresInDays: input.expiresInDays };
+    },
+  });
+
+  app.delete("/v1/developer/api-keys/:id", {
+    schema: { tags: ["developer"], summary: "Revoke an API key" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      const result = await db.query<any>("UPDATE identity.api_keys SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING id", [(req.params as any).id, principal.userId]);
+      if (!result[0]) throw notFound("API key not found");
+      return { revoked: true };
+    },
+  });
+
+  app.post("/v1/auth/api-key/token", {
+    schema: { tags: ["auth"], summary: "Exchange an API key for an access token", security: [] },
+    handler: async (req) => {
+      const input = parse(z.object({ apiKey: z.string().min(20).max(200) }), req.body);
+      const rows = await db.query<any>("SELECT * FROM identity.api_keys WHERE key_hash = $1", [sha256(input.apiKey)]);
+      const key = rows[0];
+      if (!key || key.revoked_at || (key.expires_at && new Date(key.expires_at).getTime() < Date.now())) throw unauthorized("Invalid API key");
+      await db.query("UPDATE identity.api_keys SET last_used_at = now() WHERE id = $1", [key.id]);
+      const tokens = await auth.issueForUser(key.user_id, { ip: clientIp(req), userAgent: req.headers["user-agent"], requestId: req.id });
+      return { tokens, scopes: key.scopes };
     },
   });
 

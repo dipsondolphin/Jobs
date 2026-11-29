@@ -24,6 +24,7 @@ type ServiceName = keyof typeof SERVICES;
 
 /** Longest-prefix routing table. Order matters: more specific paths first. */
 const ROUTES: Array<{ prefix: string; service: ServiceName; strip: string }> = [
+  { prefix: "/api/v1/developer", service: "identity", strip: "/api/v1/developer" },
   { prefix: "/api/v1/auth", service: "identity", strip: "/api/v1/auth" },
   { prefix: "/api/v1/candidates", service: "candidates", strip: "/api/v1/candidates" },
   { prefix: "/api/v1/employers", service: "employers", strip: "/api/v1/employers" },
