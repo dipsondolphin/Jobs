@@ -5,6 +5,16 @@ x-service: &service
     context: .
     dockerfile: infra/docker/Dockerfile
   restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+  deploy:
+    resources:
+      limits:
+        memory: 512M
+        cpus: "1.0"
   env_file: .env
   environment:
     NODE_ENV: production
@@ -34,6 +44,23 @@ x-service: &service
       condition: service_healthy
 
 services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [web, gateway]
+    ports: ["8443:8443"]
+    volumes:
+  caddy_data:
+  caddy_config:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
@@ -49,21 +76,26 @@ services:
       timeout: 5s
       retries: 10
     ports: ["127.0.0.1:5432:5432"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
-  identity: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: identity } }, ports: ["4001:4001"] }
-  employers: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: employers } }, ports: ["4002:4002"] }
-  jobs: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: jobs } }, ports: ["4003:4003"] }
-  search: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: search } }, ports: ["4004:4004"] }
-  candidates: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: candidates } }, ports: ["4005:4005"] }
-  ats: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: ats } }, ports: ["4006:4006"] }
-  universities: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: universities } }, ports: ["4007:4007"] }
-  career: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: career } }, ports: ["4008:4008"] }
-  notifications: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: notifications } }, ports: ["4009:4009"] }
-  billing: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: billing } }, ports: ["4010:4010"] }
-  bus: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: bus } }, ports: ["4011:4011"] }
-  referrals: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: referrals } }, ports: ["4012:4012"] }
-  salaries: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: salaries } }, ports: ["4013:4013"] }
-  config: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: config } }, ports: ["4014:4014"] }
+  identity: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: identity } }, ports: ["127.0.0.1:4001:4001"] }
+  employers: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: employers } }, ports: ["127.0.0.1:4002:4002"] }
+  jobs: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: jobs } }, ports: ["127.0.0.1:4003:4003"] }
+  search: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: search } }, ports: ["127.0.0.1:4004:4004"] }
+  candidates: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: candidates } }, ports: ["127.0.0.1:4005:4005"] }
+  ats: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: ats } }, ports: ["127.0.0.1:4006:4006"] }
+  universities: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: universities } }, ports: ["127.0.0.1:4007:4007"] }
+  career: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: career } }, ports: ["127.0.0.1:4008:4008"] }
+  notifications: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: notifications } }, ports: ["127.0.0.1:4009:4009"] }
+  billing: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: billing } }, ports: ["127.0.0.1:4010:4010"] }
+  bus: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: bus } }, ports: ["127.0.0.1:4011:4011"] }
+  referrals: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: referrals } }, ports: ["127.0.0.1:4012:4012"] }
+  salaries: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: salaries } }, ports: ["127.0.0.1:4013:4013"] }
+  config: { <<: *service, build: { context: ., dockerfile: infra/docker/Dockerfile, args: { SERVICE: config } }, ports: ["127.0.0.1:4014:4014"] }
 
   gateway:
     <<: *service

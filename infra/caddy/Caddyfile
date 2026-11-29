@@ -1,0 +1,14 @@
+{
+  auto_https off
+}
+
+:8443 {
+  tls internal
+  encode zstd gzip
+  handle /api/* {
+    reverse_proxy gateway:4000
+  }
+  handle {
+    reverse_proxy web:3000
+  }
+}
