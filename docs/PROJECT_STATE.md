@@ -22,6 +22,12 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## Saved searches and alerts (2026-11-29)
+
+- Search service: saved searches CRUD, run-now, daily/weekly/instant scheduling, alert sweep, `job.alert.matched` event.
+- Notifications: job-alert notifications with match counts and deep links; UI to save from /jobs and manage from the dashboard.
+- Verification: 68/68 adversarial, 29/29 E2E.
+
 ## Module work after deployment (2026-11-29)
 
 - PRF: profile depth (certifications, projects, languages, links, work authorisation, relocation, confidential mode) and the profile editor screen.

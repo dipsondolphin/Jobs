@@ -77,6 +77,24 @@ function render(event: { type: string; payload: any }): Rendered | null {
         body: "Congratulations. Your onboarding with Dexxa HRM will begin shortly.",
         href: "/applications",
       };
+    case "job.alert.matched": {
+      const params = new URLSearchParams();
+      const query = p.query ?? {};
+      for (const [key, value] of Object.entries(query)) {
+        if (value !== null && value !== undefined && value !== "") params.set(key, String(value));
+      }
+      return {
+        userId: p.userId,
+        type: "job_alert",
+        title: p.count + " new job match" + (p.count === 1 ? "" : "es") + " for " + (p.name ?? "your saved search"),
+        body: (p.jobs ?? []).slice(0, 3).map((job: any) => job.title + " at " + job.company).join(" · ") || "Open the app to review the matches.",
+        href: "/jobs" + (params.size ? "?" + params.toString() : ""),
+        email: {
+          subject: p.count + " new matches for " + (p.name ?? "your saved search"),
+          body: "Your saved search found " + p.count + " new vacancies. Open Dexxa Jobs to review them.",
+        },
+      };
+    }
     case "student.career_passport.created":
       return {
         userId: p.userId, type: "career", title: "Career passport ready",
@@ -128,7 +146,7 @@ async function main() {
       registerInbox(app, {
         db, schema: SCHEMA, secret: internalSecret, service: SCHEMA,
         handlers: Object.fromEntries(
-          ["user.registered", "application.submitted", "application.shortlisted", "application.rejected",
+          ["user.registered", "job.alert.matched", "application.submitted", "application.shortlisted", "application.rejected",
            "interview.scheduled", "offer.created", "offer.accepted", "employer.verified",
            "student.career_passport.created"]
             .map((type) => [type, async (evt: any) => {

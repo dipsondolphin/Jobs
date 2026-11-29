@@ -1,9 +1,10 @@
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { z } from "zod";
 import {
-  createDatabase, createService, createTokenVerifier, authHelpers, envInt, loadDotEnv,
+  createDatabase, createService, createTokenVerifier, authHelpers, emitEvent, envInt, loadDotEnv,
   optionalEnv, registerInbox, runMigrations, sharedTablesSQL, startOutboxPublisher,
-  createLogger, decodeCursor, encodeCursor,
+  createLogger, decodeCursor, encodeCursor, newId, parse, unauthorized,
 } from "@dexxa/kernel";
 
 loadDotEnv();
@@ -98,7 +99,7 @@ async function main() {
     checks: [{ name: "database", check: () => db.ping() }],
     onShutdown: async () => { publisher.stop(); await db.close(); },
     register: async (app) => {
-      authHelpers(verifier);
+      const helpers = authHelpers(verifier);
 
       registerInbox(app, {
         db, schema: SCHEMA, secret: internalSecret, service: SCHEMA,
@@ -124,6 +125,117 @@ async function main() {
               [evt.payload.organisationId, evt.payload.name ?? "Employer", Boolean(evt.payload.verified)],
             );
           },
+        },
+      });
+
+      app.post("/v1/search/saved", {
+        schema: { tags: ["saved-searches"], summary: "Save a search and optionally enable alerts" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({
+            name: z.string().trim().min(2).max(80),
+            query: z.record(z.union([z.string(), z.number(), z.boolean(), z.null()])).default({}),
+            frequency: z.enum(["instant", "daily", "weekly"]).default("daily"),
+            alertEnabled: z.boolean().default(true),
+          }), req.body);
+          const count = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM search.saved_searches WHERE user_id = $1", [principal.userId]);
+          if ((count[0]?.n ?? 0) >= 25) {
+            reply.code(400);
+            return { code: "too_many_saved_searches", detail: "You can keep up to 25 saved searches." };
+          }
+          const id = newId("ss");
+          await db.query(
+            "INSERT INTO search.saved_searches (id, user_id, name, query, alert_enabled, frequency) VALUES ($1,$2,$3,$4::jsonb,$5,$6)",
+            [id, principal.userId, input.name, JSON.stringify(input.query), input.alertEnabled, input.frequency],
+          );
+          reply.code(201);
+          return { id, name: input.name };
+        },
+      });
+
+      app.get("/v1/search/saved", {
+        schema: { tags: ["saved-searches"], summary: "My saved searches" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query(
+            "SELECT id, name, query, alert_enabled, frequency, last_run_at, last_match_count, created_at " +
+              "FROM search.saved_searches WHERE user_id = $1 ORDER BY created_at DESC", [principal.userId],
+          );
+          return { savedSearches: rows };
+        },
+      });
+
+      app.patch("/v1/search/saved/:id", {
+        schema: { tags: ["saved-searches"], summary: "Rename or toggle alerts on a saved search" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const { id } = req.params as { id: string };
+          const input = parse(z.object({
+            name: z.string().trim().min(2).max(80).optional(),
+            alertEnabled: z.boolean().optional(),
+            frequency: z.enum(["instant", "daily", "weekly"]).optional(),
+          }), req.body);
+          const rows = await db.query<{ user_id: string }>("SELECT user_id FROM search.saved_searches WHERE id = $1", [id]);
+          if (!rows[0] || rows[0].user_id !== principal.userId) throw unauthorized("Saved search not found");
+          await db.query(
+            "UPDATE search.saved_searches SET name = COALESCE($2, name), alert_enabled = COALESCE($3, alert_enabled), " +
+              "frequency = COALESCE($4, frequency), updated_at = now() WHERE id = $1",
+            [id, input.name ?? null, input.alertEnabled ?? null, input.frequency ?? null],
+          );
+          return { ok: true };
+        },
+      });
+
+      app.delete("/v1/search/saved/:id", {
+        schema: { tags: ["saved-searches"], summary: "Delete a saved search" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const { id } = req.params as { id: string };
+          await db.query("DELETE FROM search.saved_searches WHERE id = $1 AND user_id = $2", [id, principal.userId]);
+          return { ok: true };
+        },
+      });
+
+      app.post("/v1/search/saved/:id/run", {
+        schema: { tags: ["saved-searches"], summary: "Run a saved search now (also emits an alert if enabled)" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const { id } = req.params as { id: string };
+          const rows = await db.query<any>("SELECT * FROM search.saved_searches WHERE id = $1", [id]);
+          const saved = rows[0];
+          if (!saved || saved.user_id !== principal.userId) throw unauthorized("Saved search not found");
+          const query = saved.query ?? {};
+          const filters: SearchFilters = {
+            q: query.q, country: query.country?.toUpperCase(), city: query.city,
+            remote: query.remote === true || query.remote === "true",
+            employmentType: typeof query.employmentType === "string" ? query.employmentType.split(",") : undefined,
+            experienceLevel: typeof query.experienceLevel === "string" ? query.experienceLevel.split(",") : undefined,
+            minSalary: query.minSalary ? Number(query.minSalary) : undefined,
+            currency: query.currency?.toUpperCase(), salaryPeriod: query.salaryPeriod,
+            sort: "recent",
+          };
+          const { clause, params } = buildWhere(filters);
+          const jobs = await db.query<any>(
+            "SELECT d.payload FROM search.job_documents d " + clause + " ORDER BY d.posted_at DESC LIMIT 20", params,
+          );
+          const total = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM search.job_documents d " + clause, params);
+          await db.query(
+            "UPDATE search.saved_searches SET last_run_at = now(), last_match_count = $2, updated_at = now() WHERE id = $1",
+            [id, total[0]?.n ?? 0],
+          );
+          if (saved.alert_enabled) {
+            await db.transaction(async (tx) => {
+              await emitEvent(tx, SCHEMA, SCHEMA, {
+                type: "job.alert.matched", aggregateType: "saved_search", aggregateId: id,
+                payload: {
+                  userId: principal.userId, savedSearchId: id, name: saved.name,
+                  count: total[0]?.n ?? 0, query,
+                  jobs: jobs.slice(0, 5).map((row) => ({ id: row.payload.id, title: row.payload.title, company: row.payload.companyName })),
+                },
+              });
+            });
+          }
+          return { savedSearchId: id, total: total[0]?.n ?? 0, jobs: jobs.map((row) => row.payload) };
         },
       });
 
@@ -239,6 +351,50 @@ async function main() {
       });
     },
   });
+
+  const FREQUENCY_MS: Record<string, number> = { instant: 5 * 60 * 1000, daily: 24 * 60 * 60 * 1000, weekly: 7 * 24 * 60 * 60 * 1000 };
+  const alertTimer = setInterval(async () => {
+    try {
+      const due = await db.query<any>(
+        "SELECT * FROM search.saved_searches WHERE alert_enabled = true AND " +
+          "(last_run_at IS NULL OR last_run_at < now() - (CASE frequency WHEN 'instant' THEN interval '5 minutes' " +
+          "WHEN 'weekly' THEN interval '7 days' ELSE interval '24 hours' END)) LIMIT 20",
+      );
+      for (const saved of due) {
+        const query = saved.query ?? {};
+        const filters: SearchFilters = {
+          q: query.q, country: query.country?.toUpperCase(), city: query.city,
+          remote: query.remote === true || query.remote === "true",
+          employmentType: typeof query.employmentType === "string" ? query.employmentType.split(",") : undefined,
+          experienceLevel: typeof query.experienceLevel === "string" ? query.experienceLevel.split(",") : undefined,
+          minSalary: query.minSalary ? Number(query.minSalary) : undefined,
+          currency: query.currency?.toUpperCase(), salaryPeriod: query.salaryPeriod,
+          sort: "recent",
+        };
+        const { clause, params } = buildWhere(filters);
+        const jobs = await db.query<any>(
+          "SELECT d.payload FROM search.job_documents d " + clause + " ORDER BY d.posted_at DESC LIMIT 5", params,
+        );
+        const total = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM search.job_documents d " + clause, params);
+        const count = total[0]?.n ?? 0;
+        await db.transaction(async (tx) => {
+          await tx.query("UPDATE search.saved_searches SET last_run_at = now(), last_match_count = $2, updated_at = now() WHERE id = $1", [saved.id, count]);
+          if (count > 0) {
+            await emitEvent(tx, SCHEMA, SCHEMA, {
+              type: "job.alert.matched", aggregateType: "saved_search", aggregateId: saved.id,
+              payload: {
+                userId: saved.user_id, savedSearchId: saved.id, name: saved.name, count, query,
+                jobs: jobs.map((row) => ({ id: row.payload.id, title: row.payload.title, company: row.payload.companyName })),
+              },
+            });
+          }
+        });
+      }
+    } catch (err) {
+      log.error({ err }, "alert sweep failed");
+    }
+  }, 60_000);
+  alertTimer.unref();
 
   service.app.log.info("search ready");
 }

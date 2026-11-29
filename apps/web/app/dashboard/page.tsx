@@ -7,6 +7,7 @@ import { getSession } from "@/lib/auth";
 import { StatusBadge } from "@/components/dashboard/StatusBadge";
 import { MilestoneList } from "@/components/dashboard/MilestoneList";
 import { timeAgo } from "@/lib/format";
+import { SavedSearches } from "@/components/dashboard/SavedSearches";
 
 export const metadata: Metadata = { title: "Candidate dashboard" };
 export const dynamic = "force-dynamic";
@@ -16,11 +17,12 @@ export default async function DashboardPage() {
   if (!session) redirect("/login?next=/dashboard");
   const token = session.token;
 
-  const [applications, candidate, passport, notifications] = await Promise.all([
+  const [applications, candidate, passport, notifications, saved] = await Promise.all([
     apiGetSafe<{ applications: any[] }>("/applications/me", { applications: [] }, { token }),
     apiGetSafe<any>("/candidates/me", { completeness: { score: 0, missing: [] }, profile: null, documents: [] }, { token }),
     apiGetSafe<any>("/career/passport", { passport: null, milestones: [] }, { token }),
     apiGetSafe<{ notifications: any[]; unread?: number }>("/notifications", { notifications: [] }, { token }),
+    apiGetSafe<{ savedSearches: any[] }>("/search/saved", { savedSearches: [] }, { token }),
   ]);
 
   const unread = notifications.notifications.filter((n) => !n.read_at).length;
@@ -84,6 +86,11 @@ export default async function DashboardPage() {
                 </tbody>
               </table>
             )}
+          </section>
+
+          <section className="card p-5">
+            <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Saved searches</h2>
+            <SavedSearches initial={saved.savedSearches} />
           </section>
 
           <section className="card p-5">

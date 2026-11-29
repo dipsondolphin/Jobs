@@ -358,6 +358,21 @@ async function main() {
   const publicAfter = profileSlug ? await call("GET", "/candidates/" + profileSlug) : { status: 0 };
   check("A63", "high", "confidential mode removes the public profile", publicBefore.status === 200 && publicAfter.status === 404, publicBefore.status + "->" + publicAfter.status);
 
+  // ── saved searches and alerts
+  const saver = await register("candidate", "Saved Search User");
+  const saverLogin = await call("POST", "/auth/login", { email: saver.email, password: saver.password });
+  const saverToken = saverLogin.body.tokens.accessToken;
+  const saved = await call("POST", "/search/saved", {
+    name: "Audit saved search", query: { country: "NG" }, frequency: "daily", alertEnabled: true,
+  }, saverToken);
+  check("A64", "medium", "saved search is created", saved.status === 201 && Boolean(saved.body?.id), saved.status);
+  const savedList = await call("GET", "/search/saved", undefined, saverToken);
+  check("A65", "medium", "saved searches are listed for the owner", savedList.status === 200 && savedList.body?.savedSearches?.some((item) => item.id === saved.body?.id), savedList.status);
+  const runSaved = saved.body?.id ? await call("POST", "/search/saved/" + saved.body.id + "/run", {}, saverToken) : { status: 0 };
+  check("A66", "high", "saved search runs and reports matches", runSaved.status === 200 && typeof runSaved.body?.total === "number" && Array.isArray(runSaved.body?.jobs), runSaved.status);
+  const anonSaved = await call("POST", "/search/saved", { name: "anonymous" });
+  check("A67", "high", "anonymous users cannot create saved searches", anonSaved.status === 401, anonSaved.status);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

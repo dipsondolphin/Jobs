@@ -16,7 +16,7 @@ permissions + validation + error handling + accessibility + audit + localisation
 | 05 | Candidate registration and profiles | **Partial** | Profile, experience, education, skills, documents, completeness, discoverability. Full profile editor UI planned |
 | 06 | Employer registration and verification | **Partial** | Org provisioning by event, verification submission and decision, branding. Document review UI planned |
 | 07 | Job creation and publishing | **Delivered** | Draft, validation, publish, pause, close, expiry sweep, version history |
-| 08 | Search, filtering and recommendations | **Partial** | FTS, ranking, facets, filters, autocomplete, trending. Saved searches and personalised ranking planned |
+| 08 | Search, filtering and recommendations | **Partial** | FTS, ranking, facets, filters, autocomplete, trending, saved searches + alerts. Personalised ranking remaining |
 | 09 | Applications and candidate tracking | **Delivered** | Apply, duplicate guard, withdraw, history, notifications |
 | 10 | Employer ATS and recruitment pipelines | **Partial** | Transitions, interviews, offers, metrics, kanban. Bulk actions, assignments, SLA alerts planned |
 | 11 | University database and import adapters | **Partial** | Directory, programmes, cohorts, seed data. ROR/Wikidata/OpenAlex adapters planned |

@@ -16,7 +16,7 @@
       "adversarial": 55,
       "allPassing": true
     },
-    "overallCoveragePercent": 38,
+    "overallCoveragePercent": 40,
     "releaseReady": false,
     "services": 14
   },
@@ -34,9 +34,9 @@
       "id": "SRC",
       "name": "Global job search & discovery",
       "verdict": "PARTIAL",
-      "coveragePercent": 42,
-      "implemented": "FTS, boolean/phrase/exclusion via websearch, prefix suggestions, trending, relevance/freshness, country/city/remote/type/experience/salary/graduate/visa filters, facets, sort relevance/newest/salary, cursor paging, shareable URLs, empty state, sponsored badge, search analytics, index health",
-      "missing": "Saved searches, alerts, synonyms, typo correction, multilingual/transliteration, semantic/NL search, radius/postcode, map, timezone/shift/benefits/clearance/licence/deadline/response-rate filters, distance/match sort, grid+split view, mobile filter drawer, duplicate suppression, ranking configuration, cache management",
+      "coveragePercent": 55,
+      "implemented": "FTS, filters, facets, sorting, saved searches CRUD, run-now, scheduled alerts, alert event",
+      "missing": "synonyms, typo correction, multilingual, radius/map, more filters, ranking config, cache",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
     },
     {
@@ -421,9 +421,9 @@
       "id": "NTF",
       "name": "Notifications & communication",
       "verdict": "PARTIAL",
-      "coveragePercent": 33,
-      "implemented": "In-app inbox, unread count, mark read/all, email outbox (mock), preferences (email/in-app/digest), templates in code, per-event notifications",
-      "missing": "SMS/push/browser/WhatsApp/calendar, template management UI/versioning/multilingual, scheduling, digests (scheduled), job/application/interview/billing/security/referral alerts, quiet hours, frequency/priority, dedupe, retries/status tracking, bounce/suppression, unsubscribe/marketing consent, provider failover, analytics",
+      "coveragePercent": 40,
+      "implemented": "in-app inbox, email outbox, preferences, job alert notifications",
+      "missing": "SMS/push/WhatsApp, template UI, scheduled digests, quiet hours, retries, failover",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
     },
     {

@@ -4,6 +4,8 @@ import { SlidersHorizontal, X } from "lucide-react";
 import { SearchBar } from "@/components/jobs/SearchBar";
 import { JobCard } from "@/components/jobs/JobCard";
 import { SortSelect } from "@/components/jobs/SortSelect";
+import { SaveSearchButton } from "@/components/jobs/SaveSearchButton";
+import { getSession } from "@/lib/auth";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { apiGetSafe } from "@/lib/api";
 import { titleCase } from "@/lib/format";
@@ -46,6 +48,7 @@ export default async function JobsPage({ searchParams }: PageProps) {
   if (cursor) query.set("cursor", cursor);
   query.set("limit", "12");
 
+  const session = await getSession();
   const data = await apiGetSafe<SearchResponse>("/search/jobs?" + query.toString(), {
     jobs: [], facets: { employmentType: [], arrangement: [], experienceLevel: [], country: [], industry: [] },
     total: 0, nextCursor: null,
@@ -85,6 +88,8 @@ export default async function JobsPage({ searchParams }: PageProps) {
       </div>
 
       <SearchBar initialQuery={q} initialLocation={city} />
+
+      <div className="mt-3 flex justify-end"><SaveSearchButton signedIn={Boolean(session)} /></div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[260px_1fr]">
         <aside className="space-y-5" aria-label="Filters">

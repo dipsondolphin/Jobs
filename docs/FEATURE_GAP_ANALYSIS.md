@@ -31,6 +31,8 @@ Every requirement line in these modules is unfulfilled.
 - Web session refresh + logout + real applied-state.
 - PRF profile depth: certifications, projects, languages, links, work authorisation, confidential mode, editor UI.
 - CVB: profile-generated A4 PDF CV with classic/modern preview and authenticated download.
+- SRC: saved searches with CRUD, run-now, daily/weekly/instant alert scheduling and event emission.
+- NTF: job-alert notifications with match counts and deep links.
 
 ## 3b. Highest-value partials (product completion)
 
