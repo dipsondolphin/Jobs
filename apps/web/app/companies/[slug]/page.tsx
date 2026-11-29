@@ -8,6 +8,7 @@ import { apiGetSafe } from "@/lib/api";
 import { titleCase } from "@/lib/format";
 import type { JobCardData, Organisation } from "@/lib/types";
 import { ReviewActions } from "@/components/company/ReviewActions";
+import { ProfileViewTracker } from "@/components/company/ProfileViewTracker";
 import { ReviewForm } from "@/components/company/ReviewForm";
 
 export const revalidate = 60;
@@ -25,6 +26,7 @@ export default async function CompanyPage({ params }: PageProps) {
   const data = await apiGetSafe<{ organisation: Organisation | null }>("/employers/slug/" + slug, { organisation: null });
   const org = data.organisation;
   if (!org) notFound();
+  const branding = org as any;
 
   const [reviews, reviewStats] = await Promise.all([
     apiGetSafe<{ reviews: any[] }>("/employers/" + org.id + "/reviews", { reviews: [] }),
@@ -68,6 +70,16 @@ export default async function CompanyPage({ params }: PageProps) {
         </div>
       </header>
 
+      <ProfileViewTracker orgId={org.id} />
+      {branding.cover_image_url ? <div className="mt-4 overflow-hidden rounded-xl"><img src={branding.cover_image_url} alt={"Cover image for " + org.name} className="h-48 w-full object-cover" /></div> : null}
+      {branding.history ? <section className="card mt-4 p-5"><h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Our history</h2><p className="mt-2 whitespace-pre-line text-sm" style={{ color: "var(--text-secondary)" }}>{branding.history}</p></section> : null}
+      {(branding.leadership ?? []).length > 0 ? <section className="card mt-4 p-5"><h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Leadership</h2><ul className="mt-2 space-y-1 text-sm" style={{ color: "var(--text-secondary)" }}>{branding.leadership.map((person: any) => <li key={person.name}>{person.name} · {person.role}{person.bio ? " — " + person.bio : ""}</li>)}</ul></section> : null}
+      {(branding.photos ?? []).length > 0 ? <section className="card mt-4 p-5"><h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Life at {org.name}</h2><div className="mt-2 grid gap-2 sm:grid-cols-3">{branding.photos.map((photo: any) => <img key={photo.url} src={photo.url} alt={photo.caption ?? org.name} className="h-32 w-full rounded-lg object-cover" loading="lazy" />)}</div></section> : null}
+      {(branding.testimonials ?? []).length > 0 ? <section className="card mt-4 p-5"><h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Employee voices</h2>{branding.testimonials.map((testimonial: any) => <blockquote key={testimonial.quote} className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>“{testimonial.quote}” — {testimonial.name}{testimonial.role ? ", " + testimonial.role : ""}</blockquote>)}</section> : null}
+      {(branding.diversity || branding.accessibility || branding.sustainability) ? <section className="card mt-4 p-5"><h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Diversity, accessibility and sustainability</h2>{branding.diversity ? <p className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>{branding.diversity}</p> : null}{branding.accessibility ? <p className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>{branding.accessibility}</p> : null}{branding.sustainability ? <p className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>{branding.sustainability}</p> : null}</section> : null}
+      {(branding.announcements ?? []).length > 0 ? <section className="card mt-4 p-5"><h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Announcements</h2>{branding.announcements.map((announcement: any) => <div key={announcement.title} className="mt-2"><p className="text-sm font-medium" style={{ color: "var(--text-primary)" }}>{announcement.title}</p><p className="text-sm" style={{ color: "var(--text-secondary)" }}>{announcement.body}</p></div>)}</section> : null}
+      {branding.salary_info ? <section className="card mt-4 p-5"><h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Pay and benefits</h2><p className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>{branding.salary_info}</p></section> : null}
+      {branding.interview_insights ? <section className="card mt-4 p-5"><h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Interview insights</h2><p className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>{branding.interview_insights}</p></section> : null}
       <section className="mt-8">
         <h2 className="section-title">Open vacancies</h2>
         <div className="mt-3 grid gap-3 lg:grid-cols-2">

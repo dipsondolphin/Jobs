@@ -178,7 +178,7 @@
       "id": "BRD",
       "name": "Employer branding & company pages",
       "verdict": "PARTIAL",
-      "coveragePercent": 40,
+      "coveragePercent": 65,
       "implemented": "Public profile, logo, description, industry, size, HQ location, website, benefits, culture text, current vacancies, reviews, followers count field, SEO metadata",
       "missing": "Cover image, history, leadership, photos/videos, testimonials, D&I/accessibility/sustainability, announcements/events, salary info, interview experiences, employer responses UI, featured/premium placement, custom career site/domain, embeddable widgets, branding analytics, multilingual",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"

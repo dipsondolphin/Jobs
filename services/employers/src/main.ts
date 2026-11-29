@@ -30,6 +30,18 @@ const CreateOrgInput = z.object({
 
 const UpdateOrgInput = CreateOrgInput.partial().extend({
   logoUrl: z.string().url().max(500).optional(),
+  coverImageUrl: z.string().url().max(500).optional(),
+  history: z.string().max(10000).optional(),
+  leadership: z.array(z.object({ name: z.string().max(120), role: z.string().max(120), bio: z.string().max(1000).optional() })).max(20).optional(),
+  photos: z.array(z.object({ url: z.string().url().max(500), caption: z.string().max(200).optional() })).max(24).optional(),
+  videos: z.array(z.object({ url: z.string().url().max(500), title: z.string().max(160).optional() })).max(12).optional(),
+  testimonials: z.array(z.object({ quote: z.string().max(1000), name: z.string().max(120), role: z.string().max(120).optional() })).max(20).optional(),
+  diversity: z.string().max(5000).optional(),
+  accessibility: z.string().max(5000).optional(),
+  sustainability: z.string().max(5000).optional(),
+  announcements: z.array(z.object({ title: z.string().max(160), body: z.string().max(2000), date: z.string().max(40).optional() })).max(20).optional(),
+  salaryInfo: z.string().max(5000).optional(),
+  interviewInsights: z.string().max(5000).optional(),
   culture: z.string().max(5000).optional(),
   benefits: z.array(z.string().max(80)).max(30).optional(),
 });
@@ -239,10 +251,22 @@ async function main() {
               "size_band = COALESCE($4, size_band), country = COALESCE($5, country), city = COALESCE($6, city), " +
               "website = COALESCE($7, website), description = COALESCE($8, description), mission = COALESCE($9, mission), " +
               "logo_url = COALESCE($10, logo_url), culture = COALESCE($11, culture), " +
-              "benefits = COALESCE($12::text[], benefits), updated_at = now() WHERE id = $1",
+              "benefits = COALESCE($12::text[], benefits), cover_image_url = COALESCE($13, cover_image_url), history = COALESCE($14, history), " +
+              "leadership = COALESCE($15::jsonb, leadership), photos = COALESCE($16::jsonb, photos), videos = COALESCE($17::jsonb, videos), " +
+              "testimonials = COALESCE($18::jsonb, testimonials), diversity = COALESCE($19, diversity), accessibility = COALESCE($20, accessibility), " +
+              "sustainability = COALESCE($21, sustainability), announcements = COALESCE($22::jsonb, announcements), salary_info = COALESCE($23, salary_info), " +
+              "interview_insights = COALESCE($24, interview_insights), updated_at = now() WHERE id = $1",
             [id, input.name ?? null, input.industry ?? null, input.sizeBand ?? null, input.country ?? null,
              input.city ?? null, input.website ?? null, input.description ?? null, input.mission ?? null,
-             input.logoUrl ?? null, input.culture ?? null, input.benefits ?? null],
+             input.logoUrl ?? null, input.culture ?? null, input.benefits ?? null,
+             input.coverImageUrl ?? null, input.history ?? null,
+             input.leadership ? JSON.stringify(input.leadership) : null,
+             input.photos ? JSON.stringify(input.photos) : null,
+             input.videos ? JSON.stringify(input.videos) : null,
+             input.testimonials ? JSON.stringify(input.testimonials) : null,
+             input.diversity ?? null, input.accessibility ?? null, input.sustainability ?? null,
+             input.announcements ? JSON.stringify(input.announcements) : null,
+             input.salaryInfo ?? null, input.interviewInsights ?? null],
           );
           await db.transaction(async (tx) => {
             const org = await tx.query<{ name: string; logo_url: string | null; verification_status: string; tenant_id: string | null }>(
@@ -259,6 +283,29 @@ async function main() {
             resourceType: "organisation", resourceId: id, requestId: req.id,
           });
           return { ok: true };
+        },
+      });
+
+      app.post("/v1/employers/:id/view", {
+        schema: { tags: ["employers"], summary: "Record a profile view", security: [] },
+        handler: async (req) => {
+          const rows = await db.query("SELECT id FROM employers.organisations WHERE id = $1", [(req.params as any).id]);
+          if (!rows[0]) throw notFound("Organisation not found");
+          await db.query("INSERT INTO employers.org_profile_views (id, org_id) VALUES ($1,$2)", [newId("view"), (req.params as any).id]);
+          return { recorded: true };
+        },
+      });
+
+      app.get("/v1/employers/:id/branding/stats", {
+        schema: { tags: ["employers"], summary: "Branding analytics" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          if (principal.organisationId !== (req.params as any).id) throw forbidden("Not your organisation");
+          const rows = await db.query<any>(
+            "SELECT count(*)::int AS views_30d, count(*) FILTER (WHERE viewed_at > now() - interval '7 days')::int AS views_7d FROM employers.org_profile_views WHERE org_id = $1 AND viewed_at > now() - interval '30 days'",
+            [(req.params as any).id],
+          );
+          return rows[0] ?? { views_30d: 0, views_7d: 0 };
         },
       });
 
