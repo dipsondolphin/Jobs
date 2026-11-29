@@ -18,7 +18,14 @@ interface PageProps { params: Promise<{ slug: string }> }
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
   const data = await apiGetSafe<{ organisation: Organisation | null }>("/employers/slug/" + slug, { organisation: null });
-  return { title: data.organisation ? data.organisation.name : "Company" };
+  const org = data.organisation;
+  return {
+    title: org ? org.name + " careers and reviews" : "Company",
+    description: org ? (org.description ?? "Explore careers, reviews and salaries at " + org.name + ".") : undefined,
+    alternates: { canonical: "/companies/" + slug },
+    openGraph: { title: org ? org.name : "Company", description: org?.description ?? undefined, url: "/companies/" + slug, images: org?.logo_url ? [org.logo_url] : [] },
+    twitter: { card: "summary_large_image" },
+  };
 }
 
 export default async function CompanyPage({ params }: PageProps) {

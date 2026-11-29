@@ -30,8 +30,8 @@ const CreateOrgInput = z.object({
 });
 
 const UpdateOrgInput = CreateOrgInput.partial().extend({
-  logoUrl: z.string().url().max(500).optional(),
-  coverImageUrl: z.string().url().max(500).optional(),
+  logoUrl: z.union([z.string().url(), z.string().startsWith("/api/media/")]).optional(),
+  coverImageUrl: z.union([z.string().url(), z.string().startsWith("/api/media/")]).optional(),
   locations: z.array(z.object({ label: z.string().max(120), city: z.string().max(120), country: z.string().max(2), isHq: z.boolean().optional() })).max(50).optional(),
   legalEntities: z.array(z.object({ name: z.string().max(160), registrationNumber: z.string().max(80).optional(), country: z.string().max(2).optional() })).max(20).optional(),
   costCentres: z.array(z.object({ name: z.string().max(120), code: z.string().max(40).optional() })).max(50).optional(),
