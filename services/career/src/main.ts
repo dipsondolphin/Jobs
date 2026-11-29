@@ -438,16 +438,40 @@ async function main() {
         },
       });
 
-app.post("/v1/events/:id/register", {
+app.post("/v1/events/:id/feedback", {
+        schema: { tags: ["events"], summary: "Rate an event" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ rating: z.number().int().min(1).max(5), comment: z.string().max(2000).optional() }), req.body);
+          const reg = await db.query("SELECT 1 FROM career.event_registrations WHERE event_id = $1 AND user_id = $2", [(req.params as any).id, principal.userId]);
+          if (!reg[0]) throw forbidden("Register before giving feedback");
+          await db.query("INSERT INTO career.event_feedback (id, event_id, user_id, rating, comment) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (event_id, user_id) DO UPDATE SET rating = $4, comment = $5", [newId("efb"), (req.params as any).id, principal.userId, input.rating, input.comment ?? null]);
+          return { recorded: true };
+        },
+      });
+
+      app.get("/v1/org/events/:id/feedback", {
+        schema: { tags: ["events"], summary: "Event feedback" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const ev = await db.query<any>("SELECT id FROM career.events WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
+          if (!ev[0]) throw notFound("Event not found");
+          const rows = await db.query<any>("SELECT count(*)::int AS responses, round(avg(rating)::numeric, 2) AS average FROM career.event_feedback WHERE event_id = $1", [ev[0].id]);
+          return rows[0] ?? {};
+        },
+      });
+
+      app.post("/v1/events/:id/register", {
         schema: { tags: ["events"], summary: "Register for an event" },
         handler: async (req, reply) => {
           const principal = await helpers.required(req);
           const rows = await db.query<any>("SELECT capacity, (SELECT count(*)::int FROM career.event_registrations r WHERE r.event_id = career.events.id) AS count FROM career.events WHERE id = $1", [(req.params as any).id]);
           if (!rows[0]) throw notFound("Event not found");
           if (rows[0].capacity && rows[0].count >= rows[0].capacity) throw badRequest("Event is full");
-          await db.query("INSERT INTO career.event_registrations (event_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [(req.params as any).id, principal.userId]);
+          const ticketCode = "EVT-" + randomToken(8).toUpperCase();
+          await db.query("INSERT INTO career.event_registrations (event_id, user_id, ticket_code) VALUES ($1,$2,$3) ON CONFLICT (event_id, user_id) DO NOTHING", [(req.params as any).id, principal.userId, ticketCode]);
           reply.code(201);
-          return { registered: true };
+          return { registered: true, ticketCode };
         },
       });
 
