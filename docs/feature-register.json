@@ -511,7 +511,7 @@
       "id": "CMP",
       "name": "Privacy & regulatory compliance",
       "verdict": "NO",
-      "coveragePercent": 55,
+      "coveragePercent": 70,
       "implemented": "Consent required at application; privacy mentions in docs; session revocation",
       "missing": "GDPR/NDPA/LGPD/POPIA/DPDP packs, notices/terms management, DPAs, consent records/withdrawal, cookie consent, data inventory/ROPA, retention enforcement, DSAR/correction/portability/erasure, legal hold, anonymisation, cross-border controls, breach management, DPIAs, discrimination/salary-transparency/AEDT controls, regulatory register, compliance evidence, GRC integration",
       "unlistedRequirements": "NO"

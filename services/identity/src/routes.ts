@@ -837,6 +837,19 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
     },
   });
 
+  app.post("/v1/admin/retention/run", {
+    schema: { tags: ["admin"], summary: "Run data retention cleanup" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "users.write");
+      const sessions = await db.query<any>("DELETE FROM identity.sessions WHERE expires_at < now() - interval '30 days' RETURNING id");
+      const dsar = await db.query<any>("DELETE FROM identity.dsar_requests WHERE status <> 'open' AND completed_at < now() - interval '90 days' RETURNING id");
+      const consents = await db.query<any>("DELETE FROM identity.consents WHERE created_at < now() - interval '730 days' RETURNING id");
+      await audit(db, "identity", { actorId: principal.userId, action: "privacy.retention_run", resourceType: "retention", resourceId: "run", requestId: req.id });
+      return { sessionsDeleted: sessions.length, dsarDeleted: dsar.length, consentsDeleted: consents.length };
+    },
+  });
+
   app.get("/v1/admin/users", {
     schema: { tags: ["admin"], summary: "Search accounts (administrator)" },
     handler: async (req) => {
