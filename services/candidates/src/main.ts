@@ -13,6 +13,7 @@ const log = createLogger("candidates");
 const PORT = envInt("CANDIDATES_PORT", 4005);
 import { buildCvPdf, type CvLine } from "./pdf.ts";
 import { buildDocx } from "./docx.ts";
+import { detectSections, extractSkills, extractText, summarise } from "./parse.ts";
 import QRCode from "qrcode";
 
 const SCHEMA = "candidates";
@@ -1166,6 +1167,53 @@ async function main() {
             (profile.summary ? " " + profile.summary : "") +
             (skills.length ? " Core skills include " + skills.map((skill) => skill.skill).join(", ") + "." : "");
           return { bio, length: bio.length };
+        },
+      });
+
+      app.post("/v1/candidates/me/cv/parse", {
+        schema: { tags: ["cv"], summary: "Parse an uploaded CV (PDF, DOCX, TXT, MD)" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          if (!principal.userId) throw forbidden("Authentication required");
+          const input = parse(z.object({ filename: z.string().min(3).max(200), contentBase64: z.string().min(8).max(12_000_000) }), req.body);
+          const buffer = Buffer.from(input.contentBase64, "base64");
+          if (buffer.length > 8 * 1024 * 1024) throw badRequest("File exceeds the 8MB limit");
+          const { text, format } = extractText(input.filename, buffer);
+          const words = text.split(/\s+/).filter(Boolean).length;
+          return { format, words, textPreview: text.slice(0, 2000), skills: extractSkills(text), sections: detectSections(text), summary: summarise(text) };
+        },
+      });
+
+      app.post("/v1/candidates/me/cv/import", {
+        schema: { tags: ["cv"], summary: "Import an external CV into the document builder" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ filename: z.string().min(3).max(200), contentBase64: z.string().min(8).max(12_000_000), name: z.string().min(2).max(80).optional() }), req.body);
+          const buffer = Buffer.from(input.contentBase64, "base64");
+          if (buffer.length > 8 * 1024 * 1024) throw badRequest("File exceeds the 8MB limit");
+          const { text, format } = extractText(input.filename, buffer);
+          const skills = extractSkills(text);
+          const sections = detectSections(text);
+          await ensureProfile(principal.userId, principal.email);
+          const profileRows = await db.query<any>("SELECT full_name, headline FROM candidates.profiles WHERE user_id = $1", [principal.userId]);
+          const snapshot = {
+            profile: { ...(profileRows[0] ?? {}), summary: summarise(text), headline: profileRows[0]?.headline ?? "Imported CV" },
+            experiences: [], educations: [], certifications: [], projects: [],
+            skills: skills.map((skill) => ({ skill, level: "intermediate" })),
+            sections: [{ kind: "imported", title: "Imported CV (" + format + ")", description: text.slice(0, 4000) }],
+          };
+          const id = newId("cv");
+          await db.transaction(async (tx) => {
+            await tx.query(
+              "INSERT INTO candidates.cv_documents (id, user_id, name, template, font, accent, margin, section_order, snapshot) " +
+                "VALUES ($1,$2,$3,'classic','helvetica','#6d28d9',50,$4::jsonb,$5::jsonb)",
+              [id, principal.userId, input.name ?? input.filename.replace(/\.[^.]+$/, "").slice(0, 60), JSON.stringify(sections), JSON.stringify(snapshot)],
+            );
+            await tx.query("INSERT INTO candidates.cv_versions (id, document_id, version, snapshot) VALUES ($1,$2,1,$3::jsonb)",
+              [newId("cvv"), id, JSON.stringify(snapshot)]);
+          });
+          reply.code(201);
+          return { id, format, skills: skills.length, words: text.split(/\s+/).filter(Boolean).length, sections };
         },
       });
 

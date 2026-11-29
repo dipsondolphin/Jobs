@@ -22,6 +22,10 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## CVB parser added (2026-11-29)
+
+Added PDF/DOCX/TXT text extraction, skills extraction, section detection and import into the builder. TXT and locally-built DOCX parse; **DOCX produced by the export endpoint fails parsing in-service**, so CVB stays PARTIAL. 138/138 adversarial (parser not yet audited).
+
 ## CVB advanced (2026-11-29)
 
 CV document studio: six templates, font/accent/margin, section ordering, versions, duplication, PDF/DOCX/TXT exports, quality/ATS analysis, cover letter and bio generators, password-protected expiring shares with download limits and access log. 138/138 adversarial.
