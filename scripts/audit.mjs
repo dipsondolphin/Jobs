@@ -842,6 +842,26 @@ async function main() {
   const salaryFilter = await call("GET", "/search/jobs?minSalary=100000&maxSalary=5000000&limit=3");
   check("A181", "medium", "salary range filters are accepted", salaryFilter.status === 200, salaryFilter.status);
 
+  // ── search geo and locale
+  const geoLagos = await call("GET", "/search/jobs?nearCity=Lagos&radiusKm=50&limit=5");
+  const geoAbuja = await call("GET", "/search/jobs?nearCity=Abuja&radiusKm=50&limit=5");
+  check("A179", "high", "city-radius search filters by distance", geoLagos.status === 200 && geoLagos.body?.total > 0 && geoAbuja.body?.total === 0, JSON.stringify({ lagos: geoLagos.body?.total, abuja: geoAbuja.body?.total }));
+  const localeJob = await call("POST", "/jobs", {
+    title: "Locale Audit Engineer", description: "We are hiring a platform engineer to build reliable systems for our growing team across the region.",
+    employmentType: "full_time", arrangement: "hybrid", experienceLevel: "mid",
+    locations: [{ country: "NG", city: "Lagos", isRemote: false }], skills: ["TypeScript"],
+    salaryMin: 500000, salaryMax: 900000, currency: "NGN", salaryPeriod: "month",
+  }, jobFlowToken);
+  if (localeJob.body?.job?.id) {
+    await call("PUT", "/jobs/" + localeJob.body.job.id + "/translations/fr", {
+      title: "Ingénieur audit localisation", description: "Nous recrutons un ingénieur pour construire des systèmes fiables pour notre équipe.",
+    }, jobFlowToken);
+    await call("POST", "/jobs/" + localeJob.body.job.id + "/publish", {}, jobFlowToken);
+    await sleep(4000);
+  }
+  const localeSearch = await call("GET", "/search/jobs?q=fiables&locale=fr&limit=5");
+  check("A182", "high", "translated vacancy is searchable by locale", localeSearch.status === 200 && localeSearch.body?.total >= 1, localeSearch.body?.total);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");
