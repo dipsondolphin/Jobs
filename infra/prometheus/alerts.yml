@@ -28,3 +28,10 @@ groups:
         for: 10m
         labels: { severity: warning }
         annotations: { summary: "Database connections above 80" }
+  - name: dexxa-probes
+    rules:
+      - alert: ProbeFailed
+        expr: probe_success == 0
+        for: 3m
+        labels: { severity: critical }
+        annotations: { summary: "Endpoint probe failing: {{ $labels.instance }}" }

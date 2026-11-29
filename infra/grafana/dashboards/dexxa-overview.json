@@ -93,6 +93,21 @@
           "expr": "pg_stat_activity_count"
         }
       ]
+    },
+    {
+      "type": "stat",
+      "title": "Endpoint probes",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "expr": "probe_success"
+        }
+      ]
     }
   ]
 }
