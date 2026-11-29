@@ -589,6 +589,150 @@ async function main() {
         },
       });
 
+      app.get("/v1/applications/drafts/:jobId", {
+        schema: { tags: ["applications"], summary: "Load my draft for a job" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query("SELECT step, payload, updated_at FROM ats.application_drafts WHERE candidate_id = $1 AND job_id = $2",
+            [principal.userId, (req.params as any).jobId]);
+          return { draft: rows[0] ?? null };
+        },
+      });
+
+      app.put("/v1/applications/drafts/:jobId", {
+        schema: { tags: ["applications"], summary: "Autosave an application draft" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({
+            step: z.number().int().min(1).max(6).default(1),
+            payload: z.record(z.unknown()).default({}),
+          }), req.body);
+          await db.query(
+            "INSERT INTO ats.application_drafts (candidate_id, job_id, step, payload, updated_at) VALUES ($1,$2,$3,$4::jsonb, now()) " +
+              "ON CONFLICT (candidate_id, job_id) DO UPDATE SET step = $3, payload = $4::jsonb, updated_at = now()",
+            [principal.userId, (req.params as any).jobId, input.step, JSON.stringify(input.payload)],
+          );
+          return { saved: true, step: input.step };
+        },
+      });
+
+      app.delete("/v1/applications/drafts/:jobId", {
+        schema: { tags: ["applications"], summary: "Discard my draft" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          await db.query("DELETE FROM ats.application_drafts WHERE candidate_id = $1 AND job_id = $2", [principal.userId, (req.params as any).jobId]);
+          return { discarded: true };
+        },
+      });
+
+      app.get("/v1/applications/:id/timeline", {
+        schema: { tags: ["applications"], summary: "Candidate-visible application timeline" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query<any>("SELECT * FROM ats.applications WHERE id = $1 AND candidate_id = $2", [(req.params as any).id, principal.userId]);
+          const application = rows[0];
+          if (!application) throw notFound("Application not found");
+          const [events, interviews] = await Promise.all([
+            db.query("SELECT from_stage, to_stage, reason, created_at FROM ats.stage_events WHERE application_id = $1 ORDER BY created_at", [application.id]),
+            db.query("SELECT id, scheduled_at, mode, candidate_response, proposed_at FROM ats.interviews WHERE application_id = $1 ORDER BY scheduled_at", [application.id]),
+          ]);
+          return {
+            application: { id: application.id, jobTitle: application.job_title, stage: application.stage, status: application.status, rejectionReason: application.rejection_reason, updatedAt: application.updated_at },
+            timeline: events, interviews,
+          };
+        },
+      });
+
+      app.patch("/v1/applications/:id", {
+        schema: { tags: ["applications"], summary: "Amend an application before a decision" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query<any>("SELECT * FROM ats.applications WHERE id = $1 AND candidate_id = $2", [(req.params as any).id, principal.userId]);
+          const application = rows[0];
+          if (!application) throw notFound("Application not found");
+          if (["hired", "rejected", "withdrawn"].includes(application.stage)) throw badRequest("This application can no longer be amended");
+          const input = parse(z.object({
+            coverLetter: z.string().max(8000).optional(),
+            answers: z.array(z.object({ questionId: z.string(), value: z.union([z.string(), z.number(), z.boolean()]) })).max(20).optional(),
+          }), req.body);
+          if (input.coverLetter === undefined && input.answers === undefined) return { id: application.id, updated: false };
+          await db.query("UPDATE ats.applications SET cover_letter = COALESCE($2, cover_letter), answers = COALESCE($3::jsonb, answers), updated_at = now() WHERE id = $1",
+            [application.id, input.coverLetter ?? null, input.answers ? JSON.stringify(input.answers) : null]);
+          return { id: application.id, updated: true };
+        },
+      });
+
+      app.get("/v1/applications/:id/attachments", {
+        schema: { tags: ["applications"], summary: "Attachments on an application" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query<any>("SELECT * FROM ats.applications WHERE id = $1 AND candidate_id = $2", [(req.params as any).id, principal.userId]);
+          if (!rows[0]) throw notFound("Application not found");
+          return { attachments: await db.query("SELECT id, document_id, label, created_at FROM ats.application_attachments WHERE application_id = $1", [rows[0].id]) };
+        },
+      });
+
+      app.post("/v1/applications/:id/attachments", {
+        schema: { tags: ["applications"], summary: "Attach a document to my application" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query<any>("SELECT * FROM ats.applications WHERE id = $1 AND candidate_id = $2", [(req.params as any).id, principal.userId]);
+          if (!rows[0]) throw notFound("Application not found");
+          const input = parse(z.object({ documentId: z.string().min(2).max(80), label: z.string().max(120).optional() }), req.body);
+          const id = newId("att");
+          await db.query("INSERT INTO ats.application_attachments (id, application_id, document_id, label) VALUES ($1,$2,$3,$4)",
+            [id, rows[0].id, input.documentId, input.label ?? null]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.post("/v1/interviews/:id/respond", {
+        schema: { tags: ["interviews"], summary: "Accept, reschedule or cancel an interview" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({
+            action: z.enum(["accept", "reschedule", "cancel"]),
+            proposedAt: z.string().datetime().optional(),
+          }), req.body);
+          const rows = await db.query<any>(
+            "SELECT i.* FROM ats.interviews i JOIN ats.applications a ON a.id = i.application_id WHERE i.id = $1 AND a.candidate_id = $2",
+            [(req.params as any).id, principal.userId],
+          );
+          if (!rows[0]) throw notFound("Interview not found");
+          await db.query("UPDATE ats.interviews SET candidate_response = $2, proposed_at = $3 WHERE id = $1",
+            [rows[0].id, input.action === "accept" ? "accepted" : input.action === "cancel" ? "cancelled" : "reschedule_requested", input.proposedAt ?? null]);
+          return { id: rows[0].id, response: input.action };
+        },
+      });
+
+      app.get("/v1/applications/me/export", {
+        schema: { tags: ["applications"], summary: "Export my applications as CSV" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query<any>("SELECT job_title, organisation_id, stage, status, source, created_at, updated_at FROM ats.applications WHERE candidate_id = $1 ORDER BY created_at DESC", [principal.userId]);
+          const header = "job_title,organisation_id,stage,status,source,created_at,updated_at";
+          const csv = [header, ...rows.map((row) => [row.job_title, row.organisation_id, row.stage, row.status, row.source, new Date(row.created_at).toISOString(), new Date(row.updated_at).toISOString()].map((value) => '"' + String(value).replace(/"/g, '""') + '"').join(","))].join("\n");
+          reply.header("content-type", "text/csv; charset=utf-8").header("content-disposition", 'attachment; filename="applications.csv"');
+          return reply.send(csv);
+        },
+      });
+
+      app.post("/v1/applications/:id/feedback-request", {
+        schema: { tags: ["applications"], summary: "Request rejection feedback" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query<any>("SELECT * FROM ats.applications WHERE id = $1 AND candidate_id = $2", [(req.params as any).id, principal.userId]);
+          if (!rows[0]) throw notFound("Application not found");
+          const input = parse(z.object({ message: z.string().max(1000).optional() }), req.body);
+          const id = newId("fb");
+          await db.query("INSERT INTO ats.feedback_requests (id, application_id, candidate_id, message) VALUES ($1,$2,$3,$4)",
+            [id, rows[0].id, principal.userId, input.message ?? null]);
+          reply.code(201);
+          return { id, status: "open" };
+        },
+      });
+
       app.post("/v1/interviews", {
         schema: { tags: ["ats"], summary: "Schedule an interview" },
         handler: async (req, reply) => {

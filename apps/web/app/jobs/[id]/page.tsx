@@ -166,7 +166,7 @@ export default async function JobDetailPage({ params }: PageProps) {
             {job.relocationSupport ? <p className="mt-1 text-xs" style={{ color: "var(--text-secondary)" }}>Relocation support available</p> : null}
 
             <div className="mt-4">
-              <ApplyPanel jobId={job.id} applicationMode={job.applicationMode} externalUrl={null} signedIn={Boolean(session)} alreadyApplied={alreadyApplied} />
+              <ApplyPanel jobId={job.id} applicationMode={job.applicationMode} externalUrl={null} signedIn={Boolean(session)} alreadyApplied={alreadyApplied} screeningQuestions={job.screeningQuestions ?? []} />
             </div>
 
             <div className="mt-4 border-t pt-4 text-xs" style={{ borderColor: "var(--border)", color: "var(--text-muted)" }}>

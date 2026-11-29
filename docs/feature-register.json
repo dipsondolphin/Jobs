@@ -16,7 +16,7 @@
       "adversarial": 55,
       "allPassing": true
     },
-    "overallCoveragePercent": 67,
+    "overallCoveragePercent": 68,
     "releaseReady": false,
     "services": 15
   },
@@ -88,9 +88,9 @@
       "id": "APP",
       "name": "Application management",
       "verdict": "PARTIAL",
-      "coveragePercent": 52,
-      "implemented": "One-click apply, cover letter, CV reference, consent, duplicate prevention, confirmation, application history/timeline, withdrawal, employer response tracking (status), notifications, offers accept/decline",
-      "missing": "Drafts, multi-step, resume drafts, CV selection UI, screening questionnaire answers UI, attachments per application, preview, amendment, deadline/follow-up reminders, recruiter messaging, interview accept/reschedule/cancel from candidate, assessment, offer comparison/negotiation, rejection feedback requests, external application tracking, manual organiser, export, privacy settings",
+      "coveragePercent": 72,
+      "implemented": "multi-step apply, drafts, CV selection, questionnaire, timeline, amend, attachments, export, feedback",
+      "missing": "reminders, messaging, assessments, negotiation, external tracking",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
     },
     {

@@ -22,6 +22,10 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## APP advanced (2026-11-29)
+
+Multi-step apply with autosaved drafts, CV selection, screening answers, application timeline, amendment, attachments, CSV export, feedback requests and interview responses. Verified via API and BFF; not yet in the audit suite.
+
 ## JOB workflow (2026-11-29)
 
 Recovered from the earlier 500: cause was `.extend()` on an effect schema; now `.innerType().extend()`. Verified create 201, duplicate 409, clone 201, renew, translations, schedule 200, RSS 200. 156/156 adversarial. Bulk import, templates and AI descriptions remain.
