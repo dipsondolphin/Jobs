@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Badge } from "@/components/ui/Badge";
+import { DensityToggle } from "@/components/layout/DensityToggle";
 
 export const metadata: Metadata = { title: "Design system", robots: { index: false } };
 
@@ -46,6 +47,22 @@ export default function DesignSystemPage() {
           <p style={{ fontSize: "1.125rem", fontWeight: 600, color: "var(--text-primary)" }}>Card heading 18 / 600</p>
           <p style={{ fontSize: "0.875rem", color: "var(--text-secondary)" }}>Body 14 / 400 — Discover verified employers, explore career opportunities and build your professional future.</p>
           <p style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Caption 12 / 400 · Posted 2 hours ago · Full-time · Remote</p>
+        </div>
+      </section>
+
+      <section className="mt-10">
+        <h2 className="section-title">Themes and density</h2>
+        <div className="card mt-3 p-6">
+          <p className="text-sm" style={{ color: "var(--text-secondary)" }}>Light, dark, system and high-contrast themes; compact, standard and comfortable density. Tokens are the only source of colour.</p>
+          <div className="mt-3"><DensityToggle /></div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            {[["Light", "#ffffff", "#0f172a"], ["Dark", "#1e293b", "#f8fafc"], ["High contrast", "#000000", "#ffffff"]].map(([label, bg, fg]) => (
+              <div key={label} className="rounded-lg border p-4" style={{ background: bg, color: fg, borderColor: "var(--border)" }}>
+                <p className="text-sm font-semibold">{label} preview</p>
+                <p className="text-xs">Text must reach 4.5:1 contrast.</p>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 

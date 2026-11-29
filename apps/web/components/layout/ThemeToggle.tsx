@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
 
-type Theme = "light" | "dark" | "system";
+type Theme = "light" | "dark" | "system" | "contrast";
 
 export function ThemeToggle() {
   const [theme, setTheme] = useState<Theme>("system");
@@ -21,12 +21,13 @@ export function ThemeToggle() {
     document.documentElement.classList.toggle("dark", resolved === "dark");
   }
 
-  const next: Theme = theme === "light" ? "dark" : theme === "dark" ? "system" : "light";
-  const label = theme === "light" ? "Light" : theme === "dark" ? "Dark" : "System";
+  const ORDER: Theme[] = ["light", "dark", "system", "contrast"];
+  const next: Theme = ORDER[(ORDER.indexOf(theme) + 1) % ORDER.length]!;
+  const label = theme === "light" ? "Light" : theme === "dark" ? "Dark" : theme === "contrast" ? "High contrast" : "System";
 
   return (
     <button type="button" onClick={() => apply(next)} className="btn btn-ghost btn-sm" aria-label={"Theme: " + label + ". Switch theme"} title={"Theme: " + label}>
-      {theme === "dark" ? <Moon size={16} /> : <Sun size={16} />}
+      {theme === "dark" || theme === "contrast" ? <Moon size={16} /> : <Sun size={16} />}
       <span className="hidden md:inline">{label}</span>
     </button>
   );

@@ -74,6 +74,46 @@ function validateValue(definition: SettingDefinition, value: unknown): void {
   }
 }
 
+function hexToRgb(hex: string): [number, number, number] | null {
+  const match = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!match) return null;
+  const value = match[1]!;
+  return [parseInt(value.slice(0, 2), 16), parseInt(value.slice(2, 4), 16), parseInt(value.slice(4, 6), 16)];
+}
+
+function relativeLuminance(hex: string): number {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return 0;
+  const [r, g, b] = rgb.map((channel) => {
+    const c = channel / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatio(a: string, b: string): number {
+  const la = relativeLuminance(a); const lb = relativeLuminance(b);
+  const lighter = Math.max(la, lb); const darker = Math.min(la, lb);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+const ThemeTokens = z.object({
+  background: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  surface: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  textPrimary: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  textSecondary: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  primary: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+});
+
+function validateTheme(tokens: z.infer<typeof ThemeTokens>): void {
+  const primaryOnBackground = contrastRatio(tokens.primary, tokens.background);
+  const textOnSurface = contrastRatio(tokens.textPrimary, tokens.surface);
+  const secondaryOnSurface = contrastRatio(tokens.textSecondary, tokens.surface);
+  if (textOnSurface < 4.5) throw unprocessable("textPrimary must reach 4.5:1 against surface (currently " + textOnSurface.toFixed(2) + ")");
+  if (secondaryOnSurface < 4.5) throw unprocessable("textSecondary must reach 4.5:1 against surface (currently " + secondaryOnSurface.toFixed(2) + ")");
+  if (primaryOnBackground < 3) throw unprocessable("primary must reach 3:1 against background for non-text UI");
+}
+
 async function main() {
   const db = await createDatabase({ service: SCHEMA, dataDir: path.resolve("var/data/config") });
   await runMigrations(db, migrationsDir, SCHEMA);
@@ -176,6 +216,85 @@ async function main() {
             resourceId: input.key, requestId: req.id, metadata: { scope: input.scope, version: nextVersion },
           });
           return { key: input.key, version: nextVersion, value: input.value };
+        },
+      });
+
+      app.get("/v1/settings/themes", {
+        schema: { tags: ["themes"], summary: "Theme for a scope (white-label / tenant branding)" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.config");
+          const q = req.query as { scope?: string; scopeValue?: string };
+          const scope = q.scope ?? "global";
+          const scopeValue = q.scopeValue ?? "";
+          const rows = await db.query<any>("SELECT id, name, tokens, version, active, updated_at FROM config.themes WHERE scope = $1 AND scope_value = $2", [scope, scopeValue]);
+          return { theme: rows[0] ?? null };
+        },
+      });
+
+      app.post("/v1/settings/themes", {
+        schema: { tags: ["themes"], summary: "Create or update a validated theme" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.config");
+          const input = parse(z.object({
+            name: z.string().min(2).max(80),
+            scope: z.enum(["global", "tenant"]).default("global"),
+            scopeValue: z.string().max(80).default(""),
+            tokens: ThemeTokens,
+          }), req.body);
+          validateTheme(input.tokens);
+          const existing = await db.query<any>("SELECT id, version FROM config.themes WHERE scope = $1 AND scope_value = $2", [input.scope, input.scopeValue]);
+          const version = (existing[0]?.version ?? 0) + 1;
+          const id = existing[0]?.id ?? newId("thm");
+          await db.transaction(async (tx) => {
+            await tx.query(
+              "INSERT INTO config.themes (id, name, scope, scope_value, tokens, version, created_by) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7) " +
+                "ON CONFLICT (scope, scope_value) DO UPDATE SET name = $2, tokens = $5::jsonb, version = $6, updated_at = now()",
+              [id, input.name, input.scope, input.scopeValue, JSON.stringify(input.tokens), version, principal.userId],
+            );
+            await tx.query(
+              "INSERT INTO config.theme_versions (id, theme_id, version, tokens, changed_by) VALUES ($1,$2,$3,$4::jsonb,$5)",
+              [newId("tv"), id, version, JSON.stringify(input.tokens), principal.userId],
+            );
+          });
+          reply.code(existing[0] ? 200 : 201);
+          return { id, version, contrast: { textOnSurface: Number(contrastRatio(input.tokens.textPrimary, input.tokens.surface).toFixed(2)), primaryOnBackground: Number(contrastRatio(input.tokens.primary, input.tokens.background).toFixed(2)) } };
+        },
+      });
+
+      app.get("/v1/settings/themes/:id/versions", {
+        schema: { tags: ["themes"], summary: "Theme version history" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.config");
+          const { id } = req.params as { id: string };
+          const rows = await db.query("SELECT version, tokens, changed_by, created_at FROM config.theme_versions WHERE theme_id = $1 ORDER BY version DESC", [id]);
+          return { versions: rows };
+        },
+      });
+
+      app.post("/v1/settings/themes/:id/rollback", {
+        schema: { tags: ["themes"], summary: "Roll a theme back to a previous version" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.config");
+          const { id } = req.params as { id: string };
+          const input = parse(z.object({ version: z.number().int().positive() }), req.body);
+          const rows = await db.query<any>("SELECT tokens FROM config.theme_versions WHERE theme_id = $1 AND version = $2", [id, input.version]);
+          if (!rows[0]) throw notFound("Theme version not found");
+          validateTheme(rows[0].tokens);
+          const current = await db.query<any>("SELECT version FROM config.themes WHERE id = $1", [id]);
+          if (!current[0]) throw notFound("Theme not found");
+          const version = current[0].version + 1;
+          await db.transaction(async (tx) => {
+            await tx.query("UPDATE config.themes SET tokens = $2::jsonb, version = $3, updated_at = now() WHERE id = $1", [id, JSON.stringify(rows[0].tokens), version]);
+            await tx.query(
+              "INSERT INTO config.theme_versions (id, theme_id, version, tokens, changed_by) VALUES ($1,$2,$3,$4::jsonb,$5)",
+              [newId("tv"), id, version, JSON.stringify(rows[0].tokens), principal.userId],
+            );
+          });
+          return { id, version, restoredFrom: input.version };
         },
       });
 

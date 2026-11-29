@@ -71,6 +71,16 @@
   --duration-slow: 350ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
+  --z-base: 0;
+  --z-sticky: 100;
+  --z-dropdown: 200;
+  --z-header: 300;
+  --z-overlay: 400;
+  --z-modal: 500;
+  --z-popover: 600;
+  --z-toast: 700;
+  --z-tooltip: 800;
+
   --sidebar-width: 248px;
   --sidebar-collapsed: 72px;
   --header-height: 64px;
@@ -211,3 +221,40 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+[data-theme="contrast"] {
+  color-scheme: dark;
+  --brand-primary: #facc15;
+  --brand-hover: #fde047;
+  --brand-active: #eab308;
+  --brand-light: #1c1917;
+  --brand-subtle: #0a0a0a;
+  --background: #000000;
+  --surface: #0a0a0a;
+  --surface-secondary: #171717;
+  --surface-hover: #262626;
+  --surface-selected: #3f3f46;
+  --text-primary: #ffffff;
+  --text-secondary: #f5f5f5;
+  --text-muted: #d4d4d4;
+  --text-inverse: #000000;
+  --text-link: #fde047;
+  --border: #ffffff;
+  --border-strong: #ffffff;
+  --border-focus: #fde047;
+  --color-success: #4ade80;
+  --color-danger: #f87171;
+  --radius-lg: 4px;
+  --radius-md: 4px;
+}
+
+/* Interface density */
+[data-density="compact"] .card { padding: 12px; }
+[data-density="compact"] .table-base th,
+[data-density="compact"] .table-base td { padding: 6px 8px; }
+[data-density="compact"] .btn { min-height: 32px; padding: 0 10px; }
+[data-density="compact"] .input { min-height: 36px; padding: 6px 10px; }
+[data-density="comfortable"] .card { padding: 28px; }
+[data-density="comfortable"] .table-base th,
+[data-density="comfortable"] .table-base td { padding: 16px; }
+[data-density="comfortable"] .btn { min-height: 44px; padding: 0 20px; }

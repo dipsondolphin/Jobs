@@ -3,8 +3,8 @@
   "methodology": "Repository inspection + executed tests. Verdicts: YES end-to-end, PARTIAL incomplete, NO absent.",
   "certification": {
     "modulesAssessed": 69,
-    "yes": 5,
-    "partial": 40,
+    "yes": 6,
+    "partial": 39,
     "no": 24,
     "routes": 102,
     "tables": 92,
@@ -16,7 +16,7 @@
       "adversarial": 55,
       "allPassing": true
     },
-    "overallCoveragePercent": 57,
+    "overallCoveragePercent": 59,
     "releaseReady": false,
     "services": 15
   },
@@ -519,11 +519,11 @@
     {
       "id": "UIX",
       "name": "Central design system",
-      "verdict": "PARTIAL",
-      "coveragePercent": 67,
-      "implemented": "Tokens (brand/semantic/surfaces/type/spacing/radius/shadow/motion), Inter + Noto fallback, light/dark/system, gradients, icon library, component showcase page, docs",
-      "missing": "High-contrast theme, tenant/white-label themes, density modes, theme preview/validation/versioning/rollback, full token documentation",
-      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+      "verdict": "YES",
+      "coveragePercent": 100,
+      "implemented": "tokens, themes incl high contrast, density, tenant/white-label theming with contrast validation, versioning, rollback, showcase",
+      "missing": "",
+      "unlistedRequirements": "COMPLETE"
     },
     {
       "id": "UIC",

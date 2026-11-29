@@ -602,6 +602,31 @@ async function main() {
   const verification = await call("POST", "/candidates/me/verification", {}, prfToken);
   check("A124", "medium", "profile verification can be requested", verification.status === 200 && verification.body?.status === "pending", verification.status);
 
+  // ── design system themes
+  const themeAdmin = await register("candidate", "Theme Admin");
+  execGrant(process.execPath, ["scripts/grant-role.mjs", themeAdmin.email, "super_admin"], { encoding: "utf8" });
+  const themeLogin = await call("POST", "/auth/login", { email: themeAdmin.email, password: themeAdmin.password });
+  const themeToken = themeLogin.body.tokens.accessToken;
+  const themeCreate = await call("POST", "/settings/themes", {
+    name: "Audit theme", scope: "global",
+    tokens: { background: "#ffffff", surface: "#ffffff", textPrimary: "#000000", textSecondary: "#222222", primary: "#4c1d95" },
+  }, themeToken);
+  check("A125", "high", "validated theme is created with contrast reporting", [200, 201].includes(themeCreate.status) && themeCreate.body?.contrast?.textOnSurface >= 4.5, themeCreate.status);
+  const themeInvalid = await call("POST", "/settings/themes", {
+    name: "Bad theme", scope: "global",
+    tokens: { background: "#ffffff", surface: "#ffffff", textPrimary: "#dddddd", textSecondary: "#eeeeee", primary: "#eeeeee" },
+  }, themeToken);
+  check("A126", "high", "low-contrast theme is rejected", themeInvalid.status === 422, themeInvalid.status);
+  const themeUpdate = await call("POST", "/settings/themes", {
+    name: "Audit theme v2", scope: "global",
+    tokens: { background: "#ffffff", surface: "#ffffff", textPrimary: "#111111", textSecondary: "#333333", primary: "#5b21b6" },
+  }, themeToken);
+  check("A127", "medium", "theme updates increment the version", themeUpdate.status === 200 && themeUpdate.body?.version >= 2, JSON.stringify(themeUpdate.body).slice(0, 80));
+  const themeVersions = await call("GET", "/settings/themes/" + themeCreate.body?.id + "/versions", undefined, themeToken);
+  check("A128", "medium", "theme versions are retained", (themeVersions.body?.versions?.length ?? 0) >= 2, themeVersions.status);
+  const themeRollback = await call("POST", "/settings/themes/" + themeCreate.body?.id + "/rollback", { version: 1 }, themeToken);
+  check("A129", "high", "theme rollback restores a previous version", themeRollback.status === 200 && themeRollback.body?.restoredFrom === 1, themeRollback.status);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

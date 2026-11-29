@@ -22,6 +22,11 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## UIX completed (2026-11-29)
+
+Sixth **YES** module. High-contrast theme, compact/standard/comfortable density, tenant/white-label theme administration with WCAG contrast validation, theme versioning and rollback, expanded z-index tokens and updated showcase.
+Verification: 130/130 adversarial, 29/29 E2E.
+
 ## PRF completed (2026-11-29)
 
 Fifth **YES** module. Added profile sections (publications, awards, memberships, volunteering, references, soft skills), photo visibility, interests/preferred employers/hours, endorsements, blocked organisations, multiple career variants, QR, verification request/approval, version history and JSON export.

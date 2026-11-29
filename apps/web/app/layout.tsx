@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#6d28d9", width: "device-width", initialScale: 1 };
 
-const themeScript = `(function(){try{var t=localStorage.getItem('dexxa-theme')||'system';var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.classList.toggle('dark',d);}catch(e){}})();`;
+const themeScript = `(function(){try{var t=localStorage.getItem('dexxa-theme')||'system';var d=t==='dark'||t==='contrast'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');document.documentElement.classList.toggle('dark',d);try{var den=localStorage.getItem('dexxa-density')||'standard';document.documentElement.setAttribute('data-density',den);}catch(e){}}catch(e){}})();`;
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
