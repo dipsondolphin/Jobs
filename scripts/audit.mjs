@@ -862,6 +862,26 @@ async function main() {
   const localeSearch = await call("GET", "/search/jobs?q=fiables&locale=fr&limit=5");
   check("A182", "high", "translated vacancy is searchable by locale", localeSearch.status === 200 && localeSearch.body?.total >= 1, localeSearch.body?.total);
 
+  // ── ATS governance
+  const offerTemplate = await call("POST", "/org/offer-templates", { name: "Audit Offer", salary: 900000, currency: "NGN" }, atsToken);
+  check("A183", "medium", "offer templates are stored", offerTemplate.status === 201, offerTemplate.status);
+  const eeo = flowApp ? await call("POST", "/applications/" + flowApp.id + "/eeo", { gender: "female", disability: "no" }, atsCandidateToken) : { status: 0 };
+  const diversity = await call("GET", "/org/analytics/diversity", undefined, atsToken);
+  check("A184", "high", "diversity data is aggregated with privacy threshold", eeo.status === 200 && diversity.body?.suppressed === true, diversity.status);
+  const sla = await call("PUT", "/org/sla", { stage: "screening", hours: 24 }, atsToken);
+  const breaches = await call("GET", "/org/sla/breaches", undefined, atsToken);
+  check("A185", "medium", "stage SLA configuration and breach report work", sla.status === 200 && breaches.status === 200, sla.status);
+  const auditInterview = flowApp ? await call("POST", "/interviews", { applicationId: flowApp.id, scheduledAt: new Date(Date.now() + 86400000).toISOString(), mode: "video" }, atsToken) : { body: null };
+  const ics = auditInterview.body?.interviewId ? await call("GET", "/interviews/" + auditInterview.body.interviewId + "/ics", undefined, atsCandidateToken) : { status: 0 };
+  check("A186", "high", "interview calendar invite is downloadable", ics.status === 200, ics.status);
+  const auditOffer = flowApp ? await call("POST", "/offers", { applicationId: flowApp.id, salary: 900000, currency: "NGN" }, atsToken) : { body: null };
+  const sign = auditOffer.body?.offerId ? await call("POST", "/offers/" + auditOffer.body.offerId + "/sign", { name: "Audit Candidate" }, atsCandidateToken) : { status: 0 };
+  const resign = auditOffer.body?.offerId ? await call("POST", "/offers/" + auditOffer.body.offerId + "/sign", { name: "Again" }, atsCandidateToken) : { status: 0 };
+  check("A187", "critical", "offer signing is recorded and cannot be repeated", sign.status === 200 && sign.body?.status === "accepted" && resign.status === 400, JSON.stringify({ sign: sign.status, resign: resign.status }).slice(0, 80));
+  const erasure = flowApp ? await call("POST", "/applications/" + flowApp.id + "/erasure", {}, atsCandidateToken) : { body: null };
+  const erasureDone = erasure.body?.id ? await call("POST", "/org/erasure/" + erasure.body.id + "/complete", {}, atsToken) : { status: 0 };
+  check("A188", "critical", "erasure workflow completes", erasure.status === 201 && erasureDone.status === 200, JSON.stringify({ request: erasure.status, done: erasureDone.status }).slice(0, 80));
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

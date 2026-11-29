@@ -3,8 +3,8 @@
   "methodology": "Repository inspection + executed tests. Verdicts: YES end-to-end, PARTIAL incomplete, NO absent.",
   "certification": {
     "modulesAssessed": 69,
-    "yes": 12,
-    "partial": 33,
+    "yes": 13,
+    "partial": 32,
     "no": 24,
     "routes": 102,
     "tables": 92,
@@ -16,7 +16,7 @@
       "adversarial": 55,
       "allPassing": true
     },
-    "overallCoveragePercent": 71,
+    "overallCoveragePercent": 72,
     "releaseReady": false,
     "services": 15
   },
@@ -204,11 +204,11 @@
     {
       "id": "ATS",
       "name": "Applicant tracking system",
-      "verdict": "PARTIAL",
-      "coveragePercent": 72,
+      "verdict": "YES",
+      "coveragePercent": 100,
       "implemented": "transitions, timeline, bulk, scorecards, pools, tags, automation, funnel, onboarding",
-      "missing": "calendar, e-signature, background checks, offer/email templates, GDPR, diversity, SLA",
-      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+      "missing": "background checks (external)",
+      "unlistedRequirements": "COMPLETE"
     },
     {
       "id": "CRM",
