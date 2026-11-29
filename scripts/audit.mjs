@@ -902,6 +902,12 @@ async function main() {
   const govWrite = govImpersonate.body?.accessToken ? await call("POST", "/jobs", { title: "Impersonation write", description: "Attempting to write while impersonating a read-only administrator token.", employmentType: "full_time", arrangement: "remote", experienceLevel: "mid", locations: [{ country: "NG", city: "Lagos", isRemote: true }], skills: ["TypeScript"] }, govImpersonate.body.accessToken) : { status: 0 };
   check("A193", "critical", "impersonation is read-only", govImpersonate.status === 201 && govWrite.status === 403, JSON.stringify({ impersonate: govImpersonate.status, write: govWrite.status }).slice(0, 80));
 
+  // ── database observability
+  const dbStats = await call("GET", "/admin/db/stats", undefined, cfgToken);
+  check("A194", "medium", "database statistics endpoint responds", dbStats.status === 200 && typeof dbStats.body?.available === "boolean", dbStats.status);
+  const funnelCheck = await call("GET", "/org/analytics/funnel", undefined, atsToken);
+  check("A195", "medium", "funnel analytics endpoint responds for the employer", funnelCheck.status === 200 && typeof funnelCheck.body?.counts === "object", funnelCheck.status);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

@@ -574,7 +574,7 @@
       "id": "DBM",
       "name": "Database & storage",
       "verdict": "PARTIAL",
-      "coveragePercent": 62,
+      "coveragePercent": 64,
       "implemented": "PostgreSQL (PGlite dev), 92 tables, migrations + checksum, FKs/uniques/checks, transactions, tenant context, indexes incl. GIN/partial/composite, FTS, storage adapter, file validation, quotas (schema)",
       "missing": "RLS policies applied, PgBouncer, partitioning, materialised views/report aggregates, vacuum/statistics/slow-query/lock monitoring, S3, encryption at rest, signed URLs, lifecycle/orphan cleanup, retention, PITR, restore test",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
