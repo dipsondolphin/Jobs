@@ -209,9 +209,23 @@ async function main() {
           const q = await quote({ country: "NG", code: input.planCode, quantity: 1 });
           const base = Number((q as any).amount ?? (q as any).total ?? 0);
           const amount = input.interval === "year" ? Math.round(base * 12 * 0.8) : base;
+          const current = await db.query<any>("SELECT amount, currency, current_period_end FROM billing.subscriptions WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
           await db.query("UPDATE billing.subscriptions SET plan_code = $3, interval = $4, amount = $5, cancel_at_period_end = false, updated_at = now() WHERE id = $1 AND organisation_id = $2",
             [(req.params as any).id, principal.organisationId, input.planCode, input.interval, amount]);
-          return { planCode: input.planCode, interval: input.interval, amount };
+          const difference = amount - Number(current[0]?.amount ?? 0);
+          let proration: any = null;
+          if (difference !== 0 && current[0]?.current_period_end) {
+            const daysLeft = Math.max(0, Math.ceil((new Date(current[0].current_period_end).getTime() - Date.now()) / 86_400_000));
+            const prorated = Math.round(Math.abs(difference) * Math.min(1, daysLeft / 30));
+            if (prorated > 0) {
+              const invoiceId = newId("inv");
+              const number = "PRT-" + new Date().toISOString().slice(0, 7).replace("-", "") + "-" + invoiceId.slice(-6).toUpperCase();
+              await db.query("INSERT INTO billing.invoices (id, organisation_id, subscription_id, amount, currency, status, provider, number) VALUES ($1,$2,$3,$4,$5,'open','mock',$6)",
+                [invoiceId, principal.organisationId, (req.params as any).id, prorated, current[0].currency, number]);
+              proration = { invoiceId, amount: prorated, direction: difference > 0 ? "charge" : "credit" };
+            }
+          }
+          return { planCode: input.planCode, interval: input.interval, amount, proration };
         },
       });
 
