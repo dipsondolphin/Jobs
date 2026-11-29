@@ -22,6 +22,12 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## Module work after deployment (2026-11-29)
+
+- PRF: profile depth (certifications, projects, languages, links, work authorisation, relocation, confidential mode) and the profile editor screen.
+- CVB: CV studio with classic/modern preview and a real A4 PDF export through the authenticated download route.
+- Verification: 64/64 adversarial, 29/29 end-to-end, production build passing.
+
 ## Deployment verified (2026-11-29)
 
 - Ubuntu 24.04.5 LTS at 192.168.100.81, 4 vCPU / 3.8 GB RAM / 24 GB disk.

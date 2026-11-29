@@ -11,6 +11,8 @@ import {
 loadDotEnv();
 const log = createLogger("candidates");
 const PORT = envInt("CANDIDATES_PORT", 4005);
+import { buildCvPdf } from "./pdf.ts";
+
 const SCHEMA = "candidates";
 const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "migrations");
 
@@ -29,6 +31,22 @@ const ProfileInput = z.object({
   salaryPeriod: z.enum(["hour", "day", "week", "month", "year"]).optional(),
   noticePeriodDays: z.number().int().min(0).max(365).optional(),
   availableFrom: z.string().optional(),
+  fullName: z.string().max(120).optional(),
+  photoUrl: z.string().url().max(500).optional(),
+  githubUrl: z.string().url().max(300).optional(),
+  linkedinUrl: z.string().url().max(300).optional(),
+  websiteUrl: z.string().url().max(300).optional(),
+  workAuthorisation: z.string().max(120).optional(),
+  visaSponsorshipRequired: z.boolean().optional(),
+  relocationPreference: z.enum(["yes", "no", "maybe"]).optional(),
+  preferredLocations: z.array(z.string().max(120)).max(10).optional(),
+  preferredIndustries: z.array(z.string().max(80)).max(10).optional(),
+  languages: z.array(z.object({
+    name: z.string().max(60),
+    level: z.enum(["basic", "conversational", "professional", "fluent", "native"]),
+  })).max(10).optional(),
+  indexingAllowed: z.boolean().optional(),
+  confidentialMode: z.boolean().optional(),
 });
 
 const ExperienceInput = z.object({
@@ -91,12 +109,22 @@ async function main() {
   const verifier = createTokenVerifier({ issuer, jwksUrl: identityUrl + "/.well-known/jwks.json" });
   const publisher = startOutboxPublisher({ db, schema: SCHEMA, service: SCHEMA, busUrl, secret: internalSecret });
 
-  async function ensureProfile(userId: string, email: string) {
+  async function ensureProfile(userId: string, email: string, fullName?: string | null) {
     const existing = await db.query<any>("SELECT * FROM candidates.profiles WHERE user_id = $1", [userId]);
-    if (existing[0]) return existing[0];
+    if (existing[0]) {
+      if (fullName && !existing[0].full_name) {
+        await db.query("UPDATE candidates.profiles SET full_name = $2 WHERE user_id = $1", [userId, fullName]);
+        existing[0].full_name = fullName;
+      }
+      return existing[0];
+    }
     const slug = slugify(email.split("@")[0] ?? "candidate") + "-" + shortCode(5).toLowerCase();
-    await db.query("INSERT INTO candidates.profiles (user_id, slug) VALUES ($1,$2) ON CONFLICT DO NOTHING", [userId, slug]);
+    await db.query("INSERT INTO candidates.profiles (user_id, slug, full_name) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [userId, slug, fullName ?? null]);
     const rows = await db.query<any>("SELECT * FROM candidates.profiles WHERE user_id = $1", [userId]);
+    if (rows[0] && fullName && !rows[0].full_name) {
+      await db.query("UPDATE candidates.profiles SET full_name = $2 WHERE user_id = $1", [userId, fullName]);
+      rows[0].full_name = fullName;
+    }
     return rows[0];
   }
 
@@ -163,7 +191,7 @@ async function main() {
           "user.registered": async (evt) => {
             const kind = evt.payload.kind as string;
             if (kind !== "candidate" && kind !== "student") return;
-            await ensureProfile(evt.payload.userId as string, evt.payload.email as string);
+            await ensureProfile(evt.payload.userId as string, evt.payload.email as string, evt.payload.fullName as string);
           },
         },
       });
@@ -173,15 +201,17 @@ async function main() {
         handler: async (req) => {
           const principal = await helpers.required(req);
           const profile = await ensureProfile(principal.userId, principal.email);
-          const [experiences, educations, skills, documents, preferences] = await Promise.all([
+          const [experiences, educations, skills, documents, preferences, certifications, projects] = await Promise.all([
             db.query("SELECT * FROM candidates.experiences WHERE user_id = $1 ORDER BY is_current DESC, start_date DESC", [principal.userId]),
             db.query("SELECT * FROM candidates.educations WHERE user_id = $1 ORDER BY end_year DESC NULLS LAST", [principal.userId]),
             db.query("SELECT skill, level, years FROM candidates.skills WHERE user_id = $1 ORDER BY skill", [principal.userId]),
             db.query("SELECT id, kind, filename, storage_key, content_type, size, is_primary, created_at FROM candidates.documents WHERE user_id = $1 ORDER BY created_at DESC", [principal.userId]),
             db.query("SELECT data FROM candidates.preferences WHERE user_id = $1", [principal.userId]),
+            db.query("SELECT * FROM candidates.certifications WHERE user_id = $1 ORDER BY issued_year DESC NULLS LAST", [principal.userId]),
+            db.query("SELECT * FROM candidates.projects WHERE user_id = $1 ORDER BY start_year DESC NULLS LAST", [principal.userId]),
           ]);
           const completeness = await computeCompleteness(principal.userId);
-          return { profile, experiences, educations, skills, documents, preferences: preferences[0]?.data ?? {}, completeness };
+          return { profile, experiences, educations, skills, documents, preferences: preferences[0]?.data ?? {}, certifications, projects, completeness };
         },
       });
 
@@ -198,12 +228,27 @@ async function main() {
               "remote_preference = COALESCE($9, remote_preference), salary_min = COALESCE($10, salary_min), " +
               "salary_max = COALESCE($11, salary_max), currency = COALESCE($12, currency), " +
               "salary_period = COALESCE($13, salary_period), notice_period_days = COALESCE($14, notice_period_days), " +
-              "available_from = COALESCE($15::date, available_from), updated_at = now() WHERE user_id = $1",
+              "available_from = COALESCE($15::date, available_from), " +
+              "full_name = COALESCE($16, full_name), photo_url = COALESCE($17, photo_url), " +
+              "github_url = COALESCE($18, github_url), linkedin_url = COALESCE($19, linkedin_url), " +
+              "website_url = COALESCE($20, website_url), work_authorisation = COALESCE($21, work_authorisation), " +
+              "visa_sponsorship_required = COALESCE($22, visa_sponsorship_required), " +
+              "relocation_preference = COALESCE($23, relocation_preference), " +
+              "preferred_locations = COALESCE($24::text[], preferred_locations), " +
+              "preferred_industries = COALESCE($25::text[], preferred_industries), " +
+              "languages = COALESCE($26::jsonb, languages), " +
+              "indexing_allowed = COALESCE($27, indexing_allowed), confidential_mode = COALESCE($28, confidential_mode), " +
+              "updated_at = now() WHERE user_id = $1",
             [principal.userId, input.headline ?? null, input.summary ?? null, input.phone ?? null,
              input.country ?? null, input.city ?? null, input.visibility ?? null, input.openToWork ?? null,
              input.remotePreference ?? null, input.salaryMin ?? null, input.salaryMax ?? null,
              input.currency ?? null, input.salaryPeriod ?? null, input.noticePeriodDays ?? null,
-             input.availableFrom ?? null],
+             input.availableFrom ?? null, input.fullName ?? null, input.photoUrl ?? null,
+             input.githubUrl ?? null, input.linkedinUrl ?? null, input.websiteUrl ?? null,
+             input.workAuthorisation ?? null, input.visaSponsorshipRequired ?? null,
+             input.relocationPreference ?? null, input.preferredLocations ?? null,
+             input.preferredIndustries ?? null, input.languages ? JSON.stringify(input.languages) : null,
+             input.indexingAllowed ?? null, input.confidentialMode ?? null],
           );
           const completeness = await refreshCompleteness(principal.userId);
           await audit(db, SCHEMA, {
@@ -331,22 +376,162 @@ async function main() {
         },
       });
 
+      app.post("/v1/candidates/me/certifications", {
+        schema: { tags: ["candidates"], summary: "Add a professional certification" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          await ensureProfile(principal.userId, principal.email);
+          const input = parse(z.object({
+            name: z.string().min(2).max(160),
+            issuer: z.string().max(160).optional(),
+            issuedYear: z.number().int().min(1950).max(2100).optional(),
+            expiresYear: z.number().int().min(1950).max(2100).optional(),
+            credentialUrl: z.string().url().max(400).optional(),
+          }), req.body);
+          const id = newId("cert");
+          await db.query(
+            "INSERT INTO candidates.certifications (id, user_id, name, issuer, issued_year, expires_year, credential_url) " +
+              "VALUES ($1,$2,$3,$4,$5,$6,$7)",
+            [id, principal.userId, input.name, input.issuer ?? null, input.issuedYear ?? null,
+             input.expiresYear ?? null, input.credentialUrl ?? null],
+          );
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.delete("/v1/candidates/me/certifications/:id", {
+        schema: { tags: ["candidates"], summary: "Remove a certification" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const { id } = req.params as { id: string };
+          await db.query("DELETE FROM candidates.certifications WHERE id = $1 AND user_id = $2", [id, principal.userId]);
+          return { ok: true };
+        },
+      });
+
+      app.post("/v1/candidates/me/projects", {
+        schema: { tags: ["candidates"], summary: "Add a portfolio project" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          await ensureProfile(principal.userId, principal.email);
+          const input = parse(z.object({
+            name: z.string().min(2).max(160),
+            description: z.string().max(2000).optional(),
+            url: z.string().url().max(400).optional(),
+            technologies: z.array(z.string().max(60)).max(20).default([]),
+            startYear: z.number().int().min(1950).max(2100).optional(),
+            endYear: z.number().int().min(1950).max(2100).optional(),
+          }), req.body);
+          const id = newId("prj");
+          await db.query(
+            "INSERT INTO candidates.projects (id, user_id, name, description, url, technologies, start_year, end_year) " +
+              "VALUES ($1,$2,$3,$4,$5,$6::text[],$7,$8)",
+            [id, principal.userId, input.name, input.description ?? null, input.url ?? null,
+             input.technologies, input.startYear ?? null, input.endYear ?? null],
+          );
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.delete("/v1/candidates/me/projects/:id", {
+        schema: { tags: ["candidates"], summary: "Remove a project" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const { id } = req.params as { id: string };
+          await db.query("DELETE FROM candidates.projects WHERE id = $1 AND user_id = $2", [id, principal.userId]);
+          return { ok: true };
+        },
+      });
+
+      app.get("/v1/candidates/me/cv.pdf", {
+        schema: { tags: ["candidates"], summary: "Export the profile as an ATS-readable PDF CV" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const profile = await ensureProfile(principal.userId, principal.email, undefined);
+          const [experiences, educations, skills, certifications, projects] = await Promise.all([
+            db.query<any>("SELECT * FROM candidates.experiences WHERE user_id = $1 ORDER BY is_current DESC, start_date DESC", [principal.userId]),
+            db.query<any>("SELECT * FROM candidates.educations WHERE user_id = $1 ORDER BY end_year DESC NULLS LAST", [principal.userId]),
+            db.query<{ skill: string; level: string }>("SELECT skill, level FROM candidates.skills WHERE user_id = $1 ORDER BY skill", [principal.userId]),
+            db.query<any>("SELECT * FROM candidates.certifications WHERE user_id = $1 ORDER BY issued_year DESC NULLS LAST", [principal.userId]),
+            db.query<any>("SELECT * FROM candidates.projects WHERE user_id = $1 ORDER BY start_year DESC NULLS LAST", [principal.userId]),
+          ]);
+
+          const month = (value: any) => (value ? new Date(value).toISOString().slice(0, 7) : "");
+          const lines: Array<{ text: string; size?: number; bold?: boolean; gap?: number; rule?: boolean }> = [];
+          lines.push({ text: profile.full_name ?? principal.email.split("@")[0], size: 20, bold: true, gap: 2 });
+          if (profile.headline) lines.push({ text: profile.headline, size: 12, gap: 2 });
+          const contact = [profile.city, profile.country, principal.email, profile.phone].filter(Boolean).join("  ·  ");
+          if (contact) lines.push({ text: contact, size: 9, gap: 4 });
+          if (profile.linkedin_url || profile.github_url || profile.website_url) {
+            lines.push({ text: [profile.linkedin_url, profile.github_url, profile.website_url].filter(Boolean).join("  ·  "), size: 9, gap: 4 });
+          }
+          lines.push({ text: "", rule: true, gap: 8 });
+
+          if (profile.summary) {
+            lines.push({ text: "PROFILE", size: 9, bold: true, gap: 3 });
+            lines.push({ text: profile.summary, size: 10, gap: 8 });
+          }
+          if (experiences.length) {
+            lines.push({ text: "EXPERIENCE", size: 9, bold: true, gap: 4 });
+            for (const experience of experiences) {
+              lines.push({ text: experience.title + " — " + experience.company + "  (" + month(experience.start_date) + " – " + (experience.is_current ? "Present" : month(experience.end_date)) + ")", size: 10, bold: true, gap: 1 });
+              if (experience.description) lines.push({ text: experience.description, size: 9.5, gap: 5 });
+            }
+          }
+          if (educations.length) {
+            lines.push({ text: "EDUCATION", size: 9, bold: true, gap: 4 });
+            for (const education of educations) {
+              lines.push({ text: education.qualification + ", " + education.institution + (education.end_year ? " (" + education.end_year + ")" : ""), size: 10, gap: 2 });
+            }
+          }
+          if (skills.length) {
+            lines.push({ text: "SKILLS", size: 9, bold: true, gap: 3 });
+            lines.push({ text: skills.map((row) => row.skill + " (" + row.level + ")").join(", "), size: 9.5, gap: 8 });
+          }
+          if (certifications.length) {
+            lines.push({ text: "CERTIFICATIONS", size: 9, bold: true, gap: 3 });
+            for (const certification of certifications) {
+              lines.push({ text: certification.name + (certification.issuer ? " — " + certification.issuer : "") + (certification.issued_year ? " (" + certification.issued_year + ")" : ""), size: 9.5, gap: 2 });
+            }
+          }
+          if (projects.length) {
+            lines.push({ text: "PROJECTS", size: 9, bold: true, gap: 3 });
+            for (const project of projects) {
+              lines.push({ text: project.name + (project.technologies?.length ? " [" + project.technologies.join(", ") + "]" : ""), size: 9.5, bold: true, gap: 1 });
+              if (project.description) lines.push({ text: project.description, size: 9, gap: 3 });
+            }
+          }
+
+          const pdf = buildCvPdf(lines);
+          reply.header("content-type", "application/pdf");
+          reply.header("content-disposition", 'attachment; filename="dexxa-cv.pdf"');
+          reply.header("cache-control", "private, no-store");
+          reply.send(pdf);
+        },
+      });
+
       app.get("/v1/candidates/:slug", {
         schema: { tags: ["candidates"], summary: "Public candidate profile by slug", security: [] },
         handler: async (req) => {
           const { slug } = req.params as { slug: string };
           const rows = await db.query<any>(
-            "SELECT user_id, slug, headline, summary, country, city, visibility, completeness, updated_at " +
-              "FROM candidates.profiles WHERE slug = $1 AND visibility = 'public' AND open_to_work = true", [slug],
+            "SELECT user_id, slug, full_name, headline, summary, country, city, visibility, completeness, updated_at, " +
+              "photo_url, github_url, linkedin_url, website_url, work_authorisation, relocation_preference, " +
+              "preferred_locations, preferred_industries, languages " +
+              "FROM candidates.profiles WHERE slug = $1 AND visibility = 'public' AND open_to_work = true AND confidential_mode = false", [slug],
           );
           const profile = rows[0];
           if (!profile) throw notFound("Profile not found or not public");
-          const [experiences, educations, skills] = await Promise.all([
+          const [experiences, educations, skills, certifications, projects] = await Promise.all([
             db.query("SELECT title, company, location, start_date, end_date, is_current, description FROM candidates.experiences WHERE user_id = $1 ORDER BY start_date DESC", [profile.user_id]),
             db.query("SELECT institution, qualification, field_of_study, start_year, end_year FROM candidates.educations WHERE user_id = $1", [profile.user_id]),
             db.query("SELECT skill, level FROM candidates.skills WHERE user_id = $1", [profile.user_id]),
+            db.query("SELECT name, issuer, issued_year FROM candidates.certifications WHERE user_id = $1", [profile.user_id]),
+            db.query("SELECT name, description, url, technologies FROM candidates.projects WHERE user_id = $1", [profile.user_id]),
           ]);
-          return { profile: { ...profile, user_id: undefined }, experiences, educations, skills };
+          return { profile: { ...profile, user_id: undefined }, experiences, educations, skills, certifications, projects };
         },
       });
 

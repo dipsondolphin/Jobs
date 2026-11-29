@@ -4,8 +4,8 @@
   "certification": {
     "modulesAssessed": 69,
     "yes": 0,
-    "partial": 44,
-    "no": 25,
+    "partial": 45,
+    "no": 24,
     "routes": 102,
     "tables": 92,
     "pages": 17,
@@ -16,7 +16,7 @@
       "adversarial": 55,
       "allPassing": true
     },
-    "overallCoveragePercent": 36,
+    "overallCoveragePercent": 38,
     "releaseReady": false,
     "services": 14
   },
@@ -70,19 +70,19 @@
       "id": "PRF",
       "name": "Professional profile",
       "verdict": "PARTIAL",
-      "coveragePercent": 38,
-      "implemented": "Personal details, headline, summary, employment history, education, skills+level, contact, visibility, open-to-work, salary expectations, notice period, availability, public profile URL, completeness, document vault, profile export via API",
-      "missing": "Photo/cover, certifications, licences, soft skills, endorsements, languages, projects, portfolio, publications, research, patents, awards, scholarships, memberships, volunteer/leadership, references, GitHub/LinkedIn/website links, work authorisation, relocation, preferred industries/employers/locations/hours, confidential employer exclusion, multiple profiles, QR, credential verification, version history, indexing controls",
+      "coveragePercent": 65,
+      "implemented": "profile depth incl. certifications, projects, languages, links, work authorisation, relocation, confidential mode; editor UI; PDF export",
+      "missing": "photo, publications, awards, references, endorsements, QR, version history, employer exclusions",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
     },
     {
       "id": "CVB",
       "name": "CV & document studio",
-      "verdict": "NO",
-      "coveragePercent": 8,
-      "implemented": "Document upload (PDF/DOCX/PNG/JPEG) with magic-byte validation and secure storage",
-      "missing": "All builders (CV/resume/academic/executive/graduate/internship/career-change/Europass), templates, cover letters, biographies, portfolios, section ordering, fonts/colours/layout, PDF/DOCX/text export, parsing, skills extraction, versions, quality/ATS assessment, translation, sharing links, access history, verification, retention",
-      "unlistedRequirements": "NO"
+      "verdict": "PARTIAL",
+      "coveragePercent": 45,
+      "implemented": "CV generated from profile, A4 PDF export, classic/modern preview, authenticated download",
+      "missing": "DOCX/text export, builders, template gallery, parsing, versions, ATS analyser, sharing",
+      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
     },
     {
       "id": "APP",

@@ -9,15 +9,15 @@
 | --- | --- |
 | Feature modules assessed (sections 2–70) | 69 |
 | Modules **YES** | **0** |
-| Modules **PARTIAL** | **44** |
-| Modules **NO** | **25** |
+| Modules **PARTIAL** | **45** |
+| Modules **NO** | **24** |
 | Tracking system (§1) | **PARTIAL** — module-level register only |
 | Implemented HTTP routes | 102 |
 | Database tables (incl. per-service shared tables) | 92 |
 | Web pages | 17 |
 | Events defined | 31 |
 | Unit / E2E / adversarial checks | 22 / 29 / 55 passing |
-| Overall specification coverage | **≈ 36%** |
+| Overall specification coverage | **≈ 38%** |
 
 **No module can be marked YES under the stated definition of done**, because every module is missing at
 least localisation coverage, a formal accessibility audit, and/or security verification for its lines.
@@ -32,8 +32,8 @@ That is the honest engineering conclusion, not a formatting choice.
 | JDP | Job details page | **PARTIAL** | 50% | Title, employer + verification, location, arrangement, salary, type, description, responsibilities, requirements, skills, benefits, visa/relocation, deadlines, posted date, apply (quick/standard/external), similar jobs, company preview, JSON-LD, breadcrumbs | Reference number, company rating, compensation breakdown, schedule, preferred qualifications, countdown, freshness/last-verified, vacancy count, match explanation, skills gap, save/compare/share/copy/QR/print, report/hide, salary benchmark, application status on page, sticky mobile apply, job alerts |
 | IAM | Registration & authentication | **PARTIAL** | 45% | 9 account kinds (candidate/student/employer/university/recruiter/partner), email+password (Argon2id), email verification, TOTP MFA + recovery codes, password reset, session management, token rotation + reuse revocation, lockout, rate limiting, consent capture | Phone registration, SMS verification, passwordless, passkeys, Google/Microsoft/Apple/LinkedIn/GitHub OAuth, Dexxa SSO, SAML/OIDC, device management, suspicious-login detection, CAPTCHA, risk-based auth, terms history, age gating, deletion/export, multi-org membership, profile switching, invitations, bulk/SCIM provisioning, duplicate resolution |
 | CND | Candidate dashboard | **PARTIAL** | 45% | Applications list, statuses, profile completeness, career readiness milestones, notifications, unread count | Recommended/recent/saved jobs, saved-job store, interview/assessment widgets, messages, recruiter invitations, skills gap, salary insights, referral stats, calendar, activity, security summary, subscription, document summary, widget customisation |
-| PRF | Professional profile | **PARTIAL** | 38% | Personal details, headline, summary, employment history, education, skills+level, contact, visibility, open-to-work, salary expectations, notice period, availability, public profile URL, completeness, document vault, profile export via API | Photo/cover, certifications, licences, soft skills, endorsements, languages, projects, portfolio, publications, research, patents, awards, scholarships, memberships, volunteer/leadership, references, GitHub/LinkedIn/website links, work authorisation, relocation, preferred industries/employers/locations/hours, confidential employer exclusion, multiple profiles, QR, credential verification, version history, indexing controls |
-| CVB | CV & document studio | **NO** | 8% | Document upload (PDF/DOCX/PNG/JPEG) with magic-byte validation and secure storage | All builders (CV/resume/academic/executive/graduate/internship/career-change/Europass), templates, cover letters, biographies, portfolios, section ordering, fonts/colours/layout, PDF/DOCX/text export, parsing, skills extraction, versions, quality/ATS assessment, translation, sharing links, access history, verification, retention |
+| PRF | Professional profile | **PARTIAL** | 65% | Personal details + full name, headline, summary, employment, education, skills+level, contact, visibility, open-to-work, salary/notice/availability, **certifications, projects, languages+proficiency**, GitHub/LinkedIn/website, work authorisation, relocation preference, preferred locations/industries, confidential mode, indexing flag, completeness, public profile URL, document vault, profile editor UI | Photo/cover, soft skills/endorsements, publications, research, patents, awards, scholarships, memberships, volunteer/leadership, references, portfolio builder, multiple profiles, QR, credential verification, version history, employer exclusion list |
+| CVB | CV & document studio | **PARTIAL** | 45% | CV generated from profile, A4 PDF export (valid, ATS-friendly single column, Helvetica), classic/modern preview, download via authenticated route, preview page; document vault/upload from PRF | DOCX/plain-text export, cover letter/biography/portfolio builders, template gallery beyond two, section ordering, fonts/colours/margins, parsing/import, version history, quality + ATS analyser, translation, sharing links with expiry, access history, retention |
 | APP | Application management | **PARTIAL** | 52% | One-click apply, cover letter, CV reference, consent, duplicate prevention, confirmation, application history/timeline, withdrawal, employer response tracking (status), notifications, offers accept/decline | Drafts, multi-step, resume drafts, CV selection UI, screening questionnaire answers UI, attachments per application, preview, amendment, deadline/follow-up reminders, recruiter messaging, interview accept/reschedule/cancel from candidate, assessment, offer comparison/negotiation, rejection feedback requests, external application tracking, manual organiser, export, privacy settings |
 | UNI | Global university database | **PARTIAL** | 26% | Directory (12 seeded institutions), search, classification, verification status, local/aliases fields, website/logo, campuses table (schema), faculties/departments tables (schema), programmes, claim request endpoint, provenance fields, SEO profile page | 100k-scale data, historical/merged records, campuses UI, faculties UI, academic calendars, career centre data, domain ownership verification, correction requests, duplicate detection, ROR/Wikidata/OpenAlex/government adapters, CSV/JSON import, scheduled sync, licence tracking, quality scoring, country landing pages, export |
 | STU | Student career passport | **PARTIAL** | 40% | Student registration, passport, readiness milestones, sharing token, public passport endpoint, programme/level/expected graduation, career plan API, institution selection fields | Academic email/ID verification, graduation countdown, achievements, grades, projects/publications, extracurriculars, internships/industrial training, skills passport, assessments, roadmap UI, reminders, QR, verification, downloadable PDF, privacy UI, graduation transition, alumni, lifetime history |
@@ -112,7 +112,7 @@ can be enriched with those IDs without changing any verdict.
 
 ## Modules where nothing meaningful exists (NO)
 
-CVB, UAP, AMB, NET, REQ, CRM, ASM, AGY, FRE, EVT, ADS, JBI, FED, LNK, DEX, AIG, WFL, CMS, SUP,
+UAP, AMB, NET, REQ, CRM, ASM, AGY, FRE, EVT, ADS, JBI, FED, LNK, DEX, AIG, WFL, CMS, SUP,
 PTR, RPT, CMP, MOB, INN, LEG.
 
 For these, **every requirement line inside the module is unfulfilled**. No frontend, backend, table or

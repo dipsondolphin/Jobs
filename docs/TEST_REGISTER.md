@@ -58,7 +58,8 @@ Last executed: 2026-11-29.
 
 | AD-01 | Adversarial | 55 security/tenancy/protocol checks | `node scripts/audit.mjs` | ✅ pass |
 | AD-02 | Adversarial | Referral attribution, self-referral, salary privacy threshold (A55–A60) | `node scripts/audit.mjs` | ✅ pass |
-| AD-03 | Adversarial | Full suite | `node scripts/audit.mjs` | ✅ **61/61 pass** |
+| AD-04 | Adversarial | Profile depth, CV PDF validity, confidential-mode hiding (A61–A63) | `node scripts/audit.mjs` | ✅ pass |
+| AD-03 | Adversarial | Full suite | `node scripts/audit.mjs` | ✅ **64/64 pass** |
 
 ## Scenario coverage exercised manually
 

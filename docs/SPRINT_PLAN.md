@@ -22,7 +22,7 @@ permissions + validation + error handling + accessibility + audit + localisation
 | 11 | University database and import adapters | **Partial** | Directory, programmes, cohorts, seed data. ROR/Wikidata/OpenAlex adapters planned |
 | 12 | Student registration and career passport | **Delivered** | Passport, weighted readiness, milestones, share link, public passport endpoint |
 | 13 | Graduate cohorts and internships | **Partial** | Cohorts + invite codes + graduate flag. Countdown, fairs, scholarships planned |
-| 14 | CV builder and document management | **Planned** | Document vault and upload exist; builder/export/ATS analyser planned |
+| 14 | CV builder and document management | **Partial** | Profile-generated PDF CV, two preview templates, download; DOCX/text, parsing, versioning, ATS analyser remaining |
 | 15 | Career development and mentoring | **Planned** | Career plans table exists; assessments, mock interviews, mentoring planned |
 | 16 | Referral and ambassador programme | **Partial** | Referrals service live: codes, attribution, wallet, leaderboard, hire completion. Ambassadors and redemption remaining |
 | 17 | Professional networking | **Planned** | — |

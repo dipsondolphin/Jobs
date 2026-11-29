@@ -1,11 +1,11 @@
 # Feature gap analysis
 
 Derived from [MASTER_FEATURE_REGISTER.md](MASTER_FEATURE_REGISTER.md). 69 feature modules:
-**0 YES · 44 PARTIAL · 25 NO.**
+**0 YES · 45 PARTIAL · 24 NO.**
 
 ## 1. Missing entirely (27 modules)
 
-CVB (CV studio) · UAP (university portal) · AMB (ambassadors) · NET (networking) ·
+UAP (university portal) · AMB (ambassadors) · NET (networking) ·
 REQ (requisitions) · CRM (recruitment CRM) · ASM (assessments) · AGY (agency management) · SAL (salary
 intelligence) · FRE (freelance) · EVT (events) · ADS (advertising) · JBI (job boards) · FED (feeds) ·
 LNK (LinkedIn) · DEX (Dexxa integrations) · AIG (AI gateway) · WFL (workflow engine) · CMS · SUP
@@ -29,6 +29,8 @@ Every requirement line in these modules is unfulfilled.
 - Referrals (REF): codes, attribution, wallet, ledger, leaderboard, hire-stage completion, fraud guard.
 - Salary intelligence (SAL): submissions, job-salary ingestion, percentiles, privacy suppression.
 - Web session refresh + logout + real applied-state.
+- PRF profile depth: certifications, projects, languages, links, work authorisation, confidential mode, editor UI.
+- CVB: profile-generated A4 PDF CV with classic/modern preview and authenticated download.
 
 ## 3b. Highest-value partials (product completion)
 

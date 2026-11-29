@@ -332,6 +332,32 @@ async function main() {
   const thin = await call("GET", "/salaries/benchmark?title=Unique%20Role%20" + stamp + "&country=NG");
   check("A60", "high", "benchmark suppressed below the minimum sample", thin.body?.suppressed === true, JSON.stringify(thin.body).slice(0, 120));
 
+  // ── profile depth, CV export, confidentiality
+  const profileUser = await register("candidate", "Profile Depth");
+  const profileLogin = await call("POST", "/auth/login", { email: profileUser.email, password: profileUser.password });
+  const profileToken = profileLogin.body.tokens.accessToken;
+  await call("PUT", "/candidates/me", {
+    fullName: "Profile Depth", headline: "Platform Engineer",
+    summary: "Engineer with experience building event-driven platforms and reliable APIs at scale.",
+    country: "NG", city: "Lagos", visibility: "public", openToWork: true,
+    githubUrl: "https://github.com/example", linkedinUrl: "https://linkedin.com/in/example",
+    workAuthorisation: "Citizen", relocationPreference: "maybe",
+    languages: [{ name: "English", level: "native" }, { name: "Yoruba", level: "fluent" }],
+  }, profileToken);
+  const profileAfter = await call("GET", "/candidates/me", undefined, profileToken);
+  check("A61", "medium", "profile stores languages and professional links", profileAfter.status === 200 && Array.isArray(profileAfter.body?.profile?.languages) && profileAfter.body.profile.languages.length === 2, JSON.stringify(profileAfter.body?.profile?.languages));
+  await call("POST", "/candidates/me/certifications", { name: "AWS Solutions Architect", issuer: "Amazon", issuedYear: 2024 }, profileToken);
+  await call("POST", "/candidates/me/experiences", { title: "Engineer", company: "Dexxa", startDate: "2023-01-01", isCurrent: true }, profileToken);
+  await call("POST", "/candidates/me/skills", { skill: "TypeScript", level: "advanced" }, profileToken);
+  const cv = await call("GET", "/candidates/me/cv.pdf", undefined, profileToken);
+  const pdfHead = cv.text.slice(0, 5);
+  check("A62", "high", "CV exports as a valid PDF", cv.status === 200 && pdfHead === "%PDF-" && Number(cv.headers.get("content-length") ?? 0) > 400, cv.status + " " + pdfHead);
+  const profileSlug = profileAfter.body?.profile?.slug;
+  const publicBefore = profileSlug ? await call("GET", "/candidates/" + profileSlug) : { status: 0 };
+  await call("PUT", "/candidates/me", { confidentialMode: true }, profileToken);
+  const publicAfter = profileSlug ? await call("GET", "/candidates/" + profileSlug) : { status: 0 };
+  check("A63", "high", "confidential mode removes the public profile", publicBefore.status === 200 && publicAfter.status === 404, publicBefore.status + "->" + publicAfter.status);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

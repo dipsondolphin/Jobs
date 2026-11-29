@@ -35,6 +35,7 @@ export default async function DashboardPage() {
         </div>
         <div className="flex gap-2">
           <Link href="/jobs" className="btn btn-primary">Find jobs</Link>
+          <Link href="/profile" className="btn btn-secondary">Edit profile</Link>
           <Link href="/career" className="btn btn-secondary">Career passport</Link>
         </div>
       </div>

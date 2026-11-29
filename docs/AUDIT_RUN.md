@@ -1,6 +1,6 @@
 # Automated audit run
 
-Executed: 2026-11-29T11:46:30.131Z
+Executed: 2026-11-29T12:13:58.924Z
 
 | ID | Severity | Check | Result | Detail |
 | --- | --- | --- | --- | --- |
@@ -56,11 +56,14 @@ Executed: 2026-11-29T11:46:30.131Z
 | A49 | low | security headers present | PASS | nosniff |
 | A50 | info | notification inbox works | PASS | 200 |
 | A55 | info | referral code issued | PASS | 200 |
-| A56 | high | referral attribution credits the referrer | PASS | {"code":"M3E66SZP","link":"http://localhost:3000/register?ref=M3E66SZP","invited":1,"signedUp":1,"completed":0,"points":10,"rules":{"signupPoints":10,"hirePoint |
+| A56 | high | referral attribution credits the referrer | PASS | {"code":"C3FX57WP","link":"http://localhost:3000/register?ref=C3FX57WP","invited":1,"signedUp":1,"completed":0,"points":10,"rules":{"signupPoints":10,"hirePoint |
 | A57 | high | self-referral is rejected at registration | PASS | 201 |
 | A58 | medium | salary submissions accepted | PASS | accepted 5 |
 | A59 | high | benchmark computes at or above the privacy threshold | PASS | {"suppressed":false,"sampleSize":5,"minimumSample":5,"currency":"NGN","period":"month","p25":725000,"median":750000,"p75":775000,"mean":750000,"min":700000,"max |
 | A60 | high | benchmark suppressed below the minimum sample | PASS | {"suppressed":true,"sampleSize":0,"minimumSample":5,"note":"A benchmark requires at least 5 submissions. Below that we w |
+| A61 | medium | profile stores languages and professional links | PASS | [{"name":"English","level":"native"},{"name":"Yoruba","level":"fluent"}] |
+| A62 | high | CV exports as a valid PDF | PASS | 200 %PDF- |
+| A63 | high | confidential mode removes the public profile | PASS | 200->404 |
 | A51 | high | search path returns 503 when the service is down | PASS | 503 |
 | A52 | critical | job detail keeps serving while search is down | PASS | 200 |
 | A53 | medium | status page reports a partial outage | PASS | partial_outage |
