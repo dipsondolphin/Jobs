@@ -1581,6 +1581,34 @@ async function main() {
         },
       });
 
+      app.post("/v1/offers/:id/withdraw", {
+        schema: { tags: ["offers"], summary: "Withdraw an offer" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.offer");
+          const rows = await db.query<any>("SELECT organisation_id, status, version FROM ats.offers WHERE id = $1", [(req.params as any).id]);
+          if (!rows[0] || rows[0].organisation_id !== principal.organisationId) throw forbidden("Not your organisation");
+          if (["accepted", "signed", "withdrawn"].includes(rows[0].status)) throw badRequest("Offer cannot be withdrawn");
+          await db.transaction(async (tx) => {
+            await tx.query("UPDATE ats.offers SET status = 'withdrawn', version = version + 1 WHERE id = $1", [(req.params as any).id]);
+            const snapshot = await tx.query<any>("SELECT * FROM ats.offers WHERE id = $1", [(req.params as any).id]);
+            if (snapshot[0]) await tx.query("INSERT INTO ats.offer_versions (id, offer_id, version, snapshot, created_by) VALUES ($1,$2,$3,$4::jsonb,$5)",
+              [newId("ofv"), snapshot[0].id, snapshot[0].version, JSON.stringify(snapshot[0]), principal.userId]);
+          });
+          return { status: "withdrawn" };
+        },
+      });
+
+      app.get("/v1/offers/:id/versions", {
+        schema: { tags: ["offers"], summary: "Offer version history" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query<any>("SELECT organisation_id FROM ats.offers WHERE id = $1", [(req.params as any).id]);
+          if (!rows[0] || rows[0].organisation_id !== principal.organisationId) throw forbidden("Not your organisation");
+          return { versions: await db.query("SELECT version, snapshot, created_at FROM ats.offer_versions WHERE offer_id = $1 ORDER BY version DESC", [(req.params as any).id]) };
+        },
+      });
+
       app.post("/v1/offers", {
         schema: { tags: ["ats"], summary: "Create an offer" },
         handler: async (req, reply) => {

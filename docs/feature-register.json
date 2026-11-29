@@ -241,7 +241,7 @@
       "id": "OFR",
       "name": "Offer & contract management",
       "verdict": "PARTIAL",
-      "coveragePercent": 70,
+      "coveragePercent": 80,
       "implemented": "Offer creation (salary/currency/period/start/expiry/notes), status, accept/decline, onboarding event",
       "missing": "Templates, full compensation packages (bonus/equity/allowances), approval workflow, versioning, reminders, negotiation/counteroffers, withdrawal, e-signature, contract generation, country templates, background/reference/qualification checks, pre-employment docs, start-date confirmation, HRM onboarding execution, audit trail",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
