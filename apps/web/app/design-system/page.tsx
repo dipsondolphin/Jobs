@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Badge } from "@/components/ui/Badge";
 import { DensityToggle } from "@/components/layout/DensityToggle";
+import { MotionToggle } from "@/components/layout/MotionToggle";
+import { MotionShowcase } from "@/components/ui/MotionShowcase";
 
 export const metadata: Metadata = { title: "Design system", robots: { index: false } };
 
@@ -54,7 +56,7 @@ export default function DesignSystemPage() {
         <h2 className="section-title">Themes and density</h2>
         <div className="card mt-3 p-6">
           <p className="text-sm" style={{ color: "var(--text-secondary)" }}>Light, dark, system and high-contrast themes; compact, standard and comfortable density. Tokens are the only source of colour.</p>
-          <div className="mt-3"><DensityToggle /></div>
+          <div className="mt-3 flex flex-wrap items-center gap-4"><DensityToggle /><MotionToggle /></div>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
             {[["Light", "#ffffff", "#0f172a"], ["Dark", "#1e293b", "#f8fafc"], ["High contrast", "#000000", "#ffffff"]].map(([label, bg, fg]) => (
               <div key={label} className="rounded-lg border p-4" style={{ background: bg, color: fg, borderColor: "var(--border)" }}>
@@ -63,6 +65,14 @@ export default function DesignSystemPage() {
               </div>
             ))}
           </div>
+        </div>
+      </section>
+
+      <section className="mt-10">
+        <h2 className="section-title">Motion and dialogs</h2>
+        <div className="card mt-3 p-6">
+          <p className="text-sm" style={{ color: "var(--text-secondary)" }}>Durations: instant 0ms, fast 120ms, base 200ms, slow 320ms. Reduced motion disables transitions and animations without removing content.</p>
+          <MotionShowcase />
         </div>
       </section>
 

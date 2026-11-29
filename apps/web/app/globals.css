@@ -258,3 +258,42 @@ body {
 [data-density="comfortable"] .table-base th,
 [data-density="comfortable"] .table-base td { padding: 16px; }
 [data-density="comfortable"] .btn { min-height: 44px; padding: 0 20px; }
+
+[data-motion="off"] *, [data-motion="off"] *::before, [data-motion="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal, 500);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(2, 6, 23, 0.55);
+  animation: dialog-fade var(--duration-fast) var(--ease-standard);
+}
+.dialog-panel {
+  width: 100%;
+  max-width: 520px;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  border-radius: var(--radius-lg, 12px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg, 0 20px 40px rgba(2, 6, 23, 0.25));
+  animation: dialog-rise var(--duration-base) var(--ease-emphasized);
+}
+.dialog-panel[data-sheet="true"] {
+  align-self: end;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+[data-motion="off"] .dialog-panel, [data-motion="off"] .dialog-backdrop { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .dialog-panel, .dialog-backdrop { animation: none; }
+}
+@keyframes dialog-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dialog-rise { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
