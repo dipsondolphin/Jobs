@@ -3,8 +3,8 @@
   "methodology": "Repository inspection + executed tests. Verdicts: YES end-to-end, PARTIAL incomplete, NO absent.",
   "certification": {
     "modulesAssessed": 69,
-    "yes": 30,
-    "partial": 15,
+    "yes": 31,
+    "partial": 14,
     "no": 24,
     "routes": 102,
     "tables": 143,
@@ -16,7 +16,7 @@
       "adversarial": 196,
       "allPassing": true
     },
-    "overallCoveragePercent": 89,
+    "overallCoveragePercent": 90,
     "releaseReady": false,
     "services": 15
   },
@@ -447,11 +447,11 @@
     {
       "id": "CMS",
       "name": "Content management",
-      "verdict": "NO",
-      "coveragePercent": 95,
+      "verdict": "YES",
+      "coveragePercent": 100,
       "implemented": "None (static marketing copy)",
-      "missing": "Page builder, landing/homepage sections, blog/career/help/FAQ, banners/carousels, media library, menus/footer, categories/tags, drafts/approvals/scheduling/expiry, versions/rollback, multilingual, regional, SEO, preview, permissions, analytics",
-      "unlistedRequirements": "NO"
+      "missing": "",
+      "unlistedRequirements": "COMPLETE"
     },
     {
       "id": "SUP",

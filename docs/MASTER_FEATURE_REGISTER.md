@@ -8,8 +8,8 @@
 | Metric | Result |
 | --- | --- |
 | Feature modules assessed (sections 2–70) | 69 |
-| Modules **YES** | **30** |
-| Modules **PARTIAL** | **15** |
+| Modules **YES** | **31** |
+| Modules **PARTIAL** | **14** |
 | Modules **NO** | **24** |
 | Tracking system (§1) | **PARTIAL** — module-level register only |
 | Implemented HTTP routes | 102 |
@@ -17,7 +17,7 @@
 | Web pages | 17 |
 | Events defined | 31 |
 | Unit / E2E / adversarial checks | 22 / 29 / 55 passing |
-| Overall specification coverage | **≈ 89%** |
+| Overall specification coverage | **≈ 90%** |
 
 **No module can be marked YES under the stated definition of done**, because every module is missing at
 least localisation coverage, a formal accessibility audit, and/or security verification for its lines.
@@ -74,7 +74,7 @@ That is the honest engineering conclusion, not a formatting choice.
 | NTF | Notifications & communication | **YES** | 100% | Templates + versions, channel adapters, quiet hours, dedupe, retries, suppression, unsubscribe, digests, analytics, admin APIs | — |
 | ADM | Administrative roles & access | **YES** | 100% | Custom roles with token permissions, ABAC policies + decision endpoint, access reviews, read-only impersonation, governance console | — |
 | CFG | Central settings management | **YES** | 100% | 79-key registry, scoped layering, validation, versioning/rollback, search/diff/import, approvals, scheduling, themes, verified propagation | — |
-| CMS | Content management | **PARTIAL** | 95% | Posts API, journal pages, SEO, admin authoring, scheduling, versions/snapshots, publisher worker, approval workflow + UI, analytics, **media library UI**, **generic CMS pages (`/pages/[slug]`)** | Legal pages still static (not rendered from CMS) |
+| CMS | Content management | **YES** | 100% | Posts API, journal pages, SEO, admin authoring, scheduling, versions/snapshots, publisher worker, approval workflow + UI, analytics, media library, generic CMS pages, **legal pages served from CMS with static fallback** | — |
 | SUP | Customer support & help desk | **PARTIAL** | 90% | Tickets, page, queue, replies, status, SLA due dates, overdue, CSAT, help centre, canned, assignment, escalation, analytics, routing verified, SLA-breach sweep worker, **email-to-ticket ingestion endpoint**, **multi-level escalation policies + sweep** | Email endpoint not verified locally (internal secret unavailable); escalation timing not exercised |
 | PTR | Partner, reseller & affiliate | **NO** | 0% | None | Registration/verification/tiers, portals (reseller/distributor/affiliate/tech/university), agreements, territories, deal registration, pricing/discounts, revenue sharing, commissions/settlement, invoices, training/certification, marketing, API, white-label, support, performance |
 | ANL | Executive & operational dashboards | **PARTIAL** | 20% | Recruitment metrics, platform status, pricing calculator; no executive dashboards | CEO/CFO/COO/CTO/CISO/marketing/product/university/advertising/SEO/support/partners/AI/compliance dashboards with drill-down, filters, exports |
