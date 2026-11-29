@@ -1,8 +1,9 @@
+import { mediaSrcSet } from "@/lib/media";
 export function CompanyLogo({ name, logoUrl, size = 40 }: { name: string; logoUrl?: string | null; size?: number }) {
   const initials = name.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
   const hue = Array.from(name).reduce((acc, c) => acc + c.charCodeAt(0), 0) % 360;
   if (logoUrl) {
-    return <img src={logoUrl} alt={name + " logo"} width={size} height={size} style={{ width: size, height: size, borderRadius: 8, objectFit: "cover", border: "1px solid var(--border)" }} />;
+    return <img src={logoUrl} srcSet={mediaSrcSet(logoUrl)} sizes={size + "px"} alt={name + " logo"} width={size} height={size} loading="lazy" decoding="async" style={{ width: size, height: size, borderRadius: 8, objectFit: "cover", border: "1px solid var(--border)" }} />;
   }
   return (
     <span aria-hidden style={{

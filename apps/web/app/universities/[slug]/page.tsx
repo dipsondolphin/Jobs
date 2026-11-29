@@ -1,3 +1,4 @@
+import { mediaSrcSet } from "@/lib/media";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -26,6 +27,7 @@ export default async function UniversityPage({ params }: PageProps) {
       <header className="card p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
+            {institution.logo_url ? <img src={institution.logo_url} srcSet={mediaSrcSet(institution.logo_url)} sizes="56px" alt={institution.name + " logo"} width={56} height={56} loading="lazy" decoding="async" className="mb-2 rounded-lg" /> : null}
             <h1 className="text-2xl font-bold" style={{ color: "var(--text-primary)" }}>{institution.name}</h1>
             <p className="text-sm" style={{ color: "var(--text-muted)" }}>{[institution.city, institution.region, institution.country].filter(Boolean).join(", ")} · {institution.type}</p>
           </div>
