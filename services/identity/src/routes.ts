@@ -488,7 +488,7 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
     handler: async (req) => {
       const principal = await helpers.required(req);
       const rows = await db.query(
-        "SELECT id, name, prefix, scopes, last_used_at, expires_at, revoked_at, created_at FROM identity.api_keys WHERE user_id = $1 ORDER BY created_at DESC",
+        "SELECT k.id, k.name, k.prefix, k.scopes, k.quota_per_day, coalesce(u.issued,0)::int AS issued_today, k.last_used_at, k.expires_at, k.revoked_at, k.created_at FROM identity.api_keys k LEFT JOIN identity.api_key_usage u ON u.key_id = k.id AND u.day = current_date WHERE k.user_id = $1 ORDER BY k.created_at DESC",
         [principal.userId],
       );
       return { keys: rows };
@@ -502,15 +502,15 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
       const input = parse(z.object({
         name: z.string().min(2).max(80),
         scopes: z.array(z.string().max(60)).max(30).default([]),
-        expiresInDays: z.number().int().min(1).max(365).default(90),
+        expiresInDays: z.number().int().min(1).max(365).default(90), quotaPerDay: z.number().int().min(10).max(100000).default(1000),
       }), req.body);
       const raw = "dxk_" + randomToken(32);
       const prefix = raw.slice(0, 12);
       const id = newId("key");
       const expiresAt = new Date(Date.now() + input.expiresInDays * 86_400_000).toISOString();
       await db.query(
-        "INSERT INTO identity.api_keys (id, user_id, name, prefix, key_hash, scopes, expires_at) VALUES ($1,$2,$3,$4,$5,$6::text[],$7)",
-        [id, principal.userId, input.name, prefix, sha256(raw), input.scopes, expiresAt],
+        "INSERT INTO identity.api_keys (id, user_id, name, prefix, key_hash, scopes, expires_at, quota_per_day) VALUES ($1,$2,$3,$4,$5,$6::text[],$7,$8)",
+        [id, principal.userId, input.name, prefix, sha256(raw), input.scopes, expiresAt, input.quotaPerDay],
       );
       await audit(db, "identity", { actorId: principal.userId, action: "developer.api_key_created", resourceType: "api_key", resourceId: id, requestId: req.id });
       reply.code(201);
@@ -530,14 +530,24 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
 
   app.post("/v1/auth/api-key/token", {
     schema: { tags: ["auth"], summary: "Exchange an API key for an access token", security: [] },
-    handler: async (req) => {
+    handler: async (req, reply) => {
       const input = parse(z.object({ apiKey: z.string().min(20).max(200) }), req.body);
       const rows = await db.query<any>("SELECT * FROM identity.api_keys WHERE key_hash = $1", [sha256(input.apiKey)]);
       const key = rows[0];
       if (!key || key.revoked_at || (key.expires_at && new Date(key.expires_at).getTime() < Date.now())) throw unauthorized("Invalid API key");
-      await db.query("UPDATE identity.api_keys SET last_used_at = now() WHERE id = $1", [key.id]);
+      const usageRows = await db.query<{ issued: number }>("SELECT issued FROM identity.api_key_usage WHERE key_id = $1 AND day = current_date", [key.id]);
+      const issued = usageRows[0]?.issued ?? 0;
+      if (issued >= Number(key.quota_per_day ?? 1000)) {
+        reply.code(429);
+        return { code: "quota_exceeded", detail: "Daily API quota exceeded for this key", quota: { perDay: key.quota_per_day, issuedToday: issued } };
+      }
+      await db.transaction(async (tx) => {
+        await tx.query("UPDATE identity.api_keys SET last_used_at = now() WHERE id = $1", [key.id]);
+        await tx.query("INSERT INTO identity.api_key_usage (key_id, day, issued) VALUES ($1, current_date, 1) ON CONFLICT (key_id, day) DO UPDATE SET issued = identity.api_key_usage.issued + 1", [key.id]);
+        await tx.query("INSERT INTO identity.api_key_events (id, key_id, action, detail) VALUES ($1,$2,'token_exchange',$3)", [newId("evt"), key.id, clientIp(req) ?? null]);
+      });
       const tokens = await auth.issueScoped(key.user_id, key.scopes ?? [], { ip: clientIp(req), userAgent: req.headers["user-agent"], requestId: req.id });
-      return { tokens, scopes: key.scopes };
+      return { tokens, scopes: key.scopes, quota: { perDay: key.quota_per_day, issuedToday: issued + 1 } };
     },
   });
 
@@ -583,6 +593,19 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
       if (!client || client.revoked_at || client.secret_hash !== sha256(input.clientSecret)) throw unauthorized("Invalid client credentials");
       const tokens = await auth.issueScoped(client.owner_user_id, client.scopes ?? [], { ip: clientIp(req), userAgent: req.headers["user-agent"], requestId: req.id });
       return { ...tokens, token_type: "Bearer", scope: (client.scopes ?? []).join(" ") };
+    },
+  });
+
+  app.get("/v1/developer/access-log", {
+    schema: { tags: ["developer"], summary: "API key access log" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      const rows = await db.query(
+        "SELECT e.id, e.action, e.detail, e.created_at, k.name AS key_name, k.prefix FROM identity.api_key_events e " +
+          "JOIN identity.api_keys k ON k.id = e.key_id WHERE k.user_id = $1 ORDER BY e.created_at DESC LIMIT 100",
+        [principal.userId],
+      );
+      return { events: rows };
     },
   });
 
