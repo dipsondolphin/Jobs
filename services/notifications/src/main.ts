@@ -472,6 +472,64 @@ async function main() {
         },
       });
 
+      app.get("/v1/admin/support/canned", {
+        schema: { tags: ["support"], summary: "Canned responses" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "users.read");
+          return { responses: await db.query("SELECT id, title, body, category FROM notifications.support_canned ORDER BY created_at DESC") };
+        },
+      });
+
+      app.post("/v1/admin/support/canned", {
+        schema: { tags: ["support"], summary: "Create a canned response" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "users.write");
+          const input = parse(z.object({ title: z.string().min(2).max(160), body: z.string().min(2).max(5000), category: z.string().max(40).optional() }), req.body);
+          const id = newId("can");
+          await db.query("INSERT INTO notifications.support_canned (id, title, body, category) VALUES ($1,$2,$3,$4)", [id, input.title, input.body, input.category ?? null]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.post("/v1/admin/support/tickets/:id/assign", {
+        schema: { tags: ["support"], summary: "Assign a ticket" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "users.write");
+          const input = parse(z.object({ agentId: z.string().min(2) }), req.body);
+          await db.query("UPDATE notifications.support_tickets SET assigned_to = $2, assigned_at = now(), updated_at = now() WHERE id = $1", [(req.params as any).id, input.agentId]);
+          return { assigned: true };
+        },
+      });
+
+      app.post("/v1/admin/support/tickets/:id/escalate", {
+        schema: { tags: ["support"], summary: "Escalate a ticket" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "users.write");
+          await db.query("UPDATE notifications.support_tickets SET escalated = true, escalated_at = now(), priority = 'urgent', updated_at = now() WHERE id = $1", [(req.params as any).id]);
+          return { escalated: true };
+        },
+      });
+
+      app.get("/v1/admin/support/analytics", {
+        schema: { tags: ["support"], summary: "Support analytics" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "users.read");
+          const rows = await db.query<any>(
+            "SELECT count(*)::int AS total, count(*) FILTER (WHERE status NOT IN ('resolved','closed'))::int AS open, " +
+              "count(*) FILTER (WHERE status NOT IN ('resolved','closed') AND (first_response_due < now() OR resolve_due < now()))::int AS overdue, " +
+              "count(*) FILTER (WHERE escalated)::int AS escalated, round(avg(satisfaction)::numeric, 2) AS csat " +
+              "FROM notifications.support_tickets",
+          );
+          return rows[0] ?? {};
+        },
+      });
+
       app.get("/v1/notifications", {
         schema: { tags: ["notifications"], summary: "My notifications" },
         handler: async (req) => {
