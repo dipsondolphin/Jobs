@@ -1,6 +1,6 @@
 # Automated audit run
 
-Executed: 2026-11-29T13:10:00.886Z
+Executed: 2026-11-29T13:19:16.174Z
 
 | ID | Severity | Check | Result | Detail |
 | --- | --- | --- | --- | --- |
@@ -56,7 +56,7 @@ Executed: 2026-11-29T13:10:00.886Z
 | A49 | low | security headers present | PASS | nosniff |
 | A50 | info | notification inbox works | PASS | 200 |
 | A55 | info | referral code issued | PASS | 200 |
-| A56 | high | referral attribution credits the referrer | PASS | {"code":"8TCNYE45","link":"http://localhost:3000/register?ref=8TCNYE45","invited":1,"signedUp":1,"completed":0,"points":10,"rules":{"signupPoints":10,"hirePoint |
+| A56 | high | referral attribution credits the referrer | PASS | {"code":"YJQTSQBN","link":"http://localhost:3000/register?ref=YJQTSQBN","invited":1,"signedUp":1,"completed":0,"points":10,"rules":{"signupPoints":10,"hirePoint |
 | A57 | high | self-referral is rejected at registration | PASS | 201 |
 | A58 | medium | salary submissions accepted | PASS | accepted 5 |
 | A59 | high | benchmark computes at or above the privacy threshold | PASS | {"suppressed":false,"sampleSize":5,"minimumSample":5,"currency":"NGN","period":"month","p25":725000,"median":750000,"p75":775000,"mean":750000,"min":700000,"max |
@@ -70,7 +70,7 @@ Executed: 2026-11-29T13:10:00.886Z
 | A67 | high | anonymous users cannot create saved searches | PASS | 401 |
 | A68 | high | non-administrators cannot read the settings catalogue | PASS | 403 |
 | A69 | medium | administrator reads the setting catalogue | PASS | 200 |
-| A70 | high | setting update is versioned | PASS | {"key":"jobs.default_expiry_days","version":9,"value":30} |
+| A70 | high | setting update is versioned | PASS | {"key":"jobs.default_expiry_days","version":11,"value":30} |
 | A71 | high | setting history records versions | PASS | 200 |
 | A72 | high | invalid setting values are rejected | PASS | 422 |
 | A73 | medium | administrator reads platform statistics | PASS | 200 |
@@ -85,12 +85,12 @@ Executed: 2026-11-29T13:10:00.886Z
 | A82 | high | referral analytics available to programme managers | PASS | 200 |
 | A83 | medium | campaigns can be created and listed | PASS | 201 |
 | A84 | high | reward redemption is requested and approved | PASS | 201/200 |
-| A85 | medium | currency conversion returns a disclosed rate | PASS | {"amount":1000000,"from":"NGN","to":"USD","converted":625,"rate":0.0006,"asOf":"2026-01-01","source" |
+| A85 | medium | currency conversion returns a disclosed rate | PASS | {"amount":1000000,"from":"NGN","to":"USD","converted":625,"rate":0.0006,"asOf":"2026-11-29","source" |
 | A86 | high | gross-to-net calculation returns net and rule version | PASS | 200 |
 | A87 | low | cost-of-living reference is available | PASS | 200 |
 | A88 | high | comparison suppresses thin samples | PASS | 200 |
 | A89 | medium | salary trends endpoint responds | PASS | 200 |
-| A90 | high | subscription creates a numbered open invoice | PASS | "INV-202611-FCV4A7" |
+| A90 | high | subscription creates a numbered open invoice | PASS | "INV-202611-6WHXC0" |
 | A91 | high | payment intent returns a checkout session | PASS | 201 |
 | A92 | critical | webhook with an invalid signature is rejected | PASS | 401 |
 | A93 | critical | signed webhook settles the payment | PASS | 202 |
@@ -98,7 +98,7 @@ Executed: 2026-11-29T13:10:00.886Z
 | A95 | high | settlement marks the invoice paid | PASS | paid |
 | A96 | high | refund records a credit note and ledger entry | PASS | 201 |
 | A97 | medium | ledger contains payment and refund entries | PASS | 200 |
-| A98 | high | reconciliation matches provider events to the ledger | PASS | {"provider":"mock","events":4,"ledgerEntries":6,"matched":4,"unmatched":[]} |
+| A98 | high | reconciliation matches provider events to the ledger | PASS | {"provider":"mock","events":6,"ledgerEntries":10,"matched":6,"unmatched":[]} |
 | A99 | high | manual bank transfer settles an invoice | PASS | 201 |
 | A100 | high | refunds above threshold require approval | PASS | 202 |
 | A101 | high | approved refund is executed | PASS | 200 |
@@ -106,6 +106,11 @@ Executed: 2026-11-29T13:10:00.886Z
 | A103 | high | bank statement matches the ledger | PASS | {"matched":1,"unmatched":0,"unmatchedTransactions":[]} |
 | A104 | high | subscription renewal raises the next invoice | PASS | 201 |
 | A105 | medium | commission statement is available | PASS | 200 |
+| A106 | high | verified employer benchmarks publish above threshold | PASS | {"suppressed":false,"employer":"BenchCo","sampleSize":10,"median":1000000,"currency":"NGN","period":"month","allVerified |
+| A107 | high | versioned jurisdiction tax pack is used | PASS | 200 |
+| A108 | medium | conversion uses stored FX rates | PASS | stored_fx_rates |
+| A109 | high | negotiation guidance derives from percentiles | PASS | 200 |
+| A110 | medium | data quality and freshness are reported | PASS | 200 |
 | A51 | high | search path returns 503 when the service is down | PASS | 503 |
 | A52 | critical | job detail keeps serving while search is down | PASS | 200 |
 | A53 | medium | status page reports a partial outage | PASS | partial_outage |

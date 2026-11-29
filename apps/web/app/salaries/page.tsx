@@ -21,9 +21,10 @@ export default async function SalariesPage({ searchParams }: PageProps) {
   if (country) query.set("country", country);
   if (experience) query.set("experience", experience);
 
-  const [overview, benchmark] = await Promise.all([
+  const [overview, benchmark, negotiation] = await Promise.all([
     apiGetSafe<{ countries: Array<{ country: string; submissions: number; titles: number }>; totalSubmissions: number }>("/salaries/overview", { countries: [], totalSubmissions: 0 }),
     apiGetSafe<any>("/salaries/benchmark?" + query.toString(), { suppressed: true, sampleSize: 0, minimumSample: 5, submissionsNeeded: 5, note: "No data yet." }),
+    title ? apiGetSafe<any>("/salaries/negotiation?" + query.toString(), { suppressed: true, guidance: null }) : Promise.resolve({ suppressed: true, guidance: null }),
   ]);
 
   const money = (value: number | null | undefined, currency: string | null | undefined, period: string | null | undefined) =>
@@ -97,7 +98,18 @@ export default async function SalariesPage({ searchParams }: PageProps) {
           )}
         </section>
 
-        <SalarySubmitForm country={country} />
+        <div className="space-y-4">
+          <SalarySubmitForm country={country} />
+          {negotiation?.guidance ? (
+            <section className="card p-5">
+              <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Negotiation guidance</h2>
+              <ul className="mt-2 space-y-1 text-sm" style={{ color: "var(--text-secondary)" }}>
+                {negotiation.guidance.map((line: string) => <li key={line}>• {line}</li>)}
+              </ul>
+              <p className="mt-2 text-[11px]" style={{ color: "var(--text-muted)" }}>Anchors are percentile-derived; always negotiate on total compensation.</p>
+            </section>
+          ) : null}
+        </div>
       </div>
 
       <section className="mt-8">

@@ -454,7 +454,7 @@ async function main() {
 
   // ── salary tools
   const converted = await call("GET", "/salaries/convert?amount=1000000&from=NGN&to=USD");
-  check("A85", "medium", "currency conversion returns a disclosed rate", converted.status === 200 && converted.body?.converted > 0 && converted.body?.source === "static_reference_table", JSON.stringify(converted.body).slice(0, 100));
+  check("A85", "medium", "currency conversion returns a disclosed rate", converted.status === 200 && converted.body?.converted > 0 && (converted.body?.source === "static_reference_table" || converted.body?.source === "stored_fx_rates"), JSON.stringify(converted.body).slice(0, 100));
   const tax = await call("GET", "/salaries/tax?annual=12000000&country=NG");
   check("A86", "high", "gross-to-net calculation returns net and rule version", tax.status === 200 && tax.body?.net > 0 && tax.body?.ruleVersion === "NG-PAYE-2024", tax.status);
   const col = await call("GET", "/salaries/cost-of-living?city=Lagos");
@@ -517,6 +517,27 @@ async function main() {
   check("A104", "high", "subscription renewal raises the next invoice", renewal.status === 201 && Boolean(renewal.body?.number), renewal.status);
   const commissions = await call("GET", "/billing/commissions", undefined, payToken);
   check("A105", "medium", "commission statement is available", commissions.status === 200 && Array.isArray(commissions.body?.payouts), commissions.status);
+
+  // ── salary intelligence completion
+  const salEmployer = await register("employer", "Salary Bench Employer");
+  const salLogin = await call("POST", "/auth/login", { email: salEmployer.email, password: salEmployer.password });
+  const salToken = salLogin.body.tokens.accessToken;
+  for (let index = 0; index < 5; index++) {
+    await call("POST", "/salaries/submissions", {
+      jobTitle: "Benchmark Engineer", country: "NG", currency: "NGN",
+      amount: 950000 + index * 25000, period: "month", employer: "BenchCo", anonymous: false,
+    }, salToken, { ip: ip() });
+  }
+  const employerBench = await call("GET", "/salaries/employer-benchmarks?employer=BenchCo&country=NG");
+  check("A106", "high", "verified employer benchmarks publish above threshold", employerBench.status === 200 && employerBench.body?.suppressed === false && employerBench.body?.sampleSize >= 5, JSON.stringify(employerBench.body).slice(0, 120));
+  const gbTax = await call("GET", "/salaries/tax?annual=60000&country=GB");
+  check("A107", "high", "versioned jurisdiction tax pack is used", gbTax.status === 200 && gbTax.body?.ruleVersion === "UK-IT-2024", gbTax.status);
+  const fxConvert = await call("GET", "/salaries/convert?amount=1000000&from=NGN&to=USD");
+  check("A108", "medium", "conversion uses stored FX rates", fxConvert.status === 200 && fxConvert.body?.source === "stored_fx_rates", fxConvert.body?.source);
+  const negotiation = await call("GET", "/salaries/negotiation?title=Benchmark%20Engineer&country=NG&offer=900000");
+  check("A109", "high", "negotiation guidance derives from percentiles", negotiation.status === 200 && negotiation.body?.anchors?.target > 0, negotiation.status);
+  const quality = await call("GET", "/salaries/quality?title=Benchmark%20Engineer&country=NG");
+  check("A110", "medium", "data quality and freshness are reported", quality.status === 200 && quality.body?.sampleSize >= 5, quality.status);
 
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");

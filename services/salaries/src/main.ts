@@ -31,6 +31,8 @@ const SubmissionInput = z.object({
   experienceLevel: z.enum(["entry", "junior", "mid", "senior", "lead", "principal", "executive"]).optional(),
   employmentType: z.string().max(40).optional(),
   companySize: z.string().max(20).optional(),
+  employer: z.string().max(160).optional(),
+  sourceUrl: z.string().url().max(400).optional(),
   anonymous: z.boolean().default(true),
 });
 
@@ -43,23 +45,83 @@ async function main() {
   const identityUrl = optionalEnv("IDENTITY_URL") ?? "http://127.0.0.1:4001";
   const busUrl = optionalEnv("BUS_URL") ?? "http://127.0.0.1:4011";
   const internalSecret = optionalEnv("EVENT_SIGNING_SECRET") ?? "dev-only-secret";
+  const fxCount = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM salaries.fx_rates");
+  if ((fxCount[0]?.n ?? 0) === 0) {
+    for (const [quote, rate] of [["NGN", 1600], ["GHS", 15], ["KES", 130], ["ZAR", 18], ["GBP", 0.79], ["EUR", 0.92]] as Array<[string, number]>) {
+      await upsertFx("USD", quote, rate, "seed");
+    }
+  }
+
   const verifier = createTokenVerifier({ issuer, jwksUrl: identityUrl + "/.well-known/jwks.json" });
   const publisher = startOutboxPublisher({ db, schema: SCHEMA, service: SCHEMA, busUrl, secret: internalSecret });
+
+  const FX_SEED: Array<[string, string, number]> = [["USD","NGN",1600],["USD","GHS",15],["USD","KES",130],["USD","ZAR",18],["USD","GBP",0.79],["USD","EUR",0.92]];
+
+  async function upsertFx(base: string, quote: string, rate: number, source = "manual") {
+    await db.query(
+      "INSERT INTO salaries.fx_rates (id, base, quote, rate, as_of, source) VALUES ($1,$2,$3,$4,current_date,$5) " +
+        "ON CONFLICT (base, quote, as_of) DO UPDATE SET rate = $4, source = $5",
+      [newId("fx"), base, quote, rate, source],
+    );
+  }
+
+  async function latestRates(): Promise<Record<string, number>> {
+    const rows = await db.query<any>("SELECT DISTINCT ON (base, quote) base, quote, rate FROM salaries.fx_rates ORDER BY base, quote, as_of DESC");
+    const rates: Record<string, number> = {};
+    for (const row of rows) rates[row.base + ":" + row.quote] = Number(row.rate);
+    return rates;
+  }
 
   async function insert(input: {
     userId: string | null; source: string; jobTitle: string; industry?: string | null; country: string;
     city?: string | null; currency: string; amount: number; period: string; experienceLevel?: string | null;
     employmentType?: string | null; companySize?: string | null; verified: boolean; anonymous: boolean;
+    employer?: string | null; verifiedBy?: string | null; sourceUrl?: string | null;
   }) {
     await db.query(
       "INSERT INTO salaries.submissions (id, user_id, source, job_title, normalized_title, industry, country, city, " +
-        "currency, amount, period, experience_level, employment_type, company_size, verified, anonymous) " +
-        "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)",
+        "currency, amount, period, experience_level, employment_type, company_size, verified, anonymous, employer, verified_by, verified_at, source_url) " +
+        "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18, CASE WHEN $15 THEN now() ELSE NULL END, $19)",
       [newId("sal"), input.userId, input.source, input.jobTitle, normalize(input.jobTitle),
        input.industry ?? null, input.country, input.city ?? null, input.currency, input.amount,
        input.period, input.experienceLevel ?? null, input.employmentType ?? null, input.companySize ?? null,
-       input.verified, input.anonymous],
+       input.verified, input.anonymous, input.employer ?? null, input.verifiedBy ?? null, input.sourceUrl ?? null],
     );
+  }
+
+  const TAX_PACKS: Record<string, any> = {
+    NG: {
+      version: "NG-PAYE-2024", effectiveFrom: "2024-01-01", currency: "NGN", pensionRate: 0.08,
+      bands: [ { upTo: 300000, rate: 0.07 }, { upTo: 600000, rate: 0.11 }, { upTo: 1100000, rate: 0.15 },
+               { upTo: 1600000, rate: 0.19 }, { upTo: 3200000, rate: 0.21 }, { upTo: Infinity, rate: 0.24 } ],
+    },
+    GB: {
+      version: "UK-IT-2024", effectiveFrom: "2024-04-06", currency: "GBP", pensionRate: 0.05, allowance: 12570,
+      bands: [ { upTo: 50270, rate: 0.20 }, { upTo: 125140, rate: 0.40 }, { upTo: Infinity, rate: 0.45 } ],
+    },
+    US: {
+      version: "US-FED-2024", effectiveFrom: "2024-01-01", currency: "USD", pensionRate: 0, allowance: 14600,
+      bands: [ { upTo: 11600, rate: 0.10 }, { upTo: 47150, rate: 0.12 }, { upTo: 100525, rate: 0.22 },
+               { upTo: 191950, rate: 0.24 }, { upTo: Infinity, rate: 0.32 } ],
+    },
+  };
+
+  function computeTax(country: string, annual: number, pensionOverride?: number) {
+    const pack = TAX_PACKS[country];
+    if (!pack) throw unprocessable("No tax rule pack for " + country + "; add a versioned pack before enabling this jurisdiction");
+    const pensionRate = pensionOverride !== undefined ? Math.min(Math.max(pensionOverride, 0), 20) / 100 : pack.pensionRate;
+    const pension = Math.round(annual * pensionRate);
+    const taxable = Math.max(0, annual - pension - (pack.allowance ?? 0));
+    let remaining = taxable; let previous = 0; let tax = 0; const breakdown: any[] = [];
+    for (const band of pack.bands) {
+      const slice = Math.max(0, Math.min(remaining, band.upTo - previous));
+      if (slice > 0) { const amount = Math.round(slice * band.rate); tax += amount; breakdown.push({ from: previous, to: band.upTo === Infinity ? null : band.upTo, rate: band.rate, taxable: slice, tax: amount }); }
+      remaining -= slice; previous = band.upTo;
+      if (remaining <= 0) break;
+    }
+    return { country, annual, pensionRate, pension, allowance: pack.allowance ?? 0, taxableIncome: taxable, tax, net: annual - pension - tax,
+      monthlyNet: Math.round((annual - pension - tax) / 12), breakdown, effectiveRate: annual ? Math.round((tax / annual) * 10000) / 10000 : 0,
+      ruleVersion: pack.version, effectiveFrom: pack.effectiveFrom, note: "Indicative estimate using simplified rules. Not tax advice." };
   }
 
   async function benchmark(filters: { title?: string; country?: string; currency?: string; experience?: string }) {
@@ -187,50 +249,61 @@ async function main() {
       });
 
       app.get("/v1/salaries/convert", {
-        schema: { tags: ["salaries"], summary: "Currency conversion with a disclosed static rate table", security: [] },
+        schema: { tags: ["salaries"], summary: "Currency conversion using stored FX rates", security: [] },
         handler: async (req) => {
           const q = req.query as { amount?: string; from?: string; to?: string };
           const amount = Number(q.amount);
           if (!Number.isFinite(amount) || amount <= 0) throw unprocessable("amount must be a positive number");
           const from = String(q.from ?? "NGN").toUpperCase();
           const to = String(q.to ?? "USD").toUpperCase();
-          const RATES: Record<string, number> = { USD: 1, NGN: 1600, GHS: 15, KES: 130, ZAR: 18, GBP: 0.79, EUR: 0.92 };
-          if (!RATES[from] || !RATES[to]) throw unprocessable("Unsupported currency pair");
-          const rate = RATES[to] / RATES[from];
-          return { amount, from, to, converted: Math.round(amount * rate * 100) / 100, rate: Math.round(rate * 10000) / 10000, asOf: "2026-01-01", source: "static_reference_table", note: "Reference rates only; a live FX provider is required before financial use." };
+          const rates = await latestRates();
+          const staticRates: Record<string, number> = { USD: 1, NGN: 1600, GHS: 15, KES: 130, ZAR: 18, GBP: 0.79, EUR: 0.92 };
+          const usdTo = (currency: string) => rates["USD:" + currency] ?? (currency === "USD" ? 1 : undefined) ?? staticRates[currency];
+          const usdFrom = (currency: string) => rates["USD:" + currency] ?? (currency === "USD" ? 1 : undefined) ?? staticRates[currency];
+          const toUsd = usdFrom(from); const fromUsd = usdTo(to);
+          if (!toUsd || !fromUsd) throw unprocessable("Unsupported currency pair");
+          const rate = fromUsd / toUsd;
+          return { amount, from, to, converted: Math.round(amount * rate * 100) / 100, rate: Math.round(rate * 10000) / 10000,
+            asOf: new Date().toISOString().slice(0, 10), source: Object.keys(rates).length ? "stored_fx_rates" : "static_reference_table",
+            note: "Rates are stored with an effective date; a live provider feed can update them without code changes." };
+        },
+      });
+
+      app.get("/v1/salaries/fx", {
+        schema: { tags: ["salaries"], summary: "Current FX rate table", security: [] },
+        handler: async () => ({ rates: await latestRates(), base: "USD" }),
+      });
+
+      app.post("/v1/salaries/fx", {
+        schema: { tags: ["salaries"], summary: "Override an FX rate (administrator)" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "admin.config");
+          const input = parse(z.object({ base: z.string().length(3), quote: z.string().length(3), rate: z.number().positive() }), req.body);
+          await upsertFx(input.base.toUpperCase(), input.quote.toUpperCase(), input.rate, "manual_override");
+          reply.code(201);
+          return { base: input.base.toUpperCase(), quote: input.quote.toUpperCase(), rate: input.rate };
         },
       });
 
       app.get("/v1/salaries/tax", {
-        schema: { tags: ["salaries"], summary: "Indicative gross-to-net calculation (Nigeria PAYE)", security: [] },
+        schema: { tags: ["salaries"], summary: "Gross-to-net calculation using versioned jurisdiction packs", security: [] },
         handler: async (req) => {
           const q = req.query as { annual?: string; country?: string; pensionRate?: string };
           const annual = Number(q.annual);
           if (!Number.isFinite(annual) || annual < 0 || annual > 1_000_000_000) throw unprocessable("annual must be a non-negative number");
           const country = String(q.country ?? "NG").toUpperCase();
-          if (country !== "NG") throw unprocessable("Only the Nigerian PAYE rules are configured; other jurisdictions need their own versioned rule pack");
-          const pensionRate = Math.min(Math.max(Number(q.pensionRate ?? 8), 0), 20) / 100;
-          const pension = Math.round(annual * pensionRate);
-          const taxable = Math.max(0, annual - pension);
-          const bands = [
-            { upTo: 300000, rate: 0.07 }, { upTo: 600000, rate: 0.11 }, { upTo: 1100000, rate: 0.15 },
-            { upTo: 1600000, rate: 0.19 }, { upTo: 3200000, rate: 0.21 }, { upTo: Infinity, rate: 0.24 },
-          ];
-          let remaining = taxable; let previous = 0; let tax = 0; const breakdown: any[] = [];
-          for (const band of bands) {
-            const slice = Math.max(0, Math.min(remaining, band.upTo - previous));
-            if (slice > 0) { const amount = Math.round(slice * band.rate); tax += amount; breakdown.push({ from: previous, to: band.upTo === Infinity ? null : band.upTo, rate: band.rate, taxable: slice, tax: amount }); }
-            remaining -= slice; previous = band.upTo;
-            if (remaining <= 0) break;
-          }
-          return {
-            country, annual, pensionRate, pension, taxableIncome: taxable, tax, net: annual - pension - tax,
-            monthlyNet: Math.round((annual - pension - tax) / 12), breakdown,
-            effectiveRate: annual ? Math.round((tax / annual) * 10000) / 10000 : 0,
-            ruleVersion: "NG-PAYE-2024", effectiveFrom: "2024-01-01",
-            note: "Indicative estimate using simplified consolidated relief assumptions. Not tax advice.",
-          };
+          const pensionOverride = q.pensionRate !== undefined ? Number(q.pensionRate) : undefined;
+          return computeTax(country, annual, pensionOverride);
         },
+      });
+
+      app.get("/v1/salaries/tax-packs", {
+        schema: { tags: ["salaries"], summary: "Available tax rule packs", security: [] },
+        handler: async () => ({
+          packs: Object.entries(TAX_PACKS).map(([country, pack]: any) => ({ country, version: pack.version, effectiveFrom: pack.effectiveFrom, currency: pack.currency })),
+          note: "Each pack is versioned; effective dates are shown to callers.",
+        }),
       });
 
       app.get("/v1/salaries/compare", {
@@ -261,6 +334,81 @@ async function main() {
         },
       });
 
+      app.get("/v1/salaries/employer-benchmarks", {
+        schema: { tags: ["salaries"], summary: "Verified employer compensation benchmarks", security: [] },
+        handler: async (req) => {
+          const q = req.query as { employer?: string; country?: string };
+          if (!q.employer) throw unprocessable("employer is required");
+          const rows = await db.query<any>(
+            "SELECT count(*)::int AS n, round(percentile_cont(0.5) WITHIN GROUP (ORDER BY amount))::int AS median, " +
+              "mode() WITHIN GROUP (ORDER BY currency) AS currency, mode() WITHIN GROUP (ORDER BY period) AS period, " +
+              "bool_and(verified) AS all_verified FROM salaries.submissions " +
+              "WHERE employer ILIKE '%' || $1 || '%' AND ($2::text IS NULL OR country = $2) AND amount > 0",
+            [q.employer, q.country?.toUpperCase() ?? null],
+          );
+          const row = rows[0] ?? {}; const n = row.n ?? 0;
+          if (n < MIN_SAMPLE) return { suppressed: true, sampleSize: n, minimumSample: MIN_SAMPLE, note: "Insufficient verified submissions for this employer." };
+          return { suppressed: false, employer: q.employer, sampleSize: n, median: row.median, currency: row.currency, period: row.period, allVerified: row.all_verified };
+        },
+      });
+
+      app.get("/v1/salaries/quality", {
+        schema: { tags: ["salaries"], summary: "Data quality and freshness indicators", security: [] },
+        handler: async (req) => {
+          const q = req.query as { title?: string; country?: string };
+          const params: unknown[] = []; let clause = "1=1";
+          if (q.title) { params.push("%" + normalize(q.title) + "%"); clause += " AND normalized_title LIKE $" + params.length; }
+          if (q.country) { params.push(q.country.toUpperCase()); clause += " AND country = $" + params.length; }
+          const rows = await db.query<any>(
+            "SELECT count(*)::int AS n, count(*) FILTER (WHERE verified)::int AS verified, " +
+              "max(created_at) AS last_updated, count(*) FILTER (WHERE source = 'job_posting')::int AS from_postings " +
+              "FROM salaries.submissions WHERE " + clause, params,
+          );
+          const row = rows[0] ?? {};
+          return { sampleSize: row.n ?? 0, verifiedShare: row.n ? Math.round(((row.verified ?? 0) / row.n) * 100) / 100 : 0,
+            lastUpdated: row.last_updated, fromJobPostings: row.from_postings ?? 0,
+            freshnessDays: row.last_updated ? Math.floor((Date.now() - new Date(row.last_updated).getTime()) / 86400000) : null };
+        },
+      });
+
+      app.get("/v1/salaries/negotiation", {
+        schema: { tags: ["salaries"], summary: "Negotiation guidance derived from the benchmark", security: [] },
+        handler: async (req) => {
+          const q = req.query as { title?: string; country?: string; offer?: string };
+          const bm: any = await benchmark({ title: q.title, country: q.country?.toUpperCase() });
+          if (bm.suppressed) return { ...bm, guidance: null };
+          const offer = q.offer ? Number(q.offer) : null;
+          const anchors = { target: bm.p75, walkAway: bm.p25, market: bm.median };
+          const guidance = [
+            "Anchor on the 75th percentile (" + bm.p75 + " " + bm.currency + ") with evidence of scope and outcomes.",
+            "The median for this market is " + bm.median + "; the 25th percentile is " + bm.p25 + ".",
+            offer && offer < bm.p25 ? "The current offer is below the market floor; ask for the 25th–50th percentile band." : "Use total compensation (bonus, equity, pension) when base salary is capped.",
+          ];
+          return { ...bm, offer, anchors, guidance };
+        },
+      });
+
+      app.get("/v1/salaries/export", {
+        schema: { tags: ["salaries"], summary: "Premium CSV export for authorised users" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "analytics.read");
+          const q = req.query as { title?: string; country?: string };
+          const params: unknown[] = []; let clause = "1=1";
+          if (q.title) { params.push("%" + normalize(q.title) + "%"); clause += " AND normalized_title LIKE $" + params.length; }
+          if (q.country) { params.push(q.country.toUpperCase()); clause += " AND country = $" + params.length; }
+          const rows = await db.query<any>(
+            "SELECT job_title, employer, country, city, currency, amount, period, experience_level, verified, created_at " +
+              "FROM salaries.submissions WHERE " + clause + " ORDER BY created_at DESC LIMIT 5000", params,
+          );
+          if (rows.length < MIN_SAMPLE) throw unprocessable("Not enough submissions to export a benchmark dataset");
+          const header = "job_title,employer,country,city,currency,amount,period,experience_level,verified,created_at";
+          const csv = [header, ...rows.map((row) => [row.job_title, row.employer ?? "", row.country, row.city ?? "", row.currency, row.amount, row.period, row.experience_level ?? "", row.verified, new Date(row.created_at).toISOString()].map((value) => '"' + String(value).replace(/"/g, '""') + '"').join(","))].join("\n");
+          reply.header("content-type", "text/csv; charset=utf-8").header("content-disposition", 'attachment; filename="salary-benchmarks.csv"');
+          return reply.send(csv);
+        },
+      });
+
       app.post("/v1/salaries/submissions", {
         schema: { tags: ["salaries"], summary: "Submit a salary (anonymous by default)" },
         config: { rateLimit: { max: 5, timeWindow: "1 hour" } },
@@ -272,7 +420,9 @@ async function main() {
             country: input.country.toUpperCase(), city: input.city ?? null, currency: input.currency.toUpperCase(),
             amount: input.amount, period: input.period, experienceLevel: input.experienceLevel ?? null,
             employmentType: input.employmentType ?? null, companySize: input.companySize ?? null,
-            verified: false, anonymous: input.anonymous,
+            verified: ["employer_owner", "employer_admin", "recruiter"].some((role) => principal.roles.includes(role)) && Boolean(input.employer),
+            verifiedBy: ["employer_owner", "employer_admin", "recruiter"].some((role) => principal.roles.includes(role)) ? principal.userId : null,
+            anonymous: input.anonymous, employer: input.employer ?? null, sourceUrl: input.sourceUrl ?? null,
           });
           await audit(db, SCHEMA, {
             actorId: principal.userId, action: "salary.submitted", resourceType: "salary",

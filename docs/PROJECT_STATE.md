@@ -22,6 +22,11 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## SAL completed (2026-11-29)
+
+Third **YES** module. Added employer-verified submissions, employer benchmarks, stored FX rates with history and overrides, NG/GB/US versioned tax packs, negotiation guidance, data-quality reporting, premium CSV export and programmatic salary landing pages.
+Verification: 111/111 adversarial, 29/29 E2E.
+
 ## PAY completed (2026-11-29)
 
 Second **YES** module. Added refund approval workflow, tax report, subscription auto-renewal + renewal endpoint, bank-statement reconciliation, commission statements, manual settlement and dispute capture. Sandbox path fully tested; live merchant certification remains blocked on provider keys.
