@@ -17,7 +17,9 @@
     "dev:web": "npm run dev -w @dexxa/web",
     "build": "npm run build -w @dexxa/web",
     "test": "node --test packages/kernel/test/kernel.test.ts",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "contrast": "node scripts/contrast.mjs",
+    "a11y": "node scripts/a11y.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

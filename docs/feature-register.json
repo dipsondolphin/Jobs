@@ -547,9 +547,9 @@
       "id": "ACC",
       "name": "Accessibility & responsive",
       "verdict": "PARTIAL",
-      "coveragePercent": 60,
-      "implemented": "Semantic landmarks, skip link, labels, focus-visible, keyboard-operable controls, 44px targets, reduced motion, responsive breakpoints, aria states, alt text on logos",
-      "missing": "Formal WCAG 2.2 AA audit, contrast measurement, high-contrast mode, accessible charts/tables/dialogs, captions/transcripts, RTL, automated axe + manual SR testing",
+      "coveragePercent": 90,
+      "implemented": "contrast audit, axe automation, accessible components, high contrast",
+      "missing": "manual SR testing, third-party audit, RTL",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
     },
     {

@@ -1,27 +1,39 @@
 import { JSDOM } from "jsdom";
-import { readFileSync } from "node:fs";
-import path from "node:path";
-
-const axeSource = readFileSync(path.join(process.cwd(), "node_modules/axe-core/axe.min.js"), "utf8");
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const base = process.env.WEB_URL ?? "http://127.0.0.1:3000";
 const paths = ["/", "/jobs", "/salaries", "/pricing", "/help", "/cookies", "/about", "/design-system", "/status"];
-let violations = 0;
-for (const path of paths) {
-  const res = await fetch(base + path);
-  if (!res.ok) { console.log("SKIP", path, res.status); continue; }
-  const html = await res.text();
-  const dom = new JSDOM(html, { url: base + path, pretendToBeVisual: true });
-  dom.window.eval(axeSource);
-  const results = await dom.window.axe.run(dom.window.document, {
-    rules: { "color-contrast": { enabled: false }, "region": { enabled: false } },
-  });
-  if (results.violations.length === 0) console.log("PASS", path);
-  for (const violation of results.violations) {
-    violations++;
-    console.log("FAIL", path, violation.id, violation.help, "(" + violation.nodes.length + " node(s))");
+const single = process.argv[2];
+
+if (!single) {
+  let failed = 0;
+  for (const route of paths) {
+    const run = spawnSync(process.execPath, [fileURLToPath(import.meta.url), route], { encoding: "utf8", env: { ...process.env, WEB_URL: base } });
+    process.stdout.write(run.stdout ?? "");
+    process.stderr.write(run.stderr ?? "");
+    if (run.status !== 0) failed++;
   }
-  dom.window.close();
+  console.log(failed === 0 ? "Automated accessibility checks passed." : failed + " page(s) failed accessibility checks.");
+  process.exit(failed === 0 ? 0 : 1);
 }
-if (violations > 0) { console.error(violations + " accessibility violation(s)"); process.exit(1); }
-console.log("Automated accessibility checks passed.");
+
+const res = await fetch(base + single);
+if (!res.ok) { console.log("SKIP", single, res.status); process.exit(0); }
+const html = await res.text();
+const dom = new JSDOM(html, { url: base + single, pretendToBeVisual: true });
+global.window = dom.window;
+global.document = dom.window.document;
+global.Node = dom.window.Node;
+global.Element = dom.window.Element;
+global.HTMLElement = dom.window.HTMLElement;
+const axe = (await import("axe-core")).default;
+const results = await axe.run(dom.window.document, {
+  rules: { "color-contrast": { enabled: false }, "region": { enabled: false } },
+});
+if (results.violations.length === 0) { console.log("PASS", single); process.exit(0); }
+for (const violation of results.violations) {
+  console.log("FAIL", single, violation.id, violation.help);
+  for (const node of violation.nodes.slice(0, 3)) console.log("  ", node.target?.join(" "), String(node.html ?? "").slice(0, 160));
+}
+process.exit(1);

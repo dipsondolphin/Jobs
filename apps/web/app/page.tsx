@@ -34,11 +34,11 @@ export default async function HomePage() {
             <div className="mt-6">
               <SearchBar large />
             </div>
-            <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-3 text-xs" style={{ color: "var(--text-muted)" }}>
+            <div className="mt-6 flex flex-wrap gap-x-8 gap-y-3 text-xs" style={{ color: "var(--text-muted)" }}>
               <div className="flex items-center gap-1.5"><Briefcase size={14} />{search.total} live vacancies</div>
               <div className="flex items-center gap-1.5"><BadgeCheck size={14} />Verification-first employers</div>
               <div className="flex items-center gap-1.5"><ShieldCheck size={14} />No fees to apply, ever</div>
-            </dl>
+            </div>
           </div>
           <div className="relative hidden lg:block" aria-hidden>
             <div className="relative overflow-hidden rounded-2xl p-6" style={{ background: "linear-gradient(135deg, #ede9fe 0%, #f5f3ff 45%, #e0f2fe 100%)", boxShadow: "var(--shadow-lg)" }}>
