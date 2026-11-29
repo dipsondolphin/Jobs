@@ -22,6 +22,13 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## Deployment verified (2026-11-29)
+
+- Ubuntu 24.04.5 LTS at 192.168.100.81, 4 vCPU / 3.8 GB RAM / 24 GB disk.
+- 14 containers running; gateway `operational`; **29/29 remote smoke checks**, 11/11 web routes.
+- Referral attribution and salary benchmarks verified remotely.
+- Bugs found and fixed during deploy: compose service gaps, missing web public assets, hardcoded bus subscriber URLs, non-configurable auth rate limits.
+
 ## Delivered after the audit (2026-11-29)
 
 - Web session refresh middleware + refresh-on-401 in the action proxy; logout control; real applied-state.

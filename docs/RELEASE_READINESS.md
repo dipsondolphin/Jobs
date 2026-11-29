@@ -16,7 +16,7 @@
 | 10 | Database migrations | Applied and checksum-verified locally; no production execution |
 | 11 | Backup restoration | **Not tested** — no backup exists |
 | 12 | External integrations | **None live.** All mocks/adapters |
-| 13 | Production deployment readiness | **No.** No staging/prod, no TLS/edge, no observability stack |
+| 13 | Production deployment readiness | **Partial.** Test deployment verified on Ubuntu 24.04 (14 containers, 29/29 smoke, 11/11 web routes). Still missing TLS/Cloudflare, backups, monitoring and a load test |
 | 14 | Outstanding commercial/regulatory | Payment contracts, provider approvals, dataset licences, legal review, NDPA/GDPR registration |
 | 15 | Scaling thresholds | Documented only; no measurements |
 

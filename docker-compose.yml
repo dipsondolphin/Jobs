@@ -25,6 +25,7 @@ x-service: &service
     BUS_URL: http://bus:4011
     REFERRALS_URL: http://referrals:4012
     SALARIES_URL: http://salaries:4013
+    PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://192.168.100.81:3000}
     CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://192.168.100.81:3000}
     TRUST_FORWARDED_HEADERS: "false"
   depends_on:

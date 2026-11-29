@@ -96,6 +96,34 @@ before the platform is declared production-ready (Sprint 41).
 5. Roll back the image tag if the fault is in code; otherwise fix forward.
 6. Write the post-incident record into `docs/DECISION_LOG.md` if it changes architecture.
 
+## 8b. Verified deployment record — 2026-11-29
+
+Target: Ubuntu 24.04.5 LTS, 4 vCPU, 3.8 GB RAM, 24 GB SSD (host `jobs` at 192.168.100.81).
+Method: SSH key access, git pull, `docker compose build`, `docker compose up -d`.
+
+| Check | Result |
+| --- | --- |
+| Docker / Compose | 29.10.1 / v5.8.1, present on host |
+| Backend images | 14 built |
+| Web image | built after adding `public/` assets |
+| Containers | postgres + 12 services + gateway + web running |
+| Gateway health | `operational`, all services up |
+| End-to-end smoke (remote) | **29/29 pass** |
+| Web routes (remote) | 11/11 return 200 |
+| Referral attribution (remote) | signup credited, 10 points |
+| Salary benchmark (remote) | n=5, median computed, suppression logic active |
+| Memory in use | ~1.9 GB of 3.8 GB (~50%) |
+| Disk after builds | 11 GB of 24 GB used |
+
+Findings fixed during the deployment:
+1. Compose lacked referrals/salaries services and gateway URLs — added.
+2. Web image failed because `apps/web/public` was absent — added favicon assets.
+3. Bus subscriber URLs were hardcoded to `127.0.0.1`, breaking Docker DNS — now resolved from environment.
+4. Auth rate limits blocked legitimate high-volume testing from one IP — limits are now configurable (`LOGIN_RATE_LIMIT_MAX`, `REGISTER_RATE_LIMIT_MAX`).
+
+Not yet done on this host: TLS/Cloudflare, PgBouncer, off-host backups, monitoring stack, load test.
+The host disk (24 GB) is below the 200 GB reference specification; image builds consume ~4 GB.
+
 ## 9. Environment matrix
 
 | Variable | Required in production | Notes |
