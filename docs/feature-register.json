@@ -295,7 +295,7 @@
       "id": "EVT",
       "name": "Career fairs & events",
       "verdict": "NO",
-      "coveragePercent": 60,
+      "coveragePercent": 70,
       "implemented": "None",
       "missing": "All of it: creation, virtual/hybrid, registration, tickets, booths, sponsors, agenda, check-in, appointments, feedback, reporting, recordings",
       "unlistedRequirements": "NO"

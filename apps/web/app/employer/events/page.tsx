@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { apiGetSafe } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { EventForm } from "@/components/employer/EventForm";
+import { EventProgramme } from "@/components/employer/EventProgramme";
 
 export const metadata: Metadata = { title: "Events", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ export default async function EmployerEventsPage() {
       <EventForm />
       <section className="card mt-5 p-5">
         <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Published events</h2>
-        <ul className="mt-2 space-y-1 text-sm" style={{ color: "var(--text-secondary)" }}>{data.events.map((event) => <li key={event.id}>{event.title} · {new Date(event.starts_at).toLocaleDateString("en-GB")} · {event.status}</li>)}</ul>
+        <ul className="mt-2 space-y-1 text-sm" style={{ color: "var(--text-secondary)" }}>{data.events.map((event) => <li key={event.id}><div>{event.title} · {new Date(event.starts_at).toLocaleDateString("en-GB")} · {event.status}</div><EventProgramme eventId={event.id} /></li>)}</ul>
       </section>
     </div>
   );
