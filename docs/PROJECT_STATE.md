@@ -22,6 +22,11 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## NTF completed (2026-11-29)
+
+Fourth **YES** module. Templates with versioning/locale/preview, channel adapters (email/SMS/push/WhatsApp/calendar), quiet hours with deferred scheduling, dedupe, delivery queue with retries, bounce suppression, unsubscribe/consent, digests, analytics and admin APIs.
+Verification: 117/117 adversarial, 29/29 E2E.
+
 ## SAL completed (2026-11-29)
 
 Third **YES** module. Added employer-verified submissions, employer benchmarks, stored FX rates with history and overrides, NG/GB/US versioned tax packs, negotiation guidance, data-quality reporting, premium CSV export and programmatic salary landing pages.

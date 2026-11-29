@@ -539,6 +539,37 @@ async function main() {
   const quality = await call("GET", "/salaries/quality?title=Benchmark%20Engineer&country=NG");
   check("A110", "medium", "data quality and freshness are reported", quality.status === 200 && quality.body?.sampleSize >= 5, quality.status);
 
+  // ── notifications completion
+  const ntfUser = await register("candidate", "Notification User");
+  const ntfLogin = await call("POST", "/auth/login", { email: ntfUser.email, password: ntfUser.password });
+  const ntfToken = ntfLogin.body.tokens.accessToken;
+  const ntfPrefs = await call("PUT", "/notifications/preferences", {
+    email: true, inApp: true, sms: true, push: true, whatsapp: false,
+    digestFrequency: "daily", marketingConsent: false, quietHoursStart: "23:30", quietHoursEnd: "06:00",
+  }, ntfToken);
+  const ntfPrefsRead = await call("GET", "/notifications/preferences", undefined, ntfToken);
+  check("A111", "medium", "notification preferences store channels and quiet hours", ntfPrefs.status === 200 && ntfPrefsRead.body?.preferences?.quiet_hours_start === "23:30", JSON.stringify(ntfPrefsRead.body?.preferences ?? {}).slice(0, 120));
+  let ntfDeliveries = await call("GET", "/notifications/deliveries", undefined, ntfToken);
+  for (let attempt = 0; attempt < 10 && (ntfDeliveries.body?.deliveries?.length ?? 0) === 0; attempt++) {
+    await sleep(800);
+    ntfDeliveries = await call("GET", "/notifications/deliveries", undefined, ntfToken);
+  }
+  check("A112", "high", "notifications create per-channel delivery records", ntfDeliveries.status === 200 && ntfDeliveries.body?.deliveries?.some((delivery) => delivery.channel === "in_app" && delivery.status === "sent"), JSON.stringify(ntfDeliveries.body).slice(0, 120));
+  execGrant(process.execPath, ["scripts/grant-role.mjs", ntfUser.email, "super_admin"], { encoding: "utf8" });
+  const ntfAdminLogin = await call("POST", "/auth/login", { email: ntfUser.email, password: ntfUser.password });
+  const ntfAdminToken = ntfAdminLogin.body.tokens.accessToken;
+  const templates = await call("GET", "/admin/notification-templates", undefined, ntfAdminToken);
+  check("A113", "high", "notification templates are stored and listed", templates.status === 200 && (templates.body?.templates?.length ?? 0) >= 8, templates.body?.templates?.length);
+  const templatePreview = await call("POST", "/admin/notification-templates/preview", {
+    key: "welcome", locale: "en", channel: "email", variables: { fullName: "Ada" },
+  }, ntfAdminToken);
+  check("A114", "medium", "template preview substitutes variables", templatePreview.status === 200 && String(templatePreview.body?.preview?.subject).includes("Welcome"), templatePreview.status);
+  const bounce = await call("POST", "/admin/notifications/bounce", { address: "audit-bounce-" + stamp + "@example.com", reason: "hard_bounce" }, ntfAdminToken);
+  const suppressions = await call("GET", "/admin/notifications/suppressions", undefined, ntfAdminToken);
+  check("A115", "high", "bounces create suppressions", bounce.status === 201 && (suppressions.body?.suppressions?.length ?? 0) >= 1, bounce.status);
+  const ntfAnalytics = await call("GET", "/admin/notifications/analytics", undefined, ntfAdminToken);
+  check("A116", "medium", "delivery analytics are exposed", ntfAnalytics.status === 200 && typeof ntfAnalytics.body?.totals?.notifications === "number", ntfAnalytics.status);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

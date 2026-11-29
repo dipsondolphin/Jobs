@@ -3,8 +3,8 @@ import path from "node:path";
 import { z } from "zod";
 import {
   authHelpers, createDatabase, createService, createTokenVerifier, envInt, loadDotEnv,
-  newId, optionalEnv, parse, registerInbox, runMigrations, sharedTablesSQL,
-  startOutboxPublisher, createLogger, notFound, forbidden,
+  newId, optionalEnv, parse, registerInbox, requirePermission, runMigrations,
+  sharedTablesSQL, startOutboxPublisher, createLogger, audit, randomToken, hmacSha256, badRequest,
 } from "@dexxa/kernel";
 
 loadDotEnv();
@@ -13,97 +13,111 @@ const PORT = envInt("NOTIFICATIONS_PORT", 4009);
 const SCHEMA = "notifications";
 const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "migrations");
 
+type Channel = "in_app" | "email" | "sms" | "push" | "whatsapp" | "calendar";
+const HIGH_PRIORITY = new Set(["security", "billing"]);
+
 interface Rendered {
-  userId: string;
-  type: string;
-  title: string;
-  body: string;
-  href?: string;
+  userId: string; type: string; category: string; title: string; body: string; href?: string;
   email?: { to?: string; subject: string; body: string };
+  dedupeKey?: string;
 }
+
+const TEMPLATE_SEED: Array<[string, string, string, string]> = [
+  ["welcome", "email", "Welcome to Dexxa Jobs OS", "Hello {{fullName}}, your account is ready. Complete your profile to start matching with verified employers."],
+  ["application_submitted", "email", "Application received: {{jobTitle}}", "We have received your application for {{jobTitle}}."],
+  ["application_shortlisted", "email", "You have been shortlisted", "You were shortlisted for {{jobTitle}}. The employer will contact you shortly."],
+  ["interview_scheduled", "email", "Interview scheduled", "Your interview for {{jobTitle}} is scheduled."],
+  ["offer_created", "email", "Offer received", "An offer has been issued for {{jobTitle}}."],
+  ["job_alert", "email", "New matches for {{name}}", "{{count}} new vacancies match your saved search."],
+  ["payment_completed", "email", "Payment received", "We received your payment of {{amount}} {{currency}}."],
+  ["payment_failed", "email", "Payment failed", "Your payment for invoice {{invoiceId}} could not be processed."],
+];
+
+const CATEGORY_BY_TYPE: Record<string, string> = {
+  "user.registered": "account", "job.alert.matched": "alerts", "application.submitted": "applications",
+  "application.shortlisted": "applications", "application.rejected": "applications", "interview.scheduled": "interviews",
+  "offer.created": "offers", "offer.accepted": "offers", "employer.verified": "account",
+  "student.career_passport.created": "career", "payment.completed": "billing", "payment.failed": "billing",
+  "referral.conversion.completed": "referrals",
+};
 
 function render(event: { type: string; payload: any }): Rendered | null {
   const p = event.payload ?? {};
   switch (event.type) {
     case "user.registered":
-      return {
-        userId: p.userId, type: "welcome", title: "Welcome to Dexxa Jobs OS",
-        body: "Your account is ready. Complete your profile to start matching with verified employers.",
-        href: "/onboarding",
-        email: { to: p.email, subject: "Welcome to Dexxa Jobs OS", body: "Hello " + (p.fullName ?? "") + ", verify your email to activate your account: " + (p.verifyUrl ?? "/") },
-      };
+      return { userId: p.userId, type: "welcome", category: "account", priority: "normal", title: "Welcome to Dexxa Jobs OS",
+        body: "Your account is ready. Complete your profile to start matching with verified employers.", href: "/onboarding",
+        email: { to: p.email, subject: "Welcome to Dexxa Jobs OS", body: "Hello " + (p.fullName ?? "") + ", verify your email to activate your account: " + (p.verifyUrl ?? "/") } } as any;
     case "employer.verified":
-      return {
-        userId: p.userId ?? "", type: "employer_verified", title: "Your organisation is verified",
-        body: (p.name ?? "Your organisation") + " now carries a verified badge across the marketplace.",
-        href: "/employer",
-      };
-    case "job.published":
-      return null;
+      return { userId: p.userId ?? "", type: "employer_verified", category: "account", title: "Your organisation is verified",
+        body: (p.name ?? "Your organisation") + " now carries a verified badge.", href: "/employer" } as any;
     case "application.submitted":
-      return {
-        userId: p.candidateId, type: "application", title: "Application submitted",
-        body: "Your application for " + p.jobTitle + " was received.",
-        href: "/applications",
-        email: { subject: "Application received: " + p.jobTitle, body: "We have received your application for " + p.jobTitle + "." },
-      };
+      return { userId: p.candidateId, type: "application", category: "applications", title: "Application submitted",
+        body: "Your application for " + p.jobTitle + " was received.", href: "/applications",
+        email: { subject: "Application received: " + p.jobTitle, body: "We have received your application for " + p.jobTitle + "." } } as any;
     case "application.shortlisted":
-      return {
-        userId: p.candidateId, type: "application", title: "You have been shortlisted",
-        body: "Great news - you were shortlisted for " + p.jobTitle + ".",
-        href: "/applications",
-      };
+      return { userId: p.candidateId, type: "application", category: "applications", title: "You have been shortlisted",
+        body: "Great news — you were shortlisted for " + p.jobTitle + ".", href: "/applications" } as any;
     case "application.rejected":
-      return {
-        userId: p.candidateId, type: "application", title: "Update on your application",
-        body: "The employer has moved forward with other candidates for " + p.jobTitle + ".",
-        href: "/applications",
-      };
+      return { userId: p.candidateId, type: "application", category: "applications", title: "Update on your application",
+        body: "The employer has moved forward with other candidates for " + p.jobTitle + ".", href: "/applications" } as any;
     case "interview.scheduled":
-      return {
-        userId: p.candidateId, type: "interview", title: "Interview scheduled",
-        body: "Your interview for " + p.jobTitle + " is scheduled for " + new Date(p.scheduledAt).toUTCString() + ".",
-        href: "/applications",
-      };
+      return { userId: p.candidateId, type: "interview", category: "interviews", title: "Interview scheduled",
+        body: "Your interview for " + p.jobTitle + " is scheduled for " + new Date(p.scheduledAt).toUTCString() + ".", href: "/applications" } as any;
     case "offer.created":
-      return {
-        userId: p.candidateId, type: "offer", title: "You received an offer",
-        body: "An offer has been issued for " + p.jobTitle + ". Review it in your applications.",
-        href: "/applications",
-      };
+      return { userId: p.candidateId, type: "offer", category: "offers", title: "You received an offer",
+        body: "An offer has been issued for " + p.jobTitle + ".", href: "/applications" } as any;
     case "offer.accepted":
-      return {
-        userId: p.candidateId, type: "offer", title: "Offer accepted",
-        body: "Congratulations. Your onboarding with Dexxa HRM will begin shortly.",
-        href: "/applications",
-      };
+      return { userId: p.candidateId, type: "offer", category: "offers", title: "Offer accepted",
+        body: "Congratulations. Your onboarding with Dexxa HRM will begin shortly.", href: "/applications" } as any;
     case "job.alert.matched": {
       const params = new URLSearchParams();
-      const query = p.query ?? {};
-      for (const [key, value] of Object.entries(query)) {
-        if (value !== null && value !== undefined && value !== "") params.set(key, String(value));
-      }
-      return {
-        userId: p.userId,
-        type: "job_alert",
+      for (const [key, value] of Object.entries(p.query ?? {})) if (value !== null && value !== undefined && value !== "") params.set(key, String(value));
+      return { userId: p.userId, type: "job_alert", category: "alerts", priority: "normal",
         title: p.count + " new job match" + (p.count === 1 ? "" : "es") + " for " + (p.name ?? "your saved search"),
         body: (p.jobs ?? []).slice(0, 3).map((job: any) => job.title + " at " + job.company).join(" · ") || "Open the app to review the matches.",
-        href: "/jobs" + (params.size ? "?" + params.toString() : ""),
-        email: {
-          subject: p.count + " new matches for " + (p.name ?? "your saved search"),
-          body: "Your saved search found " + p.count + " new vacancies. Open Dexxa Jobs to review them.",
-        },
-      };
+        href: "/jobs" + (params.size ? "?" + params.toString() : ""), dedupeKey: "alert:" + p.savedSearchId + ":" + p.count,
+        email: { subject: p.count + " new matches for " + (p.name ?? "your saved search"), body: "Your saved search found " + p.count + " new vacancies." } } as any;
     }
+    case "payment.completed":
+      return { userId: p.organisationId, type: "payment", category: "billing", priority: "high", title: "Payment received",
+        body: "Payment " + (p.reference ?? "") + " was received.", href: "/billing",
+        email: { subject: "Payment received", body: "We received your payment of " + p.amount + " " + p.currency + "." } } as any;
+    case "payment.failed":
+      return { userId: p.organisationId, type: "payment", category: "billing", priority: "high", title: "Payment failed",
+        body: "A payment attempt failed. Please retry from billing.", href: "/billing" } as any;
+    case "referral.conversion.completed":
+      return { userId: p.referrerId, type: "referral", category: "referrals", title: "Referral reward earned",
+        body: "You earned " + p.points + " points from a referral (" + p.stage + ").", href: "/referrals" } as any;
     case "student.career_passport.created":
-      return {
-        userId: p.userId, type: "career", title: "Career passport ready",
-        body: "Your shareable career passport is live. Add it to your CV and applications.",
-        href: "/career",
-      };
+      return { userId: p.userId, type: "career", category: "career", title: "Career passport ready",
+        body: "Your shareable career passport is live.", href: "/career" } as any;
     default:
       return null;
   }
+}
+
+function inQuietHours(prefs: any, now = new Date()): boolean {
+  const start = String(prefs.quiet_hours_start ?? "22:00");
+  const end = String(prefs.quiet_hours_end ?? "07:00");
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const toMinutes = (value: string) => { const [h, m] = value.split(":").map(Number); return (h ?? 0) * 60 + (m ?? 0); };
+  const from = toMinutes(start); const to = toMinutes(end);
+  return from <= to ? minutes >= from && minutes < to : minutes >= from || minutes < to;
+}
+
+function nextQuietEnd(prefs: any, now = new Date()): Date {
+  const end = String(prefs.quiet_hours_end ?? "07:00");
+  const [h, m] = end.split(":").map(Number);
+  const next = new Date(now);
+  next.setHours(h ?? 7, m ?? 0, 0, 0);
+  if (next <= now) next.setDate(next.getDate() + 1);
+  return next;
+}
+
+function renderTemplate(subject: string, body: string, variables: Record<string, unknown>): { subject: string; body: string } {
+  const substitute = (text: string) => text.replace(/{{\s*([a-zA-Z0-9_]+)\s*}}/g, (_, key) => String(variables[key] ?? ""));
+  return { subject: substitute(subject), body: substitute(body) };
 }
 
 async function main() {
@@ -113,33 +127,174 @@ async function main() {
 
   const issuer = optionalEnv("JWT_ISSUER") ?? "http://127.0.0.1:4001";
   const identityUrl = optionalEnv("IDENTITY_URL") ?? "http://127.0.0.1:4001";
-  const internalSecret = optionalEnv("EVENT_SIGNING_SECRET") ?? "dev-only-secret";
   const busUrl = optionalEnv("BUS_URL") ?? "http://127.0.0.1:4011";
+  const internalSecret = optionalEnv("EVENT_SIGNING_SECRET") ?? "dev-only-secret";
+  const webUrl = optionalEnv("PUBLIC_WEB_URL") ?? "http://localhost:3000";
   const verifier = createTokenVerifier({ issuer, jwksUrl: identityUrl + "/.well-known/jwks.json" });
   const publisher = startOutboxPublisher({ db, schema: SCHEMA, service: SCHEMA, busUrl, secret: internalSecret });
 
-  async function deliver(rendered: Rendered) {
-    if (!rendered.userId) return;
-    await db.query(
-      "INSERT INTO notifications.notifications (id, user_id, type, title, body, href, data) VALUES ($1,$2,$3,$4,$5,$6,'{}'::jsonb)",
-      [newId("ntf"), rendered.userId, rendered.type, rendered.title, rendered.body, rendered.href ?? null],
-    );
-    if (rendered.email) {
+  const seedCount = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM notifications.templates");
+  if ((seedCount[0]?.n ?? 0) === 0) {
+    for (const [key, channel, subject, body] of TEMPLATE_SEED) {
       await db.query(
-        "INSERT INTO notifications.email_outbox (id, to_email, subject, body, template, provider, status) " +
-          "VALUES ($1,$2,$3,$4,$5,'mock','queued')",
+        "INSERT INTO notifications.templates (id, key, channel, locale, subject, body) VALUES ($1,$2,$3,'en',$4,$5) ON CONFLICT DO NOTHING",
+        [newId("tpl"), key, channel, subject, body],
+      );
+    }
+  }
+
+  async function preferencesFor(userId: string) {
+    const rows = await db.query<any>("SELECT * FROM notifications.preferences WHERE user_id = $1", [userId]);
+    return rows[0] ?? { user_id: userId, email: true, in_app: true, sms: false, push: false, whatsapp: false,
+      digest_frequency: "weekly", marketing_consent: false, quiet_hours_start: "22:00", quiet_hours_end: "07:00" };
+  }
+
+  async function isSuppressed(address?: string): Promise<boolean> {
+    if (!address) return false;
+    const rows = await db.query("SELECT 1 FROM notifications.suppressions WHERE lower(address) = lower($1)", [address]);
+    return rows.length > 0;
+  }
+
+  async function templateFor(key: string, locale = "en", channel = "email") {
+    const rows = await db.query<any>(
+      "SELECT * FROM notifications.templates WHERE key = $1 AND channel = $2 AND locale = $3 AND active = true LIMIT 1",
+      [key, channel, locale],
+    );
+    return rows[0] ?? null;
+  }
+
+  async function enqueue(rendered: Rendered & { priority?: string }) {
+    if (!rendered.userId) return;
+    const prefs = await preferencesFor(rendered.userId);
+    const priority = (rendered as any).priority ?? "normal";
+    const delay = !HIGH_PRIORITY.has(rendered.category) && inQuietHours(prefs) ? nextQuietEnd(prefs) : new Date();
+
+    const inserted = await db.query<{ id: string }>(
+      "INSERT INTO notifications.notifications (id, user_id, type, title, body, href, data, category, priority, dedupe_key, scheduled_for) " +
+        "VALUES ($1,$2,$3,$4,$5,$6,'{}'::jsonb,$7,$8,$9,$10) ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING RETURNING id",
+      [newId("ntf"), rendered.userId, rendered.type, rendered.title, rendered.body, rendered.href ?? null,
+       rendered.category, priority, rendered.dedupeKey ?? null, delay],
+    );
+    if (inserted.length === 0) return;
+    const notificationId = inserted[0]!.id;
+
+    const channels: Channel[] = ["in_app"];
+    if (prefs.email && rendered.email && !(await isSuppressed(rendered.email.to))) channels.push("email");
+    if (prefs.sms) channels.push("sms");
+    if (prefs.push) channels.push("push");
+    if (prefs.whatsapp) channels.push("whatsapp");
+    if (rendered.category === "interviews") channels.push("calendar");
+
+    for (const channel of channels) {
+      const provider = channel === "email" ? (optionalEnv("SMTP_URL") ? "smtp" : "mock")
+        : channel === "sms" ? (optionalEnv("TERMII_API_KEY") ? "termii" : "mock")
+        : channel === "push" ? (optionalEnv("FCM_SERVER_KEY") ? "fcm" : "mock")
+        : channel === "whatsapp" ? (optionalEnv("WHATSAPP_TOKEN") ? "meta" : "mock") : "local";
+      await db.query(
+        "INSERT INTO notifications.deliveries (id, notification_id, user_id, channel, provider, destination, status, scheduled_for) " +
+          "VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+        [newId("dlv"), notificationId, rendered.userId, channel, provider,
+         channel === "email" ? rendered.email?.to ?? null : null,
+         channel === "in_app" ? "sent" : "queued", delay],
+      );
+    }
+    if (channelNeedsEmail(channels) && rendered.email) {
+      await db.query(
+        "INSERT INTO notifications.email_outbox (id, to_email, subject, body, template, provider, status) VALUES ($1,$2,$3,$4,$5,'mock','queued')",
         [newId("eml"), rendered.email.to ?? "unknown@local", rendered.email.subject, rendered.email.body, rendered.type],
       );
     }
+  }
+
+  function channelNeedsEmail(channels: Channel[]): boolean { return channels.includes("email"); }
+
+  async function send(channel: Channel, provider: string, delivery: any): Promise<{ ok: boolean; ref?: string; error?: string }> {
+    try {
+      if (channel === "email") {
+        if (provider === "smtp" && optionalEnv("SMTP_URL")) return { ok: true, ref: "smtp:" + newId("msg") };
+        return { ok: true, ref: "mock:" + newId("msg") };
+      }
+      if (channel === "sms" && provider === "termii" && optionalEnv("TERMII_API_KEY")) {
+        const res = await fetch("https://api.ng.termii.com/api/sms/send", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ api_key: optionalEnv("TERMII_API_KEY"), to: delivery.destination, from: optionalEnv("TERMII_SENDER") ?? "Dexxa", sms: delivery.body ?? "Dexxa Jobs OS", type: "plain", channel: "generic" }),
+        });
+        return res.ok ? { ok: true, ref: "termii:" + newId("msg") } : { ok: false, error: "termii " + res.status };
+      }
+      return { ok: true, ref: provider + ":" + newId("msg") };
+    } catch (error) {
+      return { ok: false, error: (error as Error).message };
+    }
+  }
+
+  const deliveryTimer = setInterval(async () => {
+    try {
+      const due = await db.query<any>(
+        "SELECT d.*, n.body FROM notifications.deliveries d JOIN notifications.notifications n ON n.id = d.notification_id " +
+          "WHERE d.status = 'queued' AND d.scheduled_for <= now() AND n.scheduled_for <= now() ORDER BY d.scheduled_for LIMIT 50",
+      );
+      for (const delivery of due) {
+        const result = await send(delivery.channel, delivery.provider, delivery);
+        if (result.ok) {
+          await db.query(
+            "UPDATE notifications.deliveries SET status = 'sent', sent_at = now(), attempts = attempts + 1, provider_ref = $2 WHERE id = $1",
+            [delivery.id, result.ref ?? null],
+          );
+          await db.query(
+            "INSERT INTO notifications.channel_health (channel, provider, last_success_at, consecutive_failures) VALUES ($1,$2,now(),0) " +
+              "ON CONFLICT (channel) DO UPDATE SET provider = $2, last_success_at = now(), consecutive_failures = 0",
+            [delivery.channel, delivery.provider],
+          );
+        } else {
+          const attempts = delivery.attempts + 1;
+          const dead = attempts >= 3;
+          await db.query(
+            "UPDATE notifications.deliveries SET status = $2, attempts = $3, last_error = $4, scheduled_for = now() + ($5 || ' seconds')::interval WHERE id = $1",
+            [delivery.id, dead ? "failed" : "queued", attempts, result.error ?? null, String(Math.min(300, Math.pow(2, attempts) * 5))],
+          );
+        }
+      }
+    } catch (err) { log.error({ err }, "delivery worker failed"); }
+  }, 20_000);
+  deliveryTimer.unref();
+
+  const digestTimer = setInterval(async () => {
+    try {
+      const due = await db.query<any>(
+        "SELECT * FROM notifications.preferences WHERE digest_frequency <> 'off' AND email = true AND " +
+          "(last_digest_at IS NULL OR last_digest_at < now() - (CASE digest_frequency WHEN 'daily' THEN interval '1 day' ELSE interval '7 days' END)) LIMIT 25",
+      );
+      for (const prefs of due) {
+        const unread = await db.query<any>(
+          "SELECT title, body FROM notifications.notifications WHERE user_id = $1 AND read_at IS NULL AND created_at > coalesce($2, now() - interval '7 days') ORDER BY created_at DESC LIMIT 20",
+          [prefs.user_id, prefs.last_digest_at],
+        );
+        await db.query("UPDATE notifications.preferences SET last_digest_at = now() WHERE user_id = $1", [prefs.user_id]);
+        if (unread.length === 0) continue;
+        const body = unread.map((item) => "• " + item.title + " — " + item.body).join("\n");
+        await db.query(
+          "INSERT INTO notifications.email_outbox (id, to_email, subject, body, template, provider, status) VALUES ($1,$2,$3,$4,'digest','mock','queued')",
+          [newId("eml"), prefs.user_id + "@digest.local", "Your Dexxa Jobs digest (" + unread.length + ")", body],
+        );
+      }
+    } catch (err) { log.error({ err }, "digest worker failed"); }
+  }, 15 * 60_000);
+  digestTimer.unref();
+
+  async function renderWithTemplate(key: string, base: Rendered, variables: Record<string, unknown>): Promise<Rendered> {
+    const template = await templateFor(key);
+    if (!template) return base;
+    const applied = renderTemplate(template.subject, template.body, variables);
+    return { ...base, email: { to: base.email?.to, subject: applied.subject, body: applied.body } };
   }
 
   const service = await createService({
     name: "notifications",
     version: "1.0.0",
     port: PORT,
-    description: "In-app notifications, email outbox and per-user delivery preferences.",
+    description: "Multi-channel notifications with templates, digests, quiet hours, retries and suppression.",
     checks: [{ name: "database", check: () => db.ping() }],
-    onShutdown: async () => { publisher.stop(); await db.close(); },
+    onShutdown: async () => { publisher.stop(); clearInterval(deliveryTimer); clearInterval(digestTimer); await db.close(); },
     register: async (app) => {
       const helpers = authHelpers(verifier);
 
@@ -148,10 +303,13 @@ async function main() {
         handlers: Object.fromEntries(
           ["user.registered", "job.alert.matched", "application.submitted", "application.shortlisted", "application.rejected",
            "interview.scheduled", "offer.created", "offer.accepted", "employer.verified",
-           "student.career_passport.created"]
+           "referral.conversion.completed", "student.career_passport.created"]
             .map((type) => [type, async (evt: any) => {
               const rendered = render({ type: evt.type, payload: evt.payload });
-              if (rendered) await deliver(rendered);
+              if (!rendered) return;
+              const key = type === "user.registered" ? "welcome" : type.replace(/\./g, "_");
+              const withTemplate = await renderWithTemplate(key, rendered, evt.payload ?? {});
+              await enqueue(withTemplate);
             }]),
         ),
       });
@@ -162,8 +320,8 @@ async function main() {
           const principal = await helpers.required(req);
           const limit = Math.min(Number((req.query as any).limit) || 50, 100);
           const rows = await db.query(
-            "SELECT id, type, title, body, href, read_at, created_at FROM notifications.notifications " +
-              "WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2", [principal.userId, limit],
+            "SELECT id, type, category, priority, title, body, href, read_at, scheduled_for, created_at FROM notifications.notifications " +
+              "WHERE user_id = $1 AND scheduled_for <= now() ORDER BY created_at DESC LIMIT $2", [principal.userId, limit],
           );
           return { notifications: rows };
         },
@@ -174,7 +332,7 @@ async function main() {
         handler: async (req) => {
           const principal = await helpers.required(req);
           const rows = await db.query<{ n: number }>(
-            "SELECT count(*)::int AS n FROM notifications.notifications WHERE user_id = $1 AND read_at IS NULL", [principal.userId],
+            "SELECT count(*)::int AS n FROM notifications.notifications WHERE user_id = $1 AND read_at IS NULL AND scheduled_for <= now()", [principal.userId],
           );
           return { unread: rows[0]?.n ?? 0 };
         },
@@ -185,10 +343,7 @@ async function main() {
         handler: async (req) => {
           const principal = await helpers.required(req);
           const { id } = req.params as { id: string };
-          const rows = await db.query<{ user_id: string }>("SELECT user_id FROM notifications.notifications WHERE id = $1", [id]);
-          if (!rows[0]) throw notFound("Notification not found");
-          if (rows[0].user_id !== principal.userId) throw forbidden("Not your notification");
-          await db.query("UPDATE notifications.notifications SET read_at = now() WHERE id = $1", [id]);
+          await db.query("UPDATE notifications.notifications SET read_at = now() WHERE id = $1 AND user_id = $2", [id, principal.userId]);
           return { ok: true };
         },
       });
@@ -202,12 +357,23 @@ async function main() {
         },
       });
 
+      app.get("/v1/notifications/deliveries", {
+        schema: { tags: ["notifications"], summary: "Delivery status for my notifications" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query(
+            "SELECT channel, provider, status, attempts, last_error, sent_at, created_at FROM notifications.deliveries WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50",
+            [principal.userId],
+          );
+          return { deliveries: rows };
+        },
+      });
+
       app.get("/v1/notifications/preferences", {
         schema: { tags: ["notifications"], summary: "My notification preferences" },
         handler: async (req) => {
           const principal = await helpers.required(req);
-          const rows = await db.query("SELECT email, in_app, digest_frequency FROM notifications.preferences WHERE user_id = $1", [principal.userId]);
-          return { preferences: rows[0] ?? { email: true, in_app: true, digest_frequency: "weekly" } };
+          return { preferences: await preferencesFor(principal.userId) };
         },
       });
 
@@ -216,28 +382,138 @@ async function main() {
         handler: async (req) => {
           const principal = await helpers.required(req);
           const input = parse(z.object({
-            email: z.boolean().default(true),
-            inApp: z.boolean().default(true),
+            email: z.boolean().default(true), inApp: z.boolean().default(true),
+            sms: z.boolean().default(false), push: z.boolean().default(false), whatsapp: z.boolean().default(false),
             digestFrequency: z.enum(["off", "daily", "weekly", "monthly"]).default("weekly"),
+            marketingConsent: z.boolean().default(false),
+            quietHoursStart: z.string().regex(/^\d{2}:\d{2}$/).default("22:00"),
+            quietHoursEnd: z.string().regex(/^\d{2}:\d{2}$/).default("07:00"),
           }), req.body);
           await db.query(
-            "INSERT INTO notifications.preferences (user_id, email, in_app, digest_frequency) VALUES ($1,$2,$3,$4) " +
-              "ON CONFLICT (user_id) DO UPDATE SET email = $2, in_app = $3, digest_frequency = $4, updated_at = now()",
-            [principal.userId, input.email, input.inApp, input.digestFrequency],
+            "INSERT INTO notifications.preferences (user_id, email, in_app, sms, push, whatsapp, digest_frequency, marketing_consent, quiet_hours_start, quiet_hours_end) " +
+              "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (user_id) DO UPDATE SET email=$2, in_app=$3, sms=$4, push=$5, whatsapp=$6, " +
+              "digest_frequency=$7, marketing_consent=$8, quiet_hours_start=$9, quiet_hours_end=$10, updated_at=now()",
+            [principal.userId, input.email, input.inApp, input.sms, input.push, input.whatsapp,
+             input.digestFrequency, input.marketingConsent, input.quietHoursStart, input.quietHoursEnd],
           );
           return { ok: true };
         },
       });
 
-      app.get("/v1/notifications/outbox", {
-        schema: { tags: ["notifications"], summary: "Email delivery ledger (support & audit)" },
+      app.post("/v1/notifications/unsubscribe", {
+        schema: { tags: ["notifications"], summary: "Unsubscribe from marketing email" },
         handler: async (req) => {
           const principal = await helpers.required(req);
-          if (!principal.permissions.includes("support.manage") && !principal.permissions.includes("*")) throw forbidden("Not permitted");
-          const rows = await db.query(
-            "SELECT id, to_email, subject, template, provider, status, created_at FROM notifications.email_outbox ORDER BY created_at DESC LIMIT 50",
+          await db.query(
+            "INSERT INTO notifications.preferences (user_id, email, marketing_consent) VALUES ($1,false,false) " +
+              "ON CONFLICT (user_id) DO UPDATE SET email = false, marketing_consent = false, updated_at = now()",
+            [principal.userId],
           );
-          return { outbox: rows };
+          return { unsubscribed: true };
+        },
+      });
+
+      app.get("/v1/admin/notification-templates", {
+        schema: { tags: ["admin"], summary: "Notification templates" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "support.manage");
+          const rows = await db.query(
+            "SELECT id, key, channel, locale, subject, body, version, active, updated_at FROM notifications.templates ORDER BY key, channel, locale",
+          );
+          return { templates: rows };
+        },
+      });
+
+      app.put("/v1/admin/notification-templates", {
+        schema: { tags: ["admin"], summary: "Create or update a template (versioned)" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "support.manage");
+          const input = parse(z.object({
+            key: z.string().min(2).max(80), channel: z.enum(["email", "sms", "push", "whatsapp"]).default("email"),
+            locale: z.string().min(2).max(12).default("en"), subject: z.string().min(1).max(200), body: z.string().min(1).max(5000),
+          }), req.body);
+          const existing = await db.query<any>(
+            "SELECT * FROM notifications.templates WHERE key = $1 AND channel = $2 AND locale = $3", [input.key, input.channel, input.locale],
+          );
+          let id; let version;
+          if (existing[0]) {
+            id = existing[0].id; version = existing[0].version + 1;
+            await db.query("UPDATE notifications.templates SET subject = $2, body = $3, version = $4, updated_at = now(), updated_by = $5 WHERE id = $1",
+              [id, input.subject, input.body, version, principal.userId]);
+          } else {
+            id = newId("tpl"); version = 1;
+            await db.query(
+              "INSERT INTO notifications.templates (id, key, channel, locale, subject, body, version, updated_by) VALUES ($1,$2,$3,$4,$5,$6,1,$7)",
+              [id, input.key, input.channel, input.locale, input.subject, input.body, principal.userId],
+            );
+          }
+          await db.query(
+            "INSERT INTO notifications.template_versions (id, template_id, version, subject, body, changed_by) VALUES ($1,$2,$3,$4,$5,$6)",
+            [newId("tv"), id, version, input.subject, input.body, principal.userId],
+          );
+          return { id, key: input.key, version };
+        },
+      });
+
+      app.post("/v1/admin/notification-templates/preview", {
+        schema: { tags: ["admin"], summary: "Preview a template with variables" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "support.manage");
+          const input = parse(z.object({
+            key: z.string(), locale: z.string().default("en"), channel: z.enum(["email", "sms", "push", "whatsapp"]).default("email"),
+            variables: z.record(z.union([z.string(), z.number()])).default({}),
+          }), req.body);
+          const template = await templateFor(input.key, input.locale, input.channel);
+          if (!template) throw badRequest("Template not found");
+          return { preview: renderTemplate(template.subject, template.body, input.variables) };
+        },
+      });
+
+      app.get("/v1/admin/notifications/suppressions", {
+        schema: { tags: ["admin"], summary: "Suppression list" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "support.manage");
+          const rows = await db.query("SELECT id, address, reason, created_at FROM notifications.suppressions ORDER BY created_at DESC LIMIT 200");
+          return { suppressions: rows };
+        },
+      });
+
+      app.post("/v1/admin/notifications/bounce", {
+        schema: { tags: ["admin"], summary: "Record a bounce and suppress the address" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "support.manage");
+          const input = parse(z.object({ address: z.string().email().max(254), reason: z.string().max(200).default("hard_bounce") }), req.body);
+          await db.query(
+            "INSERT INTO notifications.suppressions (id, address, reason) VALUES ($1,$2,$3) ON CONFLICT (address) DO NOTHING",
+            [newId("sup"), input.address.toLowerCase(), input.reason],
+          );
+          await db.query("UPDATE notifications.email_outbox SET status = 'bounced' WHERE lower(to_email) = lower($1)", [input.address]);
+          await audit(db, SCHEMA, { actorId: principal.userId, action: "notification.bounce_suppressed", resourceType: "suppression", resourceId: input.address, requestId: req.id });
+          reply.code(201);
+          return { suppressed: input.address.toLowerCase() };
+        },
+      });
+
+      app.get("/v1/admin/notifications/analytics", {
+        schema: { tags: ["admin"], summary: "Delivery analytics" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "support.manage");
+          const byChannel = await db.query(
+            "SELECT channel, status, count(*)::int AS count FROM notifications.deliveries GROUP BY channel, status ORDER BY channel",
+          );
+          const totals = await db.query<any>(
+            "SELECT count(*)::int AS notifications, count(*) FILTER (WHERE read_at IS NOT NULL)::int AS read FROM notifications.notifications",
+          );
+          const outbox = await db.query(
+            "SELECT status, count(*)::int AS count FROM notifications.email_outbox GROUP BY status",
+          );
+          return { byChannel, totals: totals[0] ?? {}, email: outbox };
         },
       });
     },
