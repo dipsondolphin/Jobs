@@ -464,6 +464,41 @@ async function main() {
   const trends = await call("GET", "/salaries/trends?title=Engineer&months=12");
   check("A89", "medium", "salary trends endpoint responds", trends.status === 200 && Array.isArray(trends.body?.months), trends.status);
 
+  // ── payments
+  const payEmployer = await register("employer", "Payment Employer");
+  let payLogin = null;
+  for (let attempt = 0; attempt < 20 && !payLogin?.body?.user?.organisationId; attempt++) {
+    await sleep(600);
+    payLogin = await call("POST", "/auth/login", { email: payEmployer.email, password: payEmployer.password });
+  }
+  const payToken = payLogin?.body?.tokens?.accessToken;
+  await call("POST", "/billing/subscriptions", { planCode: "starter" }, payToken);
+  const payInvoices = await call("GET", "/billing/invoices", undefined, payToken);
+  const payInvoice = payInvoices.body?.invoices?.[0];
+  check("A90", "high", "subscription creates a numbered open invoice", Boolean(payInvoice?.number) && payInvoice?.status === "open", JSON.stringify(payInvoice?.number));
+  const intent = await call("POST", "/billing/payments/intent", { invoiceId: payInvoice.id }, payToken);
+  check("A91", "high", "payment intent returns a checkout session", intent.status === 201 && Boolean(intent.body?.checkoutUrl), intent.status);
+  const { createHmac } = await import("node:crypto");
+  const { readFileSync } = await import("node:fs");
+  const paySecret = readFileSync("var/dev-secret", "utf8").trim();
+  const payPayload = JSON.stringify({ id: "audit_" + stamp, type: "charge.success", data: { reference: intent.body?.reference } });
+  const paySignature = createHmac("sha256", paySecret).update(payPayload).digest("hex");
+  const forged = await call("POST", "/billing/webhooks/mock", payPayload, undefined, { "x-mock-signature": "00" });
+  check("A92", "critical", "webhook with an invalid signature is rejected", forged.status === 401, forged.status);
+  const settled = await fetch(API + "/billing/webhooks/mock", { method: "POST", headers: { "content-type": "application/json", "x-mock-signature": paySignature }, body: payPayload });
+  check("A93", "critical", "signed webhook settles the payment", settled.status === 202, settled.status);
+  const replay = await fetch(API + "/billing/webhooks/mock", { method: "POST", headers: { "content-type": "application/json", "x-mock-signature": paySignature }, body: payPayload });
+  const replayBody = await replay.json().catch(() => ({}));
+  check("A94", "high", "duplicate webhook is idempotent", replay.status === 200 && replayBody.duplicate === true, JSON.stringify(replayBody).slice(0, 80));
+  const paidInvoices = await call("GET", "/billing/invoices", undefined, payToken);
+  check("A95", "high", "settlement marks the invoice paid", paidInvoices.body?.invoices?.[0]?.status === "paid", paidInvoices.body?.invoices?.[0]?.status);
+  const refund = await call("POST", "/billing/payments/" + intent.body.id + "/refund", { amount: 500, reason: "audit" }, payToken);
+  check("A96", "high", "refund records a credit note and ledger entry", refund.status === 201, refund.status);
+  const ledger = await call("GET", "/billing/ledger", undefined, payToken);
+  check("A97", "medium", "ledger contains payment and refund entries", ledger.body?.entries?.some((entry) => entry.entry_type === "payment") && ledger.body?.entries?.some((entry) => entry.entry_type === "refund"), ledger.status);
+  const reconcile = await call("POST", "/billing/reconcile", { provider: "mock" }, payToken);
+  check("A98", "high", "reconciliation matches provider events to the ledger", reconcile.status === 200 && reconcile.body?.unmatched?.length === 0, JSON.stringify(reconcile.body).slice(0, 100));
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

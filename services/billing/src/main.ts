@@ -6,7 +6,7 @@ import {
   newId, optionalEnv, parse, registerInbox, requirePermission, runMigrations, sharedTablesSQL,
   startOutboxPublisher, createLogger, forbidden, notFound, audit, randomToken, badRequest,
 } from "@dexxa/kernel";
-import { initializePayment, refundPayment, resolveProvider, verifyWebhook } from "./providers.ts";
+import { initializeWithFailover, isConfigured, refundPayment, resolveProvider, verifyWebhook } from "./providers.ts";
 
 loadDotEnv();
 const log = createLogger("billing");
@@ -227,10 +227,9 @@ async function main() {
           const currency = (invoice?.currency ?? input.currency ?? "NGN").toUpperCase();
           if (!amount) throw badRequest("amount or invoiceId is required");
 
-          const provider = resolveProvider(currency, input.provider);
           const reference = newId("pay");
           const id = newId("pi");
-          const initialized = await initializePayment(provider, {
+          const { result: initialized, attemptErrors } = await initializeWithFailover(currency, input.provider, {
             amount, currency, reference, email: principal.email,
             description: input.description ?? "Dexxa Jobs OS invoice",
           });
@@ -268,7 +267,7 @@ async function main() {
           handler: async (req, reply) => {
             const { provider } = req.params as { provider: "paystack" | "flutterwave" | "stripe" | "paypal" | "mock" };
             const raw = typeof req.body === "string" ? req.body : JSON.stringify(req.body);
-            if (!verifyWebhook(provider, raw, req.headers as any)) {
+            if (!(await verifyWebhook(provider, raw, req.headers as any))) {
               reply.code(401);
               return { code: "invalid_signature", detail: "Webhook signature verification failed" };
             }
@@ -285,6 +284,20 @@ async function main() {
               [newId("pev"), provider, providerEventId, type, raw],
             );
             if (inserted.length === 0) { reply.code(200); return { duplicate: true }; }
+
+            if (/dispute/i.test(type)) {
+              const intentsForDispute = await db.query<any>("SELECT * FROM billing.payment_intents WHERE reference = $1", [reference]);
+              const disputed = intentsForDispute[0];
+              await db.query(
+                "INSERT INTO billing.disputes (id, payment_id, organisation_id, provider, provider_dispute_id, amount, currency, reason, status) " +
+                  "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'open') ON CONFLICT (provider, provider_dispute_id) DO NOTHING",
+                [newId("dsp"), disputed?.id ?? null, disputed?.organisation_id ?? null, provider, providerEventId,
+                 disputed?.amount ?? 0, disputed?.currency ?? "NGN", String(event.data?.reason ?? "provider_dispute")],
+              );
+              if (disputed) await db.query("UPDATE billing.payment_intents SET status = 'disputed' WHERE id = $1", [disputed.id]);
+              reply.code(202);
+              return { disputed: true };
+            }
 
             const intents = await db.query<any>("SELECT * FROM billing.payment_intents WHERE reference = $1", [reference]);
             const intent = intents[0];
@@ -485,6 +498,209 @@ async function main() {
         },
       });
 
+      app.post("/v1/billing/payments/manual", {
+        schema: { tags: ["payments"], summary: "Record an offline payment (bank transfer, mobile money)" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.write");
+          const input = parse(z.object({
+            invoiceId: z.string(),
+            method: z.enum(["bank_transfer", "mobile_money", "cash", "cheque"]),
+            reference: z.string().min(3).max(120),
+            amount: z.number().int().positive().optional(),
+          }), req.body);
+          const rows = await db.query<any>("SELECT * FROM billing.invoices WHERE id = $1", [input.invoiceId]);
+          const invoice = rows[0];
+          if (!invoice) throw notFound("Invoice not found");
+          if (invoice.organisation_id !== principal.organisationId) throw forbidden("Not your invoice");
+          if (invoice.status === "paid") throw badRequest("Invoice already paid");
+          const amount = input.amount ?? invoice.amount;
+          const id = newId("pi");
+          await db.transaction(async (tx) => {
+            await tx.query(
+              "INSERT INTO billing.payment_intents (id, organisation_id, invoice_id, provider, method, amount, currency, status, reference, sandbox, paid_at) " +
+                "VALUES ($1,$2,$3,'manual',$4,$5,$6,'paid',$7,false, now())",
+              [id, principal.organisationId, invoice.id, input.method, amount, invoice.currency, input.reference],
+            );
+            await tx.query("UPDATE billing.invoices SET status = 'paid', provider = 'manual', provider_reference = $2, paid_at = now() WHERE id = $1", [invoice.id, input.reference]);
+            await tx.query(
+              "INSERT INTO billing.ledger (id, organisation_id, entry_type, amount, currency, reference, description) VALUES ($1,$2,'payment',$3,$4,$5,$6)",
+              [newId("led"), principal.organisationId, amount, invoice.currency, id, "Manual " + input.method],
+            );
+            await emitEvent(tx, SCHEMA, SCHEMA, {
+              type: "payment.completed", aggregateType: "payment", aggregateId: id,
+              payload: { paymentId: id, invoiceId: invoice.id, organisationId: principal.organisationId, provider: "manual", method: input.method, amount, currency: invoice.currency },
+            });
+          });
+          await audit(db, SCHEMA, {
+            actorId: principal.userId, action: "payment.manual_recorded", resourceType: "payment", resourceId: id,
+            requestId: req.id, metadata: { method: input.method, amount },
+          });
+          reply.code(201);
+          return { paymentId: id, status: "paid", amount, currency: invoice.currency };
+        },
+      });
+
+      app.get("/v1/billing/profile", {
+        schema: { tags: ["payments"], summary: "Organisation billing profile" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.read");
+          const rows = await db.query("SELECT legal_name, email, address, tax_id, country FROM billing.billing_profiles WHERE organisation_id = $1", [principal.organisationId]);
+          return { profile: rows[0] ?? null };
+        },
+      });
+
+      app.put("/v1/billing/profile", {
+        schema: { tags: ["payments"], summary: "Update billing address and tax identifier" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.write");
+          const input = parse(z.object({
+            legalName: z.string().max(200).optional(),
+            email: z.string().email().max(254).optional(),
+            address: z.string().max(500).optional(),
+            taxId: z.string().max(60).optional(),
+            country: z.string().length(2).optional(),
+          }), req.body);
+          await db.query(
+            "INSERT INTO billing.billing_profiles (organisation_id, legal_name, email, address, tax_id, country) VALUES ($1,$2,$3,$4,$5,$6) " +
+              "ON CONFLICT (organisation_id) DO UPDATE SET legal_name = COALESCE($2, billing_profiles.legal_name), email = COALESCE($3, billing_profiles.email), " +
+              "address = COALESCE($4, billing_profiles.address), tax_id = COALESCE($5, billing_profiles.tax_id), country = COALESCE($6, billing_profiles.country), updated_at = now()",
+            [principal.organisationId, input.legalName ?? null, input.email ?? null, input.address ?? null, input.taxId ?? null, input.country?.toUpperCase() ?? null],
+          );
+          return { ok: true };
+        },
+      });
+
+      app.get("/v1/billing/disputes", {
+        schema: { tags: ["payments"], summary: "Payment disputes and chargebacks" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.read");
+          const rows = await db.query(
+            "SELECT id, payment_id, provider, amount, currency, reason, status, created_at FROM billing.disputes WHERE organisation_id = $1 ORDER BY created_at DESC",
+            [principal.organisationId],
+          );
+          return { disputes: rows };
+        },
+      });
+
+      app.get("/v1/billing/providers/health", {
+        schema: { tags: ["payments"], summary: "Provider configuration and circuit state" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.read");
+          const rows = await db.query("SELECT provider, enabled, last_success_at, last_failure_at, consecutive_failures FROM billing.provider_health");
+          const providers = (["paystack", "flutterwave", "stripe", "paypal", "mock"] as const).map((provider) => ({
+            provider, configured: isConfigured(provider), health: rows.find((row: any) => row.provider === provider) ?? null,
+          }));
+          return { providers, routing: "requested → currency preference → configured providers → sandbox" };
+        },
+      });
+
+      app.post("/v1/billing/invoices/:id/dunning", {
+        schema: { tags: ["payments"], summary: "Schedule a dunning retry for a failed invoice" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.write");
+          const { id } = req.params as { id: string };
+          const rows = await db.query<any>("SELECT * FROM billing.invoices WHERE id = $1", [id]);
+          const invoice = rows[0];
+          if (!invoice) throw notFound("Invoice not found");
+          if (invoice.organisation_id !== principal.organisationId) throw forbidden("Not your invoice");
+          if (invoice.status === "paid") throw badRequest("Invoice already paid");
+          const attempt = invoice.attempts + 1;
+          const nextRetry = new Date(Date.now() + attempt * 3 * 24 * 3600 * 1000);
+          await db.transaction(async (tx) => {
+            await tx.query("UPDATE billing.invoices SET attempts = $2, next_retry_at = $3 WHERE id = $1", [id, attempt, nextRetry]);
+            await tx.query(
+              "INSERT INTO billing.dunning_events (id, invoice_id, attempt, channel, next_retry_at) VALUES ($1,$2,$3,'email',$4)",
+              [newId("dn"), id, attempt, nextRetry],
+            );
+            await emitEvent(tx, SCHEMA, SCHEMA, {
+              type: "payment.retry_scheduled", aggregateType: "invoice", aggregateId: id,
+              payload: { invoiceId: id, attempt, nextRetryAt: nextRetry.toISOString(), organisationId: invoice.organisation_id },
+            });
+          });
+          reply.code(201);
+          return { invoiceId: id, attempt, nextRetryAt: nextRetry.toISOString() };
+        },
+      });
+
+      app.get("/v1/billing/invoices-overdue", {
+        schema: { tags: ["payments"], summary: "Overdue invoices" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.read");
+          const rows = await db.query(
+            "SELECT id, number, amount, currency, status, due_at, attempts, next_retry_at FROM billing.invoices " +
+              "WHERE organisation_id = $1 AND status <> 'paid' AND due_at IS NOT NULL AND due_at < now() ORDER BY due_at ASC",
+            [principal.organisationId],
+          );
+          return { invoices: rows };
+        },
+      });
+
+      app.post("/v1/billing/payouts", {
+        schema: { tags: ["payments"], summary: "Prepare a partner or ambassador payout" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.write");
+          const input = parse(z.object({ beneficiary: z.string().min(2).max(160), amount: z.number().int().positive(), currency: z.string().length(3), note: z.string().max(300).optional() }), req.body);
+          const id = newId("po");
+          await db.query(
+            "INSERT INTO billing.payouts (id, beneficiary, amount, currency, note, created_by) VALUES ($1,$2,$3,$4,$5,$6)",
+            [id, input.beneficiary, input.amount, input.currency.toUpperCase(), input.note ?? null, principal.userId],
+          );
+          reply.code(201);
+          return { payoutId: id, status: "pending" };
+        },
+      });
+
+      app.post("/v1/billing/payouts/:id/pay", {
+        schema: { tags: ["payments"], summary: "Mark a payout as settled" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.write");
+          const { id } = req.params as { id: string };
+          const rows = await db.query<any>("SELECT * FROM billing.payouts WHERE id = $1", [id]);
+          if (!rows[0]) throw notFound("Payout not found");
+          if (rows[0].status === "paid") throw badRequest("Payout already settled");
+          await db.transaction(async (tx) => {
+            await tx.query("UPDATE billing.payouts SET status = 'paid', paid_at = now() WHERE id = $1", [id]);
+            await tx.query(
+              "INSERT INTO billing.ledger (id, organisation_id, entry_type, amount, currency, reference, description) VALUES ($1,$2,'partner_payout',$3,$4,$5,$6)",
+              [newId("led"), principal.organisationId, -rows[0].amount, rows[0].currency, id, "Payout to " + rows[0].beneficiary],
+            );
+          });
+          return { payoutId: id, status: "paid" };
+        },
+      });
+
+      app.get("/v1/billing/reports/ar-aging", {
+        schema: { tags: ["payments"], summary: "Accounts-receivable ageing" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.read");
+          const rows = await db.query<any>(
+            "SELECT id, number, amount, currency, due_at, status, " +
+              "GREATEST(0, extract(day from now() - due_at))::int AS days_overdue FROM billing.invoices " +
+              "WHERE organisation_id = $1 AND status <> 'paid' AND due_at IS NOT NULL ORDER BY due_at",
+            [principal.organisationId],
+          );
+          const buckets = { current: 0, days_1_30: 0, days_31_60: 0, days_61_90: 0, over_90: 0 };
+          for (const invoice of rows) {
+            const days = invoice.days_overdue ?? 0;
+            if (days <= 0) buckets.current += invoice.amount;
+            else if (days <= 30) buckets.days_1_30 += invoice.amount;
+            else if (days <= 60) buckets.days_31_60 += invoice.amount;
+            else if (days <= 90) buckets.days_61_90 += invoice.amount;
+            else buckets.over_90 += invoice.amount;
+          }
+          return { invoices: rows, buckets };
+        },
+      });
       app.post("/v1/billing/invoices/:id/retry", {
         schema: { tags: ["payments"], summary: "Retry collection for a failed invoice" },
         handler: async (req) => {

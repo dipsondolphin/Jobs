@@ -22,6 +22,14 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## PAY advanced (2026-11-29)
+
+- Payment intents with provider failover, Paystack/Flutterwave/Stripe/PayPal adapters, sandbox provider, signed webhook verification, idempotent event ledger.
+- Settlement, immutable ledger, refunds with credit notes, manual bank/mobile-money payments, receipts, numbered invoices, disputes, dunning, payouts, reconciliation, AR-ageing and revenue reports, provider health.
+- Billing workspace + sandbox checkout UI.
+- Verification: 99/99 adversarial, 29/29 E2E.
+- Not complete: refund approval workflow, tax reporting, auto-renewal, bank-statement reconciliation, commission statements, live-provider certification.
+
 ## SAL advanced (2026-11-29)
 
 - Added monthly trends, currency conversion (static disclosed rates), PAYE gross-to-net calculator with rule version, cost-of-living reference, offer comparison with percentile guidance, and the salary tools UI.

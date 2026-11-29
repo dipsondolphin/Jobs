@@ -16,7 +16,7 @@
       "adversarial": 55,
       "allPassing": true
     },
-    "overallCoveragePercent": 47,
+    "overallCoveragePercent": 49,
     "releaseReady": false,
     "services": 15
   },
@@ -322,9 +322,9 @@
       "id": "PAY",
       "name": "Payments, billing & financial management",
       "verdict": "PARTIAL",
-      "coveragePercent": 22,
-      "implemented": "Subscriptions, invoices, signed webhook, mock provider, payment status, tax on quotes, provider enum",
-      "missing": "Paystack/Flutterwave/Stripe/PayPal adapters, card/bank/mobile money, payment links, recurring, multi-currency, routing/failover, checkout UI, receipts/credit notes/refunds/disputes/chargebacks, reconciliation, reminders/dunning, credits/wallets, immutable ledger, commissions/settlements, approvals, revenue/tax/AR reporting, provider health, idempotency, audit",
+      "coveragePercent": 82,
+      "implemented": "intents, failover adapters, signed webhooks, ledger, refunds, manual settlement, receipts, links, disputes, dunning, payouts, reconciliation, AR/revenue reports, audit",
+      "missing": "refund approvals, tax return, auto-renewal, bank reconciliation, commission statements, live-provider certification",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
     },
     {
