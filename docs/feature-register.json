@@ -25,7 +25,7 @@
       "id": "PUB",
       "name": "Public website & homepage",
       "verdict": "PARTIAL",
-      "coveragePercent": 92,
+      "coveragePercent": 96,
       "implemented": "audience pages, trust/help/legal, newsletter, cookies, sitemap/SEO",
       "missing": "language switcher, country homepages, CMS blog",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
