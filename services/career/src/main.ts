@@ -380,7 +380,9 @@ async function main() {
         handler: async (req) => {
           const rows = await db.query<any>("SELECT * FROM career.events WHERE slug = $1 AND status = 'published'", [(req.params as any).slug]);
           if (!rows[0]) throw notFound("Event not found");
-          return { event: rows[0] };
+          const sessions = await db.query("SELECT id, title, speaker, starts_at, ends_at FROM career.event_sessions WHERE event_id = $1 ORDER BY starts_at", [rows[0].id]);
+          const booths = await db.query("SELECT id, name, description, url FROM career.event_booths WHERE event_id = $1 ORDER BY name", [rows[0].id]);
+          return { event: rows[0], sessions, booths };
         },
       });
 
@@ -408,7 +410,35 @@ async function main() {
         },
       });
 
-      app.post("/v1/events/:id/register", {
+            app.post("/v1/org/events/:id/sessions", {
+        schema: { tags: ["events"], summary: "Add an agenda session" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ title: z.string().min(2).max(160), speaker: z.string().max(120).optional(), startsAt: z.string(), endsAt: z.string().optional() }), req.body);
+          const ev = await db.query<any>("SELECT id FROM career.events WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
+          if (!ev[0]) throw notFound("Event not found");
+          const id = newId("ses");
+          await db.query("INSERT INTO career.event_sessions (id, event_id, title, speaker, starts_at, ends_at) VALUES ($1,$2,$3,$4,$5,$6)", [id, ev[0].id, input.title, input.speaker ?? null, input.startsAt, input.endsAt ?? null]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.post("/v1/org/events/:id/booths", {
+        schema: { tags: ["events"], summary: "Add an exhibitor booth" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ name: z.string().min(2).max(160), description: z.string().max(2000).optional(), url: z.string().url().max(500).optional() }), req.body);
+          const ev = await db.query<any>("SELECT id FROM career.events WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
+          if (!ev[0]) throw notFound("Event not found");
+          const id = newId("bth");
+          await db.query("INSERT INTO career.event_booths (id, event_id, name, description, url) VALUES ($1,$2,$3,$4,$5)", [id, ev[0].id, input.name, input.description ?? null, input.url ?? null]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+app.post("/v1/events/:id/register", {
         schema: { tags: ["events"], summary: "Register for an event" },
         handler: async (req, reply) => {
           const principal = await helpers.required(req);
