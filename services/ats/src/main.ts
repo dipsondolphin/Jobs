@@ -295,6 +295,300 @@ async function main() {
         },
       });
 
+      const STAGE_FLOW: Record<string, string[]> = {
+        applied: ["screening", "rejected", "withdrawn"],
+        screening: ["interview", "rejected", "withdrawn"],
+        interview: ["offer", "rejected", "withdrawn"],
+        offer: ["hired", "rejected", "withdrawn"],
+        hired: [], rejected: [], withdrawn: [],
+      };
+
+      async function stageTransition(principal: any, application: any, toStage: string, reason: string | null) {
+        const from = application.stage;
+        if (!(STAGE_FLOW[from] ?? []).includes(toStage)) {
+          throw badRequest("Cannot move from " + from + " to " + toStage);
+        }
+        await db.transaction(async (tx) => {
+          await tx.query(
+            "UPDATE ats.applications SET stage = $2, status = $2, rejection_reason = CASE WHEN $2 = 'rejected' THEN $3 ELSE rejection_reason END, " +
+              "status_changed_at = now(), updated_at = now() WHERE id = $1",
+            [application.id, toStage, reason ?? null],
+          );
+          await tx.query(
+            "INSERT INTO ats.stage_events (id, application_id, from_stage, to_stage, actor_id, reason) VALUES ($1,$2,$3,$4,$5,$6)",
+            [newId("sev"), application.id, from, toStage, principal.userId, reason ?? null],
+          );
+          await emitEvent(tx, SCHEMA, SCHEMA, {
+            type: "application.stage_changed", aggregateType: "application", aggregateId: application.id,
+            payload: { applicationId: application.id, candidateId: application.candidate_id, jobId: application.job_id, from, to: toStage, organisationId: application.organisation_id },
+          });
+        });
+        const rules = await db.query<any>(
+          "SELECT * FROM ats.automation_rules WHERE organisation_id = $1 AND enabled = true AND trigger = 'stage_changed'",
+          [application.organisation_id],
+        );
+        for (const rule of rules) {
+          const config = rule.config ?? {};
+          if (config.from && config.from !== from) continue;
+          if (config.to && config.to !== toStage) continue;
+          if (config.addTag) {
+            await db.query(
+              "INSERT INTO ats.candidate_tags (organisation_id, candidate_id, tag, created_by) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+              [application.organisation_id, application.candidate_id, String(config.addTag), principal.userId],
+            );
+          }
+        }
+      }
+
+      app.post("/v1/org/applications/:id/stage", {
+        schema: { tags: ["ats"], summary: "Move an application through the pipeline" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          const input = parse(z.object({ stage: z.enum(["screening", "interview", "offer", "hired", "rejected", "withdrawn"]), reason: z.string().max(300).optional() }), req.body);
+          const rows = await db.query<any>("SELECT * FROM ats.applications WHERE id = $1", [(req.params as any).id]);
+          const application = rows[0];
+          if (!application) throw notFound("Application not found");
+          if (application.organisation_id !== principal.organisationId) throw forbidden("Not your organisation's application");
+          await stageTransition(principal, application, input.stage, input.reason ?? null);
+          return { id: application.id, stage: input.stage };
+        },
+      });
+
+      app.post("/v1/org/applications/:id/reject", {
+        schema: { tags: ["ats"], summary: "Reject with a reason" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          const input = parse(z.object({ reason: z.string().min(3).max(300) }), req.body);
+          const rows = await db.query<any>("SELECT * FROM ats.applications WHERE id = $1", [(req.params as any).id]);
+          const application = rows[0];
+          if (!application) throw notFound("Application not found");
+          if (application.organisation_id !== principal.organisationId) throw forbidden("Not your application");
+          if (application.stage === "rejected") throw badRequest("Already rejected");
+          await stageTransition(principal, application, "rejected", input.reason);
+          return { id: application.id, stage: "rejected", reason: input.reason };
+        },
+      });
+
+      app.post("/v1/org/applications/bulk", {
+        schema: { tags: ["ats"], summary: "Bulk stage, reject or tag actions" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          const input = parse(z.object({
+            ids: z.array(z.string()).min(1).max(100),
+            action: z.enum(["stage", "reject", "tag"]),
+            stage: z.enum(["screening", "interview", "offer", "hired", "rejected", "withdrawn"]).optional(),
+            reason: z.string().max(300).optional(),
+            tag: z.string().min(1).max(60).optional(),
+          }), req.body);
+          const results: Array<{ id: string; ok: boolean; error?: string }> = [];
+          for (const id of input.ids) {
+            try {
+              const rows = await db.query<any>("SELECT * FROM ats.applications WHERE id = $1 AND organisation_id = $2", [id, principal.organisationId]);
+              const application = rows[0];
+              if (!application) throw notFound("Not found");
+              if (input.action === "tag") {
+                if (!input.tag) throw badRequest("tag required");
+                await db.query("INSERT INTO ats.candidate_tags (organisation_id, candidate_id, tag, created_by) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+                  [principal.organisationId, application.candidate_id, input.tag, principal.userId]);
+              } else {
+                const target = input.action === "reject" ? "rejected" : input.stage;
+                if (!target) throw badRequest("stage required");
+                await stageTransition(principal, application, target, input.reason ?? null);
+              }
+              results.push({ id, ok: true });
+            } catch (error) {
+              results.push({ id, ok: false, error: (error as Error).message });
+            }
+          }
+          reply.code(207);
+          return { results, succeeded: results.filter((result) => result.ok).length, failed: results.filter((result) => !result.ok).length };
+        },
+      });
+
+      app.get("/v1/org/applications/:id/detail", {
+        schema: { tags: ["ats"], summary: "Application detail with timeline, scorecards and onboarding" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          const rows = await db.query<any>("SELECT * FROM ats.applications WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
+          if (!rows[0]) throw notFound("Application not found");
+          const [events, scorecards, tasks, tags] = await Promise.all([
+            db.query("SELECT from_stage, to_stage, reason, created_at FROM ats.stage_events WHERE application_id = $1 ORDER BY created_at", [rows[0].id]),
+            db.query("SELECT * FROM ats.scorecards WHERE application_id = $1 ORDER BY created_at DESC", [rows[0].id]),
+            db.query("SELECT * FROM ats.onboarding_tasks WHERE application_id = $1 ORDER BY created_at", [rows[0].id]),
+            db.query("SELECT tag FROM ats.candidate_tags WHERE organisation_id = $1 AND candidate_id = $2", [principal.organisationId, rows[0].candidate_id]),
+          ]);
+          return { application: rows[0], timeline: events, scorecards, onboarding: tasks, tags };
+        },
+      });
+
+      app.get("/v1/org/talent-pools", {
+        schema: { tags: ["ats"], summary: "Talent pools" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          const rows = await db.query(
+            "SELECT p.id, p.name, p.description, p.created_at, (SELECT count(*)::int FROM ats.talent_pool_members m WHERE m.pool_id = p.id) AS members " +
+              "FROM ats.talent_pools p WHERE p.organisation_id = $1 ORDER BY p.created_at DESC", [principal.organisationId]);
+          return { pools: rows };
+        },
+      });
+
+      app.post("/v1/org/talent-pools", {
+        schema: { tags: ["ats"], summary: "Create a talent pool" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          const input = parse(z.object({ name: z.string().min(2).max(80), description: z.string().max(400).optional() }), req.body);
+          const id = newId("pool");
+          await db.query("INSERT INTO ats.talent_pools (id, organisation_id, name, description, created_by) VALUES ($1,$2,$3,$4,$5)",
+            [id, principal.organisationId, input.name, input.description ?? null, principal.userId]);
+          reply.code(201);
+          return { id, name: input.name };
+        },
+      });
+
+      app.post("/v1/org/talent-pools/:id/members", {
+        schema: { tags: ["ats"], summary: "Add a candidate to a pool" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          const input = parse(z.object({ candidateId: z.string() }), req.body);
+          const pools = await db.query<any>("SELECT id FROM ats.talent_pools WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
+          if (!pools[0]) throw notFound("Pool not found");
+          await db.query("INSERT INTO ats.talent_pool_members (pool_id, candidate_id, added_by) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
+            [pools[0].id, input.candidateId, principal.userId]);
+          reply.code(201);
+          return { poolId: pools[0].id, candidateId: input.candidateId };
+        },
+      });
+
+      app.get("/v1/org/talent-pools/:id/members", {
+        schema: { tags: ["ats"], summary: "Pool members" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          const pools = await db.query<any>("SELECT id FROM ats.talent_pools WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
+          if (!pools[0]) throw notFound("Pool not found");
+          return { members: await db.query("SELECT candidate_id, created_at FROM ats.talent_pool_members WHERE pool_id = $1", [pools[0].id]) };
+        },
+      });
+
+      app.post("/v1/org/candidates/:candidateId/tags", {
+        schema: { tags: ["ats"], summary: "Tag a candidate" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          const input = parse(z.object({ tag: z.string().min(1).max(60) }), req.body);
+          await db.query("INSERT INTO ats.candidate_tags (organisation_id, candidate_id, tag, created_by) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+            [principal.organisationId, (req.params as any).candidateId, input.tag, principal.userId]);
+          reply.code(201);
+          return { candidateId: (req.params as any).candidateId, tag: input.tag };
+        },
+      });
+
+      app.post("/v1/org/applications/:id/scorecards", {
+        schema: { tags: ["ats"], summary: "Submit an interview scorecard" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.interview");
+          const rows = await db.query<any>("SELECT * FROM ats.applications WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
+          if (!rows[0]) throw notFound("Application not found");
+          const input = parse(z.object({
+            stage: z.string().min(2).max(40),
+            scores: z.record(z.number().min(1).max(5)),
+            recommendation: z.enum(["strong_hire", "hire", "no_hire", "strong_no_hire"]),
+            notes: z.string().max(3000).optional(),
+          }), req.body);
+          const id = newId("score");
+          await db.query(
+            "INSERT INTO ats.scorecards (id, application_id, organisation_id, interviewer_id, stage, scores, recommendation, notes) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8)",
+            [id, rows[0].id, principal.organisationId, principal.userId, input.stage, JSON.stringify(input.scores), input.recommendation, input.notes ?? null]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.get("/v1/org/automation-rules", {
+        schema: { tags: ["ats"], summary: "Pipeline automation rules" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          return { rules: await db.query("SELECT id, name, trigger, config, enabled, created_at FROM ats.automation_rules WHERE organisation_id = $1 ORDER BY created_at DESC", [principal.organisationId]) };
+        },
+      });
+
+      app.post("/v1/org/automation-rules", {
+        schema: { tags: ["ats"], summary: "Create an automation rule" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          const input = parse(z.object({
+            name: z.string().min(2).max(80), trigger: z.enum(["stage_changed"]).default("stage_changed"),
+            config: z.object({ from: z.string().optional(), to: z.string().optional(), addTag: z.string().max(60).optional() }).default({}),
+            enabled: z.boolean().default(true),
+          }), req.body);
+          const id = newId("rule");
+          await db.query("INSERT INTO ats.automation_rules (id, organisation_id, name, trigger, config, enabled, created_by) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7)",
+            [id, principal.organisationId, input.name, input.trigger, JSON.stringify(input.config), input.enabled, principal.userId]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.get("/v1/org/analytics/funnel", {
+        schema: { tags: ["ats"], summary: "Recruitment funnel analytics" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "analytics.read");
+          const rows = await db.query<any>(
+            "SELECT stage, count(*)::int AS count FROM ats.applications WHERE organisation_id = $1 GROUP BY stage", [principal.organisationId]);
+          const counts: Record<string, number> = {};
+          for (const stage of ["applied", "screening", "interview", "offer", "hired", "rejected", "withdrawn"]) counts[stage] = 0;
+          for (const row of rows) counts[row.stage] = row.count;
+          const total = Object.values(counts).reduce((sum, value) => sum + value, 0);
+          const conversion = (to: number, from: number) => (from ? Math.round((to / from) * 1000) / 10 : 0);
+          return {
+            counts, total,
+            conversion: {
+              appliedToScreening: conversion(counts.screening + counts.interview + counts.offer + counts.hired, total),
+              screeningToInterview: conversion(counts.interview + counts.offer + counts.hired, counts.screening + counts.interview + counts.offer + counts.hired),
+              interviewToOffer: conversion(counts.offer + counts.hired, counts.interview + counts.offer + counts.hired),
+              offerToHire: conversion(counts.hired, counts.offer + counts.hired),
+            },
+          };
+        },
+      });
+
+      app.post("/v1/org/applications/:id/onboarding/tasks", {
+        schema: { tags: ["ats"], summary: "Add an onboarding task" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          const rows = await db.query<any>("SELECT id FROM ats.applications WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
+          if (!rows[0]) throw notFound("Application not found");
+          const input = parse(z.object({ title: z.string().min(2).max(160), dueAt: z.string().datetime().optional() }), req.body);
+          const id = newId("task");
+          await db.query("INSERT INTO ats.onboarding_tasks (id, application_id, organisation_id, title, due_at) VALUES ($1,$2,$3,$4,$5)",
+            [id, rows[0].id, principal.organisationId, input.title, input.dueAt ?? null]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.post("/v1/org/onboarding/tasks/:id/done", {
+        schema: { tags: ["ats"], summary: "Complete an onboarding task" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          await db.query("UPDATE ats.onboarding_tasks SET done = true WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
+          return { id: (req.params as any).id, done: true };
+        },
+      });
+
       app.post("/v1/interviews", {
         schema: { tags: ["ats"], summary: "Schedule an interview" },
         handler: async (req, reply) => {

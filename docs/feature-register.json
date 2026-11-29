@@ -16,7 +16,7 @@
       "adversarial": 55,
       "allPassing": true
     },
-    "overallCoveragePercent": 64,
+    "overallCoveragePercent": 65,
     "releaseReady": false,
     "services": 15
   },
@@ -205,9 +205,9 @@
       "id": "ATS",
       "name": "Applicant tracking system",
       "verdict": "PARTIAL",
-      "coveragePercent": 48,
-      "implemented": "Dashboard KPIs, candidate list, kanban board, profile preview (headline/skills), guarded stages, stage history, recruiter assignment field? (no), tags (no), notes (status history only), ratings (schema, no UI), status updates, shortlist/reject, interviews, offers, metrics, candidate status events",
-      "missing": "Custom pipelines/stages, ordering, transition permissions/automation, assignments, tags, notes/collaboration, scorecards UI, comparison, screening, archiving/reactivation, transfer, merge, import/export, bulk actions/communications, tasks/SLA/ageing, automation rules/templates, consent/retention, talent pools, silver medallists, former employees, internal mobility, referrals, graduate pools, re-engagement, campaign management, source attribution, productivity/time-to-hire/cost-per-hire reporting, forecast",
+      "coveragePercent": 72,
+      "implemented": "transitions, timeline, bulk, scorecards, pools, tags, automation, funnel, onboarding",
+      "missing": "calendar, e-signature, background checks, offer/email templates, GDPR, diversity, SLA",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
     },
     {

@@ -765,6 +765,42 @@ async function main() {
     check("A158", "high", "scheduled vacancy publishes via the sweep", false, "create failed");
   }
 
+  // ── ATS pipeline
+  const atsEmp = await register("employer", "ATS Audit Employer");
+  let atsLogin = null;
+  for (let attempt = 0; attempt < 20 && !atsLogin?.body?.user?.organisationId; attempt++) {
+    await sleep(700);
+    atsLogin = await call("POST", "/auth/login", { email: atsEmp.email, password: atsEmp.password });
+  }
+  const atsToken = atsLogin?.body?.tokens?.accessToken;
+  const atsJob = await call("POST", "/jobs", {
+    title: "ATS Audit Engineer", description: "We are hiring a platform engineer to build reliable systems for our growing team across the region.",
+    employmentType: "full_time", arrangement: "hybrid", experienceLevel: "mid",
+    locations: [{ country: "NG", city: "Lagos", isRemote: false }], skills: ["TypeScript"],
+    salaryMin: 500000, salaryMax: 900000, currency: "NGN", salaryPeriod: "month",
+  }, atsToken);
+  if (atsJob.body?.job?.id) await call("POST", "/jobs/" + atsJob.body.job.id + "/publish", {}, atsToken);
+  const atsCandidate = await register("candidate", "ATS Audit Candidate");
+  const atsCandidateLogin = await call("POST", "/auth/login", { email: atsCandidate.email, password: atsCandidate.password });
+  const atsApplication = await call("POST", "/applications", { jobId: atsJob.body?.job?.id, coverLetter: "Strong candidate with relevant platform experience.", consent: true }, atsCandidateLogin.body.tokens.accessToken);
+  check("A159", "high", "candidate application is accepted", atsApplication.status === 201, atsApplication.status);
+  const atsList = await call("GET", "/org/applications", undefined, atsToken);
+  const atsApp = (atsList.body?.applications ?? []).find((row) => row.job_id === atsJob.body?.job?.id);
+  const atsStage = atsApp ? await call("POST", "/org/applications/" + atsApp.id + "/stage", { stage: "screening" }, atsToken) : { status: 0 };
+  check("A160", "high", "application moves through the pipeline", atsStage.status === 200, atsStage.status);
+  const atsScore = atsApp ? await call("POST", "/org/applications/" + atsApp.id + "/scorecards", { stage: "screening", scores: { technical: 4 }, recommendation: "hire" }, atsToken) : { status: 0 };
+  check("A161", "high", "interview scorecard is recorded", atsScore.status === 201, atsScore.status);
+  const atsPool = await call("POST", "/org/talent-pools", { name: "Audit Pool" }, atsToken);
+  const atsMember = atsPool.body?.id && atsApp ? await call("POST", "/org/talent-pools/" + atsPool.body.id + "/members", { candidateId: atsApp.candidate_id }, atsToken) : { status: 0 };
+  check("A162", "medium", "talent pools accept members", atsPool.status === 201 && atsMember.status === 201, JSON.stringify({ pool: atsPool.status, member: atsMember.status }));
+  const atsTag = atsApp ? await call("POST", "/org/candidates/" + atsApp.candidate_id + "/tags", { tag: "audit" }, atsToken) : { status: 0 };
+  check("A163", "medium", "candidate tags are stored", atsTag.status === 201, atsTag.status);
+  const atsFunnel = await call("GET", "/org/analytics/funnel", undefined, atsToken);
+  check("A164", "high", "funnel analytics count applications", atsFunnel.status === 200 && atsFunnel.body?.total >= 1, JSON.stringify(atsFunnel.body?.counts ?? {}).slice(0, 100));
+  const atsTask = atsApp ? await call("POST", "/org/applications/" + atsApp.id + "/onboarding/tasks", { title: "Sign contract" }, atsToken) : { status: 0 };
+  const atsDetail = atsApp ? await call("GET", "/org/applications/" + atsApp.id + "/detail", undefined, atsToken) : { body: null };
+  check("A165", "medium", "onboarding tasks and timeline are available", atsTask.status === 201 && (atsDetail.body?.onboarding?.length ?? 0) >= 1 && (atsDetail.body?.timeline?.length ?? 0) >= 1, atsTask.status);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");
