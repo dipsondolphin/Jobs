@@ -13,7 +13,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function EventPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const data = await apiGetSafe<{ event: any }>("/events/" + slug, { event: null });
+  const data = await apiGetSafe<{ event: any; sessions: any[]; booths: any[] }>("/events/" + slug, { event: null, sessions: [], booths: [] });
   if (!data.event) notFound();
   const event = data.event;
   return (
