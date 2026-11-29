@@ -29,6 +29,7 @@ export default async function SalaryLanding({ params }: PageProps) {
 
   return (
     <div className="container-page max-w-3xl py-10">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({ "@context": "https://schema.org", "@type": "WebPage", name: role + " salary in " + code, description: "Median and percentile pay for " + role + " in " + code, url: "/salaries/" + country + "/" + title }) }} />
       <nav aria-label="Breadcrumb" className="mb-4 text-xs" style={{ color: "var(--text-muted)" }}>
         <Link href="/" className="hover:underline">Home</Link> / <Link href="/salaries" className="hover:underline">Salaries</Link> / <span>{role} · {code}</span>
       </nav>

@@ -31,6 +31,8 @@ export default async function SalariesPage({ searchParams }: PageProps) {
     value == null ? "—" : formatSalary(value, value, currency ?? "NGN", period ?? "year")?.split(" – ")[0] ?? String(value);
 
   return (
+    <>
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({ "@context": "https://schema.org", "@type": "Dataset", name: "Salary benchmarks", description: "Privacy-thresholded salary benchmarks by role, country and experience, including gross-to-net calculators and cost-of-living comparisons.", creator: { "@type": "Organization", name: "Dexxa Jobs OS" }, license: "https://jobs.dexxabyte.com/terms" }) }} />
     <div className="container-page py-8">
       <div className="max-w-2xl">
         <p className="eyebrow">Salary intelligence</p>
@@ -130,5 +132,6 @@ export default async function SalariesPage({ searchParams }: PageProps) {
         </div>
       </section>
     </div>
+    </>
   );
 }

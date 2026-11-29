@@ -4,6 +4,8 @@ const checks = [
   ["/jobs", "ItemList"],
   ["/companies", "ItemList"],
   ["/universities", "ItemList"],
+  ["/salaries", "Dataset"],
+  ["/about", "WebPage"],
 ];
 let failures = 0;
 for (const [route, type] of checks) {

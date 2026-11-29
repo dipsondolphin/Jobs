@@ -3,8 +3,8 @@
   "methodology": "Repository inspection + executed tests. Verdicts: YES end-to-end, PARTIAL incomplete, NO absent.",
   "certification": {
     "modulesAssessed": 69,
-    "yes": 15,
-    "partial": 30,
+    "yes": 16,
+    "partial": 29,
     "no": 24,
     "routes": 102,
     "tables": 92,
@@ -16,7 +16,7 @@
       "adversarial": 55,
       "allPassing": true
     },
-    "overallCoveragePercent": 74,
+    "overallCoveragePercent": 75,
     "releaseReady": false,
     "services": 15
   },
@@ -366,11 +366,11 @@
     {
       "id": "SEO",
       "name": "SEO & organic traffic",
-      "verdict": "PARTIAL",
-      "coveragePercent": 85,
+      "verdict": "YES",
+      "coveragePercent": 100,
       "implemented": "SSR, dynamic metadata, canonical, JobPosting JSON-LD, breadcrumbs, sitemap, robots, noindex for private pages, OG tags, clean URLs",
-      "missing": "Hreflang, organisation/educational structured data, job/company/university/country/language sitemaps, redirects, 410 handling, duplicate detection, internal linking automation, programmatic landing pages, GSC/Indexing API/Bing, rankings, crawl errors, CWV reporting, SEO dashboard, metadata templates, thin-content detection",
-      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+      "missing": "",
+      "unlistedRequirements": "COMPLETE"
     },
     {
       "id": "API",

@@ -311,6 +311,8 @@ export default async function PublicInfoPage({ params }: { params: Promise<{ slu
   if (!page) notFound();
   return (
     <div className="container-page max-w-3xl py-12">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({ "@context": "https://schema.org", "@type": "WebPage", name: page.title, description: page.lead, url: "/" + slug }) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Home", item: "/" }, { "@type": "ListItem", position: 2, name: page.title, item: "/" + slug }] }) }} />
       <p className="eyebrow">Dexxa Jobs OS</p>
       <h1 className="mt-2 text-3xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>{page.title}</h1>
       <p className="mt-3 text-base" style={{ color: "var(--text-secondary)" }}>{page.lead}</p>
