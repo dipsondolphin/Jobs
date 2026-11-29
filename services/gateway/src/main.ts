@@ -220,9 +220,13 @@ async function main() {
           try {
             const { res, ms } = await timedFetch(target, init, 10_000);
             const contentType = res.headers.get("content-type") ?? "application/json";
-            const text = await res.text();
+            const textual = /^(application\/(json|problem\+json)|text\/)/i.test(contentType);
             reply.code(res.status).header("content-type", contentType).header("x-upstream-ms", String(ms));
-            reply.send(text);
+            if (textual) {
+              reply.send(await res.text());
+            } else {
+              reply.send(Buffer.from(await res.arrayBuffer()));
+            }
           } catch (err) {
             log.warn({ service: match.service, path: pathname, err: (err as Error).message }, "upstream unavailable");
             reply.code(503).send({

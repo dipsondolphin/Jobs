@@ -15,7 +15,14 @@ export function extractTxtText(buffer: Buffer): string {
 
 /** Extract visible text from a DOCX by reading word/document.xml out of the ZIP. */
 export function extractDocxText(buffer: Buffer): string {
-  const eocd = buffer.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  let eocd = -1;
+  for (let cursor = buffer.length - 22; cursor >= 0; cursor--) {
+    if (buffer.readUInt32LE(cursor) === 0x06054b50) {
+      const centralStart = buffer.readUInt32LE(cursor + 16);
+      const centralSize = buffer.readUInt32LE(cursor + 12);
+      if (centralStart >= 0 && centralStart + centralSize <= buffer.length) { eocd = cursor; break; }
+    }
+  }
   if (eocd < 0) throw new Error("Not a DOCX file");
   const centralOffset = buffer.readUInt32LE(eocd + 16);
   const entries = buffer.readUInt16LE(eocd + 10);

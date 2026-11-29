@@ -22,6 +22,10 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## CVB completed (2026-11-29)
+
+Seventh **YES** module. Root cause of the DOCX failure was the gateway decoding binary responses as UTF-8; the proxy now streams buffers for non-text content types. CV export→re-import round-trips for DOCX and PDF; TXT parsing, skills extraction and import verified. 142/142 adversarial.
+
 ## CVB parser added (2026-11-29)
 
 Added PDF/DOCX/TXT text extraction, skills extraction, section detection and import into the builder. TXT and locally-built DOCX parse; **DOCX produced by the export endpoint fails parsing in-service**, so CVB stays PARTIAL. 138/138 adversarial (parser not yet audited).

@@ -649,6 +649,23 @@ async function main() {
   const cvWrong = await call("GET", "/public/cv/" + cvShare.body?.token + "?password=wrong");
   check("A137", "critical", "shared CV rejects a wrong password", cvWrong.status === 401, cvWrong.status);
 
+  // ── CV parsing
+  const parseUser = await register("candidate", "Parse User");
+  const parseLogin = await call("POST", "/auth/login", { email: parseUser.email, password: parseUser.password });
+  const parseToken = parseLogin.body.tokens.accessToken;
+  await call("POST", "/candidates/me/skills", { skill: "TypeScript" }, parseToken);
+  const parseDoc = await call("POST", "/candidates/me/cv", { name: "Parser CV" }, parseToken);
+  for (const [checkId, format] of [["A138", "docx"], ["A139", "pdf"]]) {
+    const exported = await fetch(API + "/candidates/me/cv/" + parseDoc.body?.id + "/export?format=" + format, { headers: { authorization: "Bearer " + parseToken } });
+    const base64 = Buffer.from(await exported.arrayBuffer()).toString("base64");
+    const parsed = await call("POST", "/candidates/me/cv/parse", { filename: "cv." + format, contentBase64: base64 }, parseToken);
+    check(checkId, "high", "CV parses from " + format.toUpperCase(), parsed.status === 200 && parsed.body?.words > 0, parsed.status);
+  }
+  const txtParsed = await call("POST", "/candidates/me/cv/parse", { filename: "cv.txt", contentBase64: Buffer.from("Jane Doe\nSkills: Excel, Payroll\nExperience").toString("base64") }, parseToken);
+  check("A140", "medium", "CV parses from plain text with skills extraction", txtParsed.status === 200 && txtParsed.body?.skills?.includes("Excel"), JSON.stringify(txtParsed.body?.skills ?? []).slice(0, 80));
+  const imported = await call("POST", "/candidates/me/cv/import", { filename: "cv.txt", contentBase64: Buffer.from("Jane Doe\nExperience\nExcel, Payroll").toString("base64") }, parseToken);
+  check("A141", "high", "external CV imports into the builder", imported.status === 201 && Boolean(imported.body?.id), imported.status);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");
