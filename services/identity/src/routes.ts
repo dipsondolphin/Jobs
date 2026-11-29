@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { LoginInput, RegisterInput } from "@dexxa/contracts";
-import { audit, clientIp, parse, badRequest } from "@dexxa/kernel";
+import { audit, clientIp, parse, badRequest, requirePermission, forbidden } from "@dexxa/kernel";
 import type { Database } from "@dexxa/kernel";
 import { authHelpers } from "@dexxa/kernel";
 import type { createAuthService } from "./auth-service.ts";
@@ -187,6 +187,77 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
       if (!rows[0] || rows[0].user_id !== principal.userId) throw badRequest("Session not found");
       await repo.revokeSession(db, id, "user_revoked");
       return { ok: true };
+    },
+  });
+
+  app.get("/v1/admin/users", {
+    schema: { tags: ["admin"], summary: "Search accounts (administrator)" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "admin.users");
+      const q = req.query as { q?: string; status?: string; kind?: string; limit?: string };
+      const limit = Math.min(Number(q.limit) || 50, 200);
+      const rows = await db.query(
+        "SELECT id, email, full_name, kind, country, status, email_verified_at, mfa_enabled, created_at, last_login_at " +
+          "FROM identity.users WHERE deleted_at IS NULL " +
+          "AND ($1::text IS NULL OR email ILIKE '%' || $1 || '%' OR full_name ILIKE '%' || $1 || '%') " +
+          "AND ($2::text IS NULL OR status = $2) AND ($3::text IS NULL OR kind = $3) " +
+          "ORDER BY created_at DESC LIMIT $4",
+        [q.q ?? null, q.status ?? null, q.kind ?? null, limit],
+      );
+      return { users: rows };
+    },
+  });
+
+  app.patch("/v1/admin/users/:id/status", {
+    schema: { tags: ["admin"], summary: "Suspend or reactivate an account" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "admin.users");
+      const { id } = req.params as { id: string };
+      const input = parse(z.object({ status: z.enum(["active", "suspended"]) }), req.body);
+      if (id === principal.userId && input.status === "suspended") throw forbidden("You cannot suspend your own account");
+      const rows = await db.query("UPDATE identity.users SET status = $2, updated_at = now() WHERE id = $1 RETURNING id", [id, input.status]);
+      if (!rows[0]) throw badRequest("Account not found");
+      if (input.status === "suspended") await repo.revokeAllSessions(db, id, "administrator_suspension");
+      await audit(db, "identity", {
+        actorId: principal.userId, actorType: "admin", action: "user.status_changed", resourceType: "user",
+        resourceId: id, requestId: req.id, ip: clientIp(req.headers as any, req.ip), metadata: { status: input.status },
+      });
+      return { id, status: input.status };
+    },
+  });
+
+  app.get("/v1/admin/audit", {
+    schema: { tags: ["admin"], summary: "Read the audit trail" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "audit.read");
+      const q = req.query as { resourceType?: string; action?: string; limit?: string };
+      const rows = await db.query(
+        "SELECT id, occurred_at, actor_id, actor_type, action, resource_type, resource_id, outcome, request_id, metadata " +
+          "FROM identity.audit_log WHERE ($1::text IS NULL OR resource_type = $1) AND ($2::text IS NULL OR action = $2) " +
+          "ORDER BY occurred_at DESC LIMIT $3",
+        [q.resourceType ?? null, q.action ?? null, Math.min(Number(q.limit) || 50, 200)],
+      );
+      return { events: rows };
+    },
+  });
+
+  app.get("/v1/admin/stats", {
+    schema: { tags: ["admin"], summary: "Platform account statistics" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "admin.users");
+      const rows = await db.query<any>(
+        "SELECT count(*)::int AS total, " +
+          "count(*) FILTER (WHERE status = 'active')::int AS active, " +
+          "count(*) FILTER (WHERE status = 'suspended')::int AS suspended, " +
+          "count(*) FILTER (WHERE email_verified_at IS NOT NULL)::int AS verified, " +
+          "count(*) FILTER (WHERE created_at > now() - interval '7 days')::int AS new_7d FROM identity.users WHERE deleted_at IS NULL",
+      );
+      const kinds = await db.query("SELECT kind, count(*)::int AS count FROM identity.users WHERE deleted_at IS NULL GROUP BY kind ORDER BY count DESC");
+      return { totals: rows[0] ?? {}, kinds };
     },
   });
 

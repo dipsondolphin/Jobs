@@ -22,6 +22,12 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## Operations console (2026-11-29)
+
+- Admin API: account search, suspend/reactivate (revokes sessions), verification queue, organisation directory, vacancy moderation, audit trail, statistics.
+- `/admin` console with overview, users, verifications, jobs and audit tabs, gated by explicit permissions.
+- Verification: 79/79 adversarial, 29/29 E2E, all admin tabs render 200.
+
 ## Central settings (2026-11-29)
 
 - Config service (port 4014): 35-key typed registry, global/country/tenant layering, validation, versioning, history, rollback, audit, `setting.changed`.

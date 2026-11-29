@@ -61,7 +61,8 @@ Last executed: 2026-11-29.
 | AD-04 | Adversarial | Profile depth, CV PDF validity, confidential-mode hiding (A61–A63) | `node scripts/audit.mjs` | ✅ pass |
 | AD-05 | Adversarial | Saved search CRUD, run, anonymous denial (A64–A67) | `node scripts/audit.mjs` | ✅ pass |
 | AD-06 | Adversarial | Settings RBAC, versioning, history, validation (A68–A72) | `node scripts/audit.mjs` | ✅ pass |
-| AD-03 | Adversarial | Full suite | `node scripts/audit.mjs` | ✅ **73/73 pass** |
+| AD-07 | Adversarial | Admin RBAC, suspension, moderation, audit access (A73–A78) | `node scripts/audit.mjs` | ✅ pass |
+| AD-03 | Adversarial | Full suite | `node scripts/audit.mjs` | ✅ **79/79 pass** |
 
 ## Scenario coverage exercised manually
 

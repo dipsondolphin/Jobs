@@ -342,6 +342,34 @@ async function main() {
         },
       });
 
+      app.get("/v1/admin/verifications", {
+        schema: { tags: ["admin"], summary: "Verification queue (administrator)" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "org.verify");
+          const status = String((req.query as any).status ?? "pending");
+          const rows = await db.query(
+            "SELECT v.id, v.org_id, v.method, v.status, v.created_at, o.name AS organisation_name, o.country, o.website " +
+              "FROM employers.employer_verifications v JOIN employers.organisations o ON o.id = v.org_id " +
+              "WHERE v.status = $1 ORDER BY v.created_at ASC LIMIT 100", [status],
+          );
+          return { verifications: rows };
+        },
+      });
+
+      app.get("/v1/admin/organisations", {
+        schema: { tags: ["admin"], summary: "Organisation directory for administrators" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "org.read");
+          const rows = await db.query(
+            "SELECT id, name, slug, type, country, verification_status, open_jobs, created_at FROM employers.organisations " +
+              "ORDER BY created_at DESC LIMIT 100",
+          );
+          return { organisations: rows };
+        },
+      });
+
       app.post("/v1/employers/:id/reviews", {
         schema: { tags: ["reviews"], summary: "Submit an anonymous company review" },
         handler: async (req, reply) => {

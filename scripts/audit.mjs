@@ -392,6 +392,28 @@ async function main() {
   const invalid = await call("PUT", "/settings", { key: "jobs.default_expiry_days", scope: "global", value: 999999 }, adminToken);
   check("A72", "high", "invalid setting values are rejected", invalid.status === 422, invalid.status);
 
+  // ── administration
+  const adminOps = await register("candidate", "Ops Administrator");
+  const { execFileSync: execGrant } = await import("node:child_process");
+  execGrant(process.execPath, ["scripts/grant-role.mjs", adminOps.email, "super_admin"], { encoding: "utf8" });
+  const opsLogin = await call("POST", "/auth/login", { email: adminOps.email, password: adminOps.password });
+  const opsToken = opsLogin.body.tokens.accessToken;
+  const opsStats = await call("GET", "/admin/stats", undefined, opsToken);
+  check("A73", "medium", "administrator reads platform statistics", opsStats.status === 200 && typeof opsStats.body?.totals?.total === "number", opsStats.status);
+  const opsUsers = await call("GET", "/admin/users?limit=5", undefined, opsToken);
+  check("A74", "high", "administrator can list accounts", opsUsers.status === 200 && Array.isArray(opsUsers.body?.users), opsUsers.status);
+  const victim = await register("candidate", "Suspend Me");
+  const suspend = await call("PATCH", "/admin/users/" + victim.id + "/status", { status: "suspended" }, opsToken);
+  const blockedLogin = await call("POST", "/auth/login", { email: victim.email, password: victim.password });
+  check("A75", "high", "suspension blocks sign-in", suspend.status === 200 && blockedLogin.status === 403, suspend.status + "/" + blockedLogin.status);
+  check("A76", "medium", "verification queue is available to administrators", (await call("GET", "/admin/verifications", undefined, opsToken)).status === 200);
+  const queue = await call("GET", "/admin/jobs?limit=1", undefined, opsToken);
+  const moderation = queue.body?.jobs?.[0] ? await call("POST", "/admin/jobs/" + queue.body.jobs[0].id + "/moderate", { action: "approve" }, opsToken) : { status: 0 };
+  check("A77", "high", "administrator can moderate a vacancy", moderation.status === 200, moderation.status);
+  const notAdminOps = await register("candidate", "Not Admin");
+  const notAdminLogin = await call("POST", "/auth/login", { email: notAdminOps.email, password: notAdminOps.password });
+  check("A78", "critical", "non-administrators cannot list accounts", (await call("GET", "/admin/users", undefined, notAdminLogin.body.tokens.accessToken)).status === 403);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

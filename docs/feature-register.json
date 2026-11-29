@@ -16,7 +16,7 @@
       "adversarial": 55,
       "allPassing": true
     },
-    "overallCoveragePercent": 42,
+    "overallCoveragePercent": 44,
     "releaseReady": false,
     "services": 15
   },
@@ -430,9 +430,9 @@
       "id": "ADM",
       "name": "Administrative roles & access",
       "verdict": "PARTIAL",
-      "coveragePercent": 30,
-      "implemented": "18 roles, explicit permissions, RBAC, role grant tool, admin settings console",
-      "missing": "full admin consoles, custom roles, ABAC, access reviews, impersonation",
+      "coveragePercent": 58,
+      "implemented": "18 roles, explicit perms, ops console (stats/users/verifications/jobs/audit), suspend + session revoke, moderation, settings",
+      "missing": "custom roles, ABAC, access reviews, impersonation, full admin consoles per role",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
     },
     {

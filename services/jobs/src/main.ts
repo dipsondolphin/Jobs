@@ -257,6 +257,49 @@ async function main() {
         },
       });
 
+      app.get("/v1/admin/jobs", {
+        schema: { tags: ["admin"], summary: "Moderation queue across all employers" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "jobs.approve");
+          const q = req.query as { status?: string; q?: string; limit?: string };
+          const rows = await db.query(
+            "SELECT j.id, j.title, j.organisation_id, j.status, j.created_at, j.published_at, c.name AS company_name " +
+              "FROM jobs.jobs j LEFT JOIN jobs.company_snapshots c ON c.organisation_id = j.organisation_id " +
+              "WHERE ($1::text IS NULL OR j.status = $1) AND ($2::text IS NULL OR j.title ILIKE '%' || $2 || '%') " +
+              "ORDER BY j.created_at DESC LIMIT $3",
+            [q.status ?? null, q.q ?? null, Math.min(Number(q.limit) || 50, 200)],
+          );
+          return { jobs: rows };
+        },
+      });
+
+      app.post("/v1/admin/jobs/:id/moderate", {
+        schema: { tags: ["admin"], summary: "Approve or reject a vacancy" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "jobs.approve");
+          const { id } = req.params as { id: string };
+          const input = parse(z.object({ action: z.enum(["approve", "reject"]), reason: z.string().max(500).optional() }), req.body);
+          const rows = await db.query<any>("SELECT * FROM jobs.jobs WHERE id = $1", [id]);
+          if (!rows[0]) throw notFound("Job not found");
+          const status = input.action === "approve" ? "approved" : "rejected";
+          await db.transaction(async (tx) => {
+            await tx.query("UPDATE jobs.jobs SET status = $2, updated_at = now() WHERE id = $1", [id, status]);
+            await emitEvent(tx, SCHEMA, SCHEMA, {
+              type: input.action === "approve" ? "job.approved" : "job.rejected",
+              aggregateType: "job", aggregateId: id,
+              payload: { jobId: id, organisationId: rows[0].organisation_id, reason: input.reason ?? null },
+            });
+          });
+          await audit(db, SCHEMA, {
+            actorId: principal.userId, actorType: "admin", action: "job.moderated", resourceType: "job",
+            resourceId: id, requestId: req.id, metadata: { decision: status, reason: input.reason ?? null },
+          });
+          return { id, status };
+        },
+      });
+
       app.post("/v1/jobs/:id/view", {
         schema: { tags: ["jobs"], summary: "Record a job view", security: [] },
         handler: async (req) => {
