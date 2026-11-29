@@ -74,11 +74,13 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
     config: { rateLimit: { max: Number(process.env.LOGIN_RATE_LIMIT_MAX ?? 10), timeWindow: "1 minute" } },
     handler: async (req) => {
       const input = parse(LoginInput, req.body);
-      return auth.login(input, {
-        ip: clientIp(req.headers as any, req.ip),
-        userAgent: req.headers["user-agent"],
-        requestId: req.id,
-      });
+      const ip = clientIp(req.headers as any, req.ip) ?? null;
+      const userAgent = req.headers["user-agent"] ?? null;
+      const result = await auth.login(input, { ip, userAgent, requestId: req.id });
+      const prior = await db.query("SELECT 1 FROM identity.login_events WHERE user_id = $1 AND ip IS NOT DISTINCT FROM $2 AND created_at > now() - interval '30 days' LIMIT 1", [result.user.id, ip]);
+      const newIp = prior.length === 0;
+      await db.query("INSERT INTO identity.login_events (id, user_id, ip, user_agent, new_ip) VALUES ($1,$2,$3,$4,$5)", [newId("login"), result.user.id, ip, userAgent, newIp]);
+      return newIp ? { ...result, security: { newIp: true } } : result;
     },
   });
 
@@ -290,6 +292,14 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
       requirePermission(principal, "org.write");
       await db.query("DELETE FROM identity.organisation_memberships WHERE user_id = $1 AND organisation_id = $2", [(req.params as any).userId, principal.organisationId]);
       return { removed: true };
+    },
+  });
+
+  app.get("/v1/auth/login-events", {
+    schema: { tags: ["auth"], summary: "Recent sign-ins" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      return { events: await db.query("SELECT id, ip, user_agent, new_ip, created_at FROM identity.login_events WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20", [principal.userId]) };
     },
   });
 

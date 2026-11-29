@@ -52,7 +52,7 @@
       "id": "IAM",
       "name": "Registration & authentication",
       "verdict": "PARTIAL",
-      "coveragePercent": 88,
+      "coveragePercent": 92,
       "implemented": "9 account kinds (candidate/student/employer/university/recruiter/partner), email+password (Argon2id), email verification, TOTP MFA + recovery codes, password reset, session management, token rotation + reuse revocation, lockout, rate limiting, consent capture",
       "missing": "Phone registration, SMS verification, passwordless, passkeys, Google/Microsoft/Apple/LinkedIn/GitHub OAuth, Dexxa SSO, SAML/OIDC, device management, suspicious-login detection, CAPTCHA, risk-based auth, terms history, age gating, deletion/export, multi-org membership, profile switching, invitations, bulk/SCIM provisioning, duplicate resolution",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
