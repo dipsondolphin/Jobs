@@ -7,12 +7,12 @@ groups:
         labels: { severity: critical }
         annotations: { summary: "Service {{ $labels.instance }} is down" }
       - alert: HighErrorRate
-        expr: rate(http_requests_total{status=~"5.."}[5m]) > 0.05
+        expr: rate(dexxa_http_requests_total{status=~"5.."}[5m]) > 0.05
         for: 5m
         labels: { severity: warning }
         annotations: { summary: "5xx rate above 5% on {{ $labels.instance }}" }
       - alert: HighLatencyP95
-        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m])) > 1
+        expr: dexxa_request_duration_p95_ms > 1000
         for: 10m
         labels: { severity: warning }
         annotations: { summary: "p95 latency above 1s on {{ $labels.instance }}" }

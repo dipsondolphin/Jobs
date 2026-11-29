@@ -610,7 +610,7 @@
       "id": "OBS",
       "name": "Monitoring & observability",
       "verdict": "PARTIAL",
-      "coveragePercent": 37,
+      "coveragePercent": 55,
       "implemented": "Health/readiness, /metrics (counters, p95), structured logs, correlation IDs, status page",
       "missing": "Full infra/DB/cache/queue/integration/payment/notification/feed/cert/backup monitoring, p50/p99, tracing/OpenTelemetry, alerting/routing/dedupe/ack, incident management/history, operational reports",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"

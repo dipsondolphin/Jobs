@@ -173,10 +173,25 @@ export async function createService(def: ServiceDefinition): Promise<RunningServ
       lines.push("# TYPE dexxa_http_errors_total counter");
       lines.push(`dexxa_http_errors_total{service="${def.name}"} ${metrics.errors}`);
       const sorted = [...metrics.latency].sort((a, b) => a - b);
-      const p95 = sorted[Math.floor(sorted.length * 0.95)] ?? 0;
+      const percentile = (value: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * value))] ?? 0;
+      const p50 = percentile(0.5);
+      const p95 = percentile(0.95);
+      const p99 = percentile(0.99);
+      lines.push("# HELP dexxa_request_duration_p50_ms Approximate p50 latency");
+      lines.push("# TYPE dexxa_request_duration_p50_ms gauge");
+      lines.push(`dexxa_request_duration_p50_ms{service="${def.name}"} ${p50.toFixed(2)}`);
       lines.push("# HELP dexxa_request_duration_p95_ms Approximate p95 latency");
       lines.push("# TYPE dexxa_request_duration_p95_ms gauge");
       lines.push(`dexxa_request_duration_p95_ms{service="${def.name}"} ${p95.toFixed(2)}`);
+      lines.push("# HELP dexxa_request_duration_p99_ms Approximate p99 latency");
+      lines.push("# TYPE dexxa_request_duration_p99_ms gauge");
+      lines.push(`dexxa_request_duration_p99_ms{service="${def.name}"} ${p99.toFixed(2)}`);
+      lines.push("# HELP dexxa_uptime_seconds Process uptime");
+      lines.push("# TYPE dexxa_uptime_seconds gauge");
+      lines.push(`dexxa_uptime_seconds{service="${def.name}"} ${((Date.now() - metrics.startedAt) / 1000).toFixed(0)}`);
+      lines.push("# HELP dexxa_memory_rss_bytes Resident memory");
+      lines.push("# TYPE dexxa_memory_rss_bytes gauge");
+      lines.push(`dexxa_memory_rss_bytes{service="${def.name}"} ${process.memoryUsage().rss}`);
       reply.type("text/plain; version=0.0.4");
       return lines.join("\n") + "\n";
     },

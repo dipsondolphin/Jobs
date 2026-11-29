@@ -15,7 +15,7 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(http_requests_total[5m])) by (instance)"
+          "expr": "sum(rate(dexxa_http_requests_total[5m])) by (instance)"
         }
       ]
     },
@@ -30,7 +30,7 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, instance))"
+          "expr": "dexxa_request_duration_p95_ms"
         }
       ]
     },
@@ -45,7 +45,7 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(http_requests_total{status=~\"5..\"}[5m])) by (instance)"
+          "expr": "sum(rate(dexxa_http_requests_total{status=~\"5..\"}[5m])) by (instance)"
         }
       ]
     },
