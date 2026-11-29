@@ -31,6 +31,9 @@ const CreateOrgInput = z.object({
 const UpdateOrgInput = CreateOrgInput.partial().extend({
   logoUrl: z.string().url().max(500).optional(),
   coverImageUrl: z.string().url().max(500).optional(),
+  locations: z.array(z.object({ label: z.string().max(120), city: z.string().max(120), country: z.string().max(2), isHq: z.boolean().optional() })).max(50).optional(),
+  legalEntities: z.array(z.object({ name: z.string().max(160), registrationNumber: z.string().max(80).optional(), country: z.string().max(2).optional() })).max(20).optional(),
+  costCentres: z.array(z.object({ name: z.string().max(120), code: z.string().max(40).optional() })).max(50).optional(),
   history: z.string().max(10000).optional(),
   leadership: z.array(z.object({ name: z.string().max(120), role: z.string().max(120), bio: z.string().max(1000).optional() })).max(20).optional(),
   photos: z.array(z.object({ url: z.string().url().max(500), caption: z.string().max(200).optional() })).max(24).optional(),
@@ -255,7 +258,7 @@ async function main() {
               "leadership = COALESCE($15::jsonb, leadership), photos = COALESCE($16::jsonb, photos), videos = COALESCE($17::jsonb, videos), " +
               "testimonials = COALESCE($18::jsonb, testimonials), diversity = COALESCE($19, diversity), accessibility = COALESCE($20, accessibility), " +
               "sustainability = COALESCE($21, sustainability), announcements = COALESCE($22::jsonb, announcements), salary_info = COALESCE($23, salary_info), " +
-              "interview_insights = COALESCE($24, interview_insights), updated_at = now() WHERE id = $1",
+              "interview_insights = COALESCE($24, interview_insights), locations = COALESCE($25::jsonb, locations), legal_entities = COALESCE($26::jsonb, legal_entities), cost_centres = COALESCE($27::jsonb, cost_centres), updated_at = now() WHERE id = $1",
             [id, input.name ?? null, input.industry ?? null, input.sizeBand ?? null, input.country ?? null,
              input.city ?? null, input.website ?? null, input.description ?? null, input.mission ?? null,
              input.logoUrl ?? null, input.culture ?? null, input.benefits ?? null,
@@ -266,7 +269,10 @@ async function main() {
              input.testimonials ? JSON.stringify(input.testimonials) : null,
              input.diversity ?? null, input.accessibility ?? null, input.sustainability ?? null,
              input.announcements ? JSON.stringify(input.announcements) : null,
-             input.salaryInfo ?? null, input.interviewInsights ?? null],
+             input.salaryInfo ?? null, input.interviewInsights ?? null,
+             input.locations ? JSON.stringify(input.locations) : null,
+             input.legalEntities ? JSON.stringify(input.legalEntities) : null,
+             input.costCentres ? JSON.stringify(input.costCentres) : null],
           );
           await db.transaction(async (tx) => {
             const org = await tx.query<{ name: string; logo_url: string | null; verification_status: string; tenant_id: string | null }>(
@@ -318,6 +324,69 @@ async function main() {
           const result = await db.query<any>("UPDATE employers.organisations SET premium = $2, updated_at = now() WHERE id = $1 RETURNING id, premium", [(req.params as any).id, input.premium]);
           if (!result[0]) throw notFound("Organisation not found");
           return { id: result[0].id, premium: result[0].premium };
+        },
+      });
+
+      app.get("/v1/employers/:id/units", {
+        schema: { tags: ["employers"], summary: "Organisation units and branches" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "org.read");
+          if (principal.organisationId !== (req.params as any).id) throw forbidden("Not your organisation");
+          return { units: await db.query("SELECT id, parent_id, name, kind, created_at FROM employers.org_units WHERE org_id = $1 ORDER BY created_at", [(req.params as any).id]) };
+        },
+      });
+
+      app.post("/v1/employers/:id/units", {
+        schema: { tags: ["employers"], summary: "Create an organisation unit" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "org.write");
+          if (principal.organisationId !== (req.params as any).id) throw forbidden("Not your organisation");
+          const input = parse(z.object({ name: z.string().min(2).max(160), kind: z.enum(["department", "branch", "team", "cost_centre"]).default("department"), parentId: z.string().optional() }), req.body);
+          const id = newId("unit");
+          await db.query("INSERT INTO employers.org_units (id, org_id, parent_id, name, kind) VALUES ($1,$2,$3,$4,$5)", [id, (req.params as any).id, input.parentId ?? null, input.name, input.kind]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.delete("/v1/employers/:id/units/:unitId", {
+        schema: { tags: ["employers"], summary: "Delete an organisation unit" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "org.write");
+          if (principal.organisationId !== (req.params as any).id) throw forbidden("Not your organisation");
+          await db.query("DELETE FROM employers.org_units WHERE id = $1 AND org_id = $2", [(req.params as any).unitId, (req.params as any).id]);
+          return { removed: true };
+        },
+      });
+
+      app.get("/v1/employers/:id/export", {
+        schema: { tags: ["employers"], summary: "Export organisation data" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "org.read");
+          if (principal.organisationId !== (req.params as any).id) throw forbidden("Not your organisation");
+          const org = (await db.query<any>("SELECT * FROM employers.organisations WHERE id = $1", [(req.params as any).id]))[0];
+          const [units, verifications] = await Promise.all([
+            db.query("SELECT id, name, kind, parent_id FROM employers.org_units WHERE org_id = $1", [(req.params as any).id]),
+            db.query("SELECT id, method, status, created_at FROM employers.employer_verifications WHERE org_id = $1", [(req.params as any).id]),
+          ]);
+          return { exportedAt: new Date().toISOString(), organisation: org, units, verifications };
+        },
+      });
+
+      app.post("/v1/admin/organisations/:id/suspend", {
+        schema: { tags: ["admin"], summary: "Suspend or reactivate an organisation" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "moderation.manage");
+          const input = parse(z.object({ suspended: z.boolean(), reason: z.string().max(500).optional() }), req.body);
+          const result = await db.query<any>("UPDATE employers.organisations SET status = $2, suspended_at = CASE WHEN $2 = 'suspended' THEN now() ELSE NULL END, suspended_reason = $3, updated_at = now() WHERE id = $1 RETURNING id, status",
+            [(req.params as any).id, input.suspended ? "suspended" : "active", input.suspended ? input.reason ?? null : null]);
+          if (!result[0]) throw notFound("Organisation not found");
+          return result[0];
         },
       });
 
