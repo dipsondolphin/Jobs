@@ -6,13 +6,15 @@ import { apiGetSafe } from "@/lib/api";
 import { titleCase } from "@/lib/format";
 import type { Organisation } from "@/lib/types";
 
-export const metadata: Metadata = { title: "Companies", description: "Explore verified employers hiring on Dexxa Jobs OS." };
+export const metadata: Metadata = { title: "Companies", description: "Explore verified employers hiring on Dexxa Jobs OS.", openGraph: { title: "Verified employers on Dexxa Jobs OS", description: "Explore verified employers hiring on Dexxa Jobs OS.", type: "website" }, twitter: { card: "summary_large_image" } };
 export const revalidate = 60;
 
 export default async function CompaniesPage() {
   const data = await apiGetSafe<{ organisations: Organisation[] }>("/employers?limit=50", { organisations: [] });
+  const itemList = { "@context": "https://schema.org", "@type": "ItemList", name: "Verified employers", itemListElement: data.organisations.slice(0, 50).map((organisation, index) => ({ "@type": "ListItem", position: index + 1, item: { "@type": "Organization", name: organisation.name, url: "/companies/" + organisation.slug } })) };
   return (
     <div className="container-page py-8">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(itemList) }} />
       <h1 className="text-2xl font-bold tracking-tight md:text-3xl" style={{ color: "var(--text-primary)" }}>Company directory</h1>
       <p className="mt-1 text-sm" style={{ color: "var(--text-muted)" }}>{data.organisations.length} organisations · verification status is shown on every profile.</p>
 

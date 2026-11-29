@@ -73,6 +73,11 @@ export default async function JobDetailPage({ params }: PageProps) {
   return (
     <div className="container-page py-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Home", item: "/" },
+        { "@type": "ListItem", position: 2, name: "Jobs", item: "/jobs" },
+        { "@type": "ListItem", position: 3, name: job.title, item: "/jobs/" + job.id },
+      ] }) }} />
 
       <nav aria-label="Breadcrumb" className="mb-4 text-xs" style={{ color: "var(--text-muted)" }}>
         <Link href="/" className="hover:underline">Home</Link> <span aria-hidden>/</span> <Link href="/jobs" className="hover:underline">Jobs</Link>{" "}

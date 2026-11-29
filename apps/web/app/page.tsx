@@ -19,6 +19,8 @@ export default async function HomePage() {
   const jobs = search.jobs ?? [];
 
   return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({ "@context": "https://schema.org", "@type": "WebSite", name: "Dexxa Jobs OS", url: "https://jobs.dexxabyte.com", potentialAction: { "@type": "SearchAction", target: "https://jobs.dexxabyte.com/jobs?q={search_term_string}", "query-input": "required name=search_term_string" } }) }} />
     <div>
       <section style={{ background: "linear-gradient(180deg, var(--brand-subtle) 0%, var(--background) 100%)" }}>
         <div className="container-page grid gap-10 py-12 md:py-16 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
@@ -141,5 +143,6 @@ export default async function HomePage() {
         </section>
       </div>
     </div>
+    </>
   );
 }

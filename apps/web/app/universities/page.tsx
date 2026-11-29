@@ -4,13 +4,15 @@ import { GraduationCap, MapPin } from "lucide-react";
 import { apiGetSafe } from "@/lib/api";
 import type { Institution } from "@/lib/types";
 
-export const metadata: Metadata = { title: "Universities", description: "Global institution directory with programmes, cohorts and employability analytics." };
+export const metadata: Metadata = { title: "Universities", description: "Global institution directory with programmes, cohorts and employability analytics.", openGraph: { title: "University directory", description: "Programmes, cohorts and employability analytics.", type: "website" }, twitter: { card: "summary_large_image" } };
 export const revalidate = 300;
 
 export default async function UniversitiesPage() {
   const data = await apiGetSafe<{ institutions: Institution[] }>("/universities?limit=100", { institutions: [] });
+  const itemList = { "@context": "https://schema.org", "@type": "ItemList", name: "Universities", itemListElement: data.institutions.slice(0, 100).map((institution, index) => ({ "@type": "ListItem", position: index + 1, item: { "@type": "CollegeOrUniversity", name: institution.name, url: "/universities/" + institution.slug } })) };
   return (
     <div className="container-page py-8">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(itemList) }} />
       <h1 className="text-2xl font-bold tracking-tight md:text-3xl" style={{ color: "var(--text-primary)" }}>Global university directory</h1>
       <p className="mt-1 max-w-2xl text-sm" style={{ color: "var(--text-muted)" }}>
         Reference data is clearly labelled until an institution claims and verifies its profile. We never publish statistics for cohorts smaller than five graduates.
