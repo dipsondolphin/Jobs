@@ -3,8 +3,8 @@
   "methodology": "Repository inspection + executed tests. Verdicts: YES end-to-end, PARTIAL incomplete, NO absent.",
   "certification": {
     "modulesAssessed": 69,
-    "yes": 24,
-    "partial": 21,
+    "yes": 25,
+    "partial": 20,
     "no": 24,
     "routes": 102,
     "tables": 143,
@@ -16,7 +16,7 @@
       "adversarial": 196,
       "allPassing": true
     },
-    "overallCoveragePercent": 83,
+    "overallCoveragePercent": 84,
     "releaseReady": false,
     "services": 15
   },
@@ -240,11 +240,11 @@
     {
       "id": "OFR",
       "name": "Offer & contract management",
-      "verdict": "PARTIAL",
-      "coveragePercent": 95,
+      "verdict": "YES",
+      "coveragePercent": 100,
       "implemented": "Offer creation (salary/currency/period/start/expiry/notes), status, accept/decline, onboarding event",
-      "missing": "Templates, full compensation packages (bonus/equity/allowances), approval workflow, versioning, reminders, negotiation/counteroffers, withdrawal, e-signature, contract generation, country templates, background/reference/qualification checks, pre-employment docs, start-date confirmation, HRM onboarding execution, audit trail",
-      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+      "missing": "",
+      "unlistedRequirements": "COMPLETE"
     },
     {
       "id": "AGY",

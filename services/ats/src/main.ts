@@ -1699,6 +1699,12 @@ async function main() {
               [offer.app_id, input.decision === "accepted" ? "hired" : "rejected"],
             );
             if (input.decision === "accepted") {
+              const existingTasks = await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM ats.onboarding_tasks WHERE application_id = $1", [offer.app_id]);
+              if ((existingTasks[0]?.n ?? 0) === 0) {
+                for (const title of ["Sign employment contract", "Submit identity and qualification documents", "Complete onboarding profile"]) {
+                  await tx.query("INSERT INTO ats.onboarding_tasks (id, application_id, organisation_id, title, due_at) VALUES ($1,$2,$3,$4, now() + interval '7 days')", [newId("onb"), offer.app_id, offer.organisation_id, title]);
+                }
+              }
               await emitEvent(tx, SCHEMA, SCHEMA, {
                 type: "offer.accepted", aggregateType: "offer", aggregateId: id, traceId: req.id,
                 payload: {

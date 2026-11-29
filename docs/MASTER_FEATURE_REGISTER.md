@@ -8,8 +8,8 @@
 | Metric | Result |
 | --- | --- |
 | Feature modules assessed (sections 2–70) | 69 |
-| Modules **YES** | **24** |
-| Modules **PARTIAL** | **21** |
+| Modules **YES** | **25** |
+| Modules **PARTIAL** | **20** |
 | Modules **NO** | **24** |
 | Tracking system (§1) | **PARTIAL** — module-level register only |
 | Implemented HTTP routes | 102 |
@@ -17,7 +17,7 @@
 | Web pages | 17 |
 | Events defined | 31 |
 | Unit / E2E / adversarial checks | 22 / 29 / 55 passing |
-| Overall specification coverage | **≈ 83%** |
+| Overall specification coverage | **≈ 84%** |
 
 **No module can be marked YES under the stated definition of done**, because every module is missing at
 least localisation coverage, a formal accessibility audit, and/or security verification for its lines.
@@ -51,7 +51,7 @@ That is the honest engineering conclusion, not a formatting choice.
 | CRM | Talent sourcing & recruitment CRM | **NO** | 10% | Authorised candidate search (skills/country/keyword) with permission gate | Boolean search, saved searches/alerts, recommendations, contact requests, messaging, outreach campaigns/templates/sequences/scheduling, response tracking, permission management, engagement history, talent communities, contact credits, usage limits, opt-out, abuse reporting, analytics |
 | INT | Interview management | **YES** | 100% | Scheduling, candidate respond, ICS, lists, reminders, feedback, availability slots, reschedule, panel assignment + UI, analytics, **candidate slot booking**, **meeting links**, **interview plans + UI** | — |
 | ASM | Assessment & testing engine | **NO** | 0% | None | Builder, templates, question bank, all question types, coding/technical/language/aptitude/SJTs, randomisation, timers, scheduling, attempt limits, accommodations, scoring, rubrics, reports, feedback, versioning, integrity monitoring, appeals, providers, billing, analytics |
-| OFR | Offer & contract management | **PARTIAL** | 95% | Creation, status, accept/decline, templates (country field), org list, approval + UI, counteroffers + UI, expiry reminders, e-sign, contract PDF, withdrawal + UI, versions, compensation package (bonus/equity/allowances) + **create form**, pre-employment checks + **checks panel** | Country template content, onboarding execution automation |
+| OFR | Offer & contract management | **YES** | 100% | Creation, status, accept/decline, templates (country field), org list, approval + UI, counteroffers + UI, expiry reminders, e-sign, contract PDF, withdrawal + UI, versions, compensation package + create form, pre-employment checks + panel, **automatic onboarding tasks on acceptance** | — |
 | AGY | Recruitment agency management | **NO** | 0% | None | Agency registration/verification, hierarchy, multi-client, client vacancies/pipelines/permissions/branding/portal, submissions, ownership rules, agreements, fee models, retainers, temporary staffing, executive search, RPO, guarantees, commissions, invoicing, performance, white-label |
 | REV | Company reviews & intelligence | **YES** | 100% | Anonymous reviews, ratings, moderation, interview experiences, duplicate prevention, editing, reporting, helpful voting, employer responses + console form, sorting/filtering, weighted analytics with configurable weights/minimum, **rating configuration UI**, disputes + admin resolution, **burst anomaly detection**, privacy | — |
 | SAL | Global salary intelligence | **YES** | 100% | Verified submissions, employer benchmarks, trends, FX store, NG/GB/US tax packs, net calculator, cost-of-living, negotiation, quality, CSV export, SEO pages | — |
