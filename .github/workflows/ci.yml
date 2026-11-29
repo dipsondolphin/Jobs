@@ -15,6 +15,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: node --check scripts/audit.mjs
+      - run: node scripts/check-migrations.mjs
       - run: npm run build -w @dexxa/web
   security:
     runs-on: ubuntu-latest
@@ -30,6 +31,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: dexxa-jobs-os:ci
+          severity: HIGH,CRITICAL
+          exit-code: "0"
       - name: Build image
         uses: docker/build-push-action@v6
         with:
