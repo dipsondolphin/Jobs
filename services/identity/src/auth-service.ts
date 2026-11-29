@@ -178,7 +178,7 @@ export function createAuthService(db: Database, cfg: AuthConfig) {
         await repo.recordLoginAttempt(db, { email: input.email, ip: ctx.ip, success: false, reason: "unknown_user" });
         throw new AppError(401, "invalid_credentials", "Email or password is incorrect");
       }
-      if (user.status === "suspended") throw forbidden("This account is suspended. Contact support.");
+      if (user.status !== "active") throw forbidden("This account is not active. Contact support.");
       if (user.locked_until && user.locked_until.getTime() > Date.now()) {
         throw new AppError(403, "account_locked", "Too many failed attempts. Try again in a few minutes.");
       }

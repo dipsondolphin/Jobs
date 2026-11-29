@@ -26,6 +26,7 @@ type ServiceName = keyof typeof SERVICES;
 const ROUTES: Array<{ prefix: string; service: ServiceName; strip: string }> = [
   { prefix: "/api/v1/developer", service: "identity", strip: "/api/v1/developer" },
   { prefix: "/api/v1/oauth", service: "identity", strip: "/api/v1/oauth" },
+  { prefix: "/api/v1/scim", service: "identity", strip: "/api/v1/scim" },
   { prefix: "/api/v1/auth", service: "identity", strip: "/api/v1/auth" },
   { prefix: "/api/v1/candidates", service: "candidates", strip: "/api/v1/candidates" },
   { prefix: "/api/v1/admin/review-anomalies", service: "employers", strip: "/api/v1/admin/review-anomalies" },

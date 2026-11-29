@@ -303,6 +303,58 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
     },
   });
 
+  const scimToken = () => {
+    const configured = optionalEnv("SCIM_TOKEN");
+    if (configured) return configured;
+    return process.env.NODE_ENV === "production" ? null : "dev-scim-token";
+  };
+  const requireScim = (req: any) => {
+    const token = scimToken();
+    if (!token) throw new AppError(503, "scim_disabled", "SCIM is not configured");
+    if (req.headers.authorization !== "Bearer " + token) throw unauthorized("Invalid SCIM token");
+  };
+
+  app.get("/v1/scim/v2/Users", {
+    schema: { tags: ["scim"], summary: "SCIM list users", security: [] },
+    handler: async (req) => {
+      requireScim(req);
+      const rows = await db.query<any>("SELECT id, email, full_name, status, created_at FROM identity.users WHERE status <> 'merged' ORDER BY created_at DESC LIMIT 100");
+      return { schemas: ["urn:ietf:params:scim:api:messages:2.0:ListResponse"], totalResults: rows.length, Resources: rows.map((row) => ({ id: row.id, userName: row.email, name: { formatted: row.full_name }, active: row.status === "active" })) };
+    },
+  });
+
+  app.post("/v1/scim/v2/Users", {
+    schema: { tags: ["scim"], summary: "SCIM create user", security: [] },
+    handler: async (req, reply) => {
+      requireScim(req);
+      const input = parse(z.object({ userName: z.string().email(), name: z.object({ givenName: z.string().optional(), familyName: z.string().optional() }).optional(), active: z.boolean().default(true) }), req.body);
+      const fullName = [input.name?.givenName, input.name?.familyName].filter(Boolean).join(" ") || input.userName.split("@")[0];
+      const result = await auth.register({ email: input.userName, password: "Scim!" + randomToken(16), fullName, kind: "candidate", country: "NG", locale: "en", acceptedTerms: true }, { ip: "scim", userAgent: "scim", requestId: req.id });
+      reply.code(201);
+      return { id: result.user.id, userName: input.userName, name: { formatted: fullName }, active: true };
+    },
+  });
+
+  app.patch("/v1/scim/v2/Users/:id", {
+    schema: { tags: ["scim"], summary: "SCIM update user", security: [] },
+    handler: async (req) => {
+      requireScim(req);
+      const input = parse(z.object({ active: z.boolean().optional() }), req.body);
+      if (typeof input.active === "boolean") await db.query("UPDATE identity.users SET status = $2 WHERE id = $1", [(req.params as any).id, input.active ? "active" : "suspended"]);
+      return { id: (req.params as any).id, active: input.active ?? true };
+    },
+  });
+
+  app.delete("/v1/scim/v2/Users/:id", {
+    schema: { tags: ["scim"], summary: "SCIM deactivate user", security: [] },
+    handler: async (req, reply) => {
+      requireScim(req);
+      await db.query("UPDATE identity.users SET status = 'deleted' WHERE id = $1", [(req.params as any).id]);
+      reply.code(204);
+      return null;
+    },
+  });
+
   app.get("/v1/auth/sessions", {
     schema: { tags: ["auth"], summary: "List active sessions" },
     handler: async (req) => {
@@ -891,6 +943,42 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
       const consents = await db.query<any>("DELETE FROM identity.consents WHERE created_at < now() - interval '730 days' RETURNING id");
       await audit(db, "identity", { actorId: principal.userId, action: "privacy.retention_run", resourceType: "retention", resourceId: "run", requestId: req.id });
       return { sessionsDeleted: sessions.length, dsarDeleted: dsar.length, consentsDeleted: consents.length };
+    },
+  });
+
+  app.get("/v1/admin/users/duplicates", {
+    schema: { tags: ["admin"], summary: "Possible duplicate accounts" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "users.read");
+      const rows = await db.query(
+        "SELECT lower(full_name) AS name_key, count(*)::int AS n, array_agg(id) AS user_ids FROM identity.users WHERE status <> 'merged' GROUP BY lower(full_name) HAVING count(*) > 1 ORDER BY n DESC LIMIT 50",
+      );
+      return { groups: rows };
+    },
+  });
+
+  app.post("/v1/admin/users/:id/merge", {
+    schema: { tags: ["admin"], summary: "Merge a duplicate account into a primary account" },
+    handler: async (req) => {
+      const principal = await helpers.required(req);
+      requirePermission(principal, "users.write");
+      const input = parse(z.object({ duplicateUserId: z.string().min(2) }), req.body);
+      const primaryId = (req.params as any).id;
+      if (primaryId === input.duplicateUserId) throw badRequest("Cannot merge an account into itself");
+      const rows = await db.query<any>("SELECT id, status FROM identity.users WHERE id = ANY($1::text[])", [[primaryId, input.duplicateUserId]]);
+      if (rows.length !== 2) throw notFound("One of the accounts was not found");
+      await db.transaction(async (tx) => {
+        await tx.query("INSERT INTO identity.user_roles (user_id, role, tenant_id, granted_by) SELECT $1, role, tenant_id, granted_by FROM identity.user_roles WHERE user_id = $2 ON CONFLICT DO NOTHING", [primaryId, input.duplicateUserId]);
+        await tx.query("DELETE FROM identity.organisation_memberships WHERE user_id = $2 AND organisation_id IN (SELECT organisation_id FROM identity.organisation_memberships WHERE user_id = $1)", [primaryId, input.duplicateUserId]);
+        await tx.query("UPDATE identity.organisation_memberships SET user_id = $1 WHERE user_id = $2", [primaryId, input.duplicateUserId]);
+        await tx.query("UPDATE identity.sessions SET revoked_at = now(), revoked_reason = 'merged' WHERE user_id = $1 AND revoked_at IS NULL", [input.duplicateUserId]);
+        await tx.query("UPDATE identity.users SET status = 'merged', merged_into = $2 WHERE id = $1", [input.duplicateUserId, primaryId]);
+        await tx.query("UPDATE identity.consents SET user_id = $1 WHERE user_id = $2", [primaryId, input.duplicateUserId]);
+        await tx.query("UPDATE identity.login_events SET user_id = $1 WHERE user_id = $2", [primaryId, input.duplicateUserId]);
+      });
+      await audit(db, "identity", { actorId: principal.userId, action: "user.merged", resourceType: "user", resourceId: input.duplicateUserId, requestId: req.id });
+      return { primaryUserId: primaryId, mergedUserId: input.duplicateUserId };
     },
   });
 
