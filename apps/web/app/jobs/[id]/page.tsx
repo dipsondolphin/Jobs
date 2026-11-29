@@ -6,6 +6,7 @@ import { CompanyLogo } from "@/components/Logo";
 import { Badge } from "@/components/ui/Badge";
 import { ApplyPanel } from "@/components/jobs/ApplyPanel";
 import { JobActions } from "@/components/jobs/JobActions";
+import { CompareButton } from "@/components/jobs/CompareButton";
 import { JobCard } from "@/components/jobs/JobCard";
 import { apiGet, apiGetSafe } from "@/lib/api";
 import { getSession } from "@/lib/auth";
@@ -190,7 +191,7 @@ export default async function JobDetailPage({ params }: PageProps) {
             {job.relocationSupport ? <p className="mt-1 text-xs" style={{ color: "var(--text-secondary)" }}>Relocation support available</p> : null}
 
             <div className="mt-4">
-              <JobActions jobId={job.id} />
+              <div className="flex flex-wrap gap-2"><JobActions jobId={job.id} /><CompareButton jobId={job.id} /></div>
               <ApplyPanel jobId={job.id} applicationMode={job.applicationMode} externalUrl={null} signedIn={Boolean(session)} alreadyApplied={alreadyApplied} screeningQuestions={job.screeningQuestions ?? []} />
             </div>
 
@@ -216,6 +217,7 @@ export default async function JobDetailPage({ params }: PageProps) {
           <div><dt className="text-xs" style={{ color: "var(--text-muted)" }}>Compensation</dt><dd>{salary ?? "Not disclosed"}{monthlyMin ? " · " + monthlyMin.toLocaleString() + (monthlyMax && monthlyMax !== monthlyMin ? "–" + monthlyMax.toLocaleString() : "") + " / month" : ""}{annualMin ? " · " + annualMin.toLocaleString() + (annualMax && annualMax !== annualMin ? "–" + annualMax.toLocaleString() : "") + " / year" : ""}</dd></div>
           <div><dt className="text-xs" style={{ color: "var(--text-muted)" }}>Posted / verified</dt><dd>{postedAt ? postedAt.toLocaleDateString("en-GB") : "Recently"}{daysLeft !== null ? " · closes in " + Math.max(0, daysLeft) + " day" + (daysLeft === 1 ? "" : "s") : ""}</dd></div>
           <div><dt className="text-xs" style={{ color: "var(--text-muted)" }}>Open vacancies</dt><dd>{vacancies.total} role{vacancies.total === 1 ? "" : "s"} at this employer</dd></div>
+          <div><dt className="text-xs" style={{ color: "var(--text-muted)" }}>Location map</dt><dd><a className="link" target="_blank" rel="noreferrer" href={"https://www.openstreetmap.org/search?query=" + encodeURIComponent([job.locations[0]?.city, job.locations[0]?.country].filter(Boolean).join(", "))}>View on map</a></dd></div>
           <div><dt className="text-xs" style={{ color: "var(--text-muted)" }}>Company rating</dt><dd>{rating ? rating + " / 5 from " + ratingValues.length + " review" + (ratingValues.length === 1 ? "" : "s") : "No reviews yet"}</dd></div>
         </dl>
         {preferred.length > 0 ? (
@@ -226,7 +228,7 @@ export default async function JobDetailPage({ params }: PageProps) {
         ) : null}
         {candidateSkills.length > 0 && job.skills.length > 0 ? (
           <div className="mt-4 rounded-lg border p-3 text-sm" style={{ borderColor: "var(--border)", color: "var(--text-secondary)" }}>
-            <p><strong style={{ color: "var(--text-primary)" }}>Skills match:</strong> {matchedSkills.length} of {job.skills.length} required skills on your profile.</p>
+            <p><strong style={{ color: "var(--text-primary)" }}>Skills match:</strong> {Math.round((matchedSkills.length / Math.max(1, job.skills.length)) * 100)}% ({matchedSkills.length} of {job.skills.length}) on your profile.</p>
             {missingSkills.length > 0 ? <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>Gaps: {missingSkills.join(", ")}</p> : <p className="mt-1 text-xs" style={{ color: "var(--color-success)" }}>No skill gaps detected.</p>}
           </div>
         ) : null}

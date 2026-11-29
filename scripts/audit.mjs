@@ -908,6 +908,16 @@ async function main() {
   const funnelCheck = await call("GET", "/org/analytics/funnel", undefined, atsToken);
   check("A195", "medium", "funnel analytics endpoint responds for the employer", funnelCheck.status === 200 && typeof funnelCheck.body?.counts === "object", funnelCheck.status);
 
+  // ── job detail depth
+  const companyFilter = await call("GET", "/search/jobs?company=JDP&limit=5");
+  const companyMissing = await call("GET", "/search/jobs?company=NoSuchCompanyXYZ&limit=5");
+  check("A196", "high", "company filter narrows search results", companyFilter.status === 200 && companyFilter.body?.total >= 1 && companyMissing.body?.total === 0, JSON.stringify({ hit: companyFilter.body?.total, miss: companyMissing.body?.total }));
+  const savedJob = flowJob.body?.job?.id ? await call("POST", "/candidates/me/saved-jobs", { jobId: flowJob.body.job.id }, atsCandidateToken) : { status: 0 };
+  const jdpSavedList = await call("GET", "/candidates/me/saved-jobs", undefined, atsCandidateToken);
+  check("A197", "medium", "jobs can be saved and listed", savedJob.status === 201 && (jdpSavedList.body?.jobIds ?? []).includes(flowJob.body?.job?.id), savedJob.status);
+  const reportJob = flowJob.body?.job?.id ? await call("POST", "/jobs/" + flowJob.body.job.id + "/report", { reason: "misleading" }, atsCandidateToken) : { status: 0 };
+  check("A198", "medium", "vacancies can be reported", reportJob.status === 201, reportJob.status);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

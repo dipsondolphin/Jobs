@@ -423,7 +423,8 @@ async function main() {
           const limit = Math.min(Number(q.limit) || 20, 50);
           const cursor = decodeCursor<{ offset: number }>(q.cursor);
           const offset = cursor?.offset ?? 0;
-          const { clause, params } = buildWhere(filters);
+          let { clause, params } = buildWhere(filters);
+          if (q.company) { params.push("%" + String(q.company) + "%"); clause += " AND d.company_name ILIKE $" + params.length; }
 
           let orderBy =
             filters.sort === "recent" ? "d.posted_at DESC"

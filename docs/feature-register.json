@@ -43,7 +43,7 @@
       "id": "JDP",
       "name": "Job details page",
       "verdict": "PARTIAL",
-      "coveragePercent": 82,
+      "coveragePercent": 92,
       "implemented": "reference, schedule, pay breakdown, countdown, vacancy count, rating, preferred quals, skills gap, save/share/report",
       "missing": "compare, match scoring, map, Q&A",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
