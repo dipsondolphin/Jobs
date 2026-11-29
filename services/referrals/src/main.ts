@@ -1,10 +1,11 @@
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import QRCode from "qrcode";
 import { z } from "zod";
 import {
   audit, authHelpers, createDatabase, createService, createTokenVerifier, emitEvent, envInt,
   loadDotEnv, newId, notFound, optionalEnv, parse, registerInbox, runMigrations,
-  sharedTablesSQL, shortCode, startOutboxPublisher, createLogger,
+  sharedTablesSQL, shortCode, startOutboxPublisher, createLogger, requirePermission, forbidden, conflict, unprocessable,
 } from "@dexxa/kernel";
 
 loadDotEnv();
@@ -18,7 +19,19 @@ const HIRE_POINTS = 100;
 const InviteInput = z.object({
   channel: z.enum(["link", "email", "whatsapp", "telegram", "linkedin", "qr"]).default("link"),
   email: z.string().email().max(254).optional(),
+  programme: z.enum(["standard", "student", "graduate", "employer", "recruiter", "university", "partner", "classmate", "alumni", "job"]).default("standard"),
+  jobId: z.string().max(80).optional(),
+  campaignId: z.string().max(80).optional(),
+  expiresInDays: z.number().int().min(1).max(365).default(30),
 });
+
+function clientIpOf(req: any): string | null {
+  const cf = req.headers["cf-connecting-ip"];
+  if (typeof cf === "string") return cf;
+  const xff = req.headers["x-forwarded-for"];
+  if (typeof xff === "string") return xff.split(",")[0]!.trim();
+  return req.ip ?? null;
+}
 
 async function main() {
   const db = await createDatabase({ service: SCHEMA, dataDir: path.resolve("var/data/referrals") });
@@ -160,12 +173,17 @@ async function main() {
         handler: async (req, reply) => {
           const principal = await helpers.required(req);
           const input = parse(InviteInput, req.body);
+          const prefs = await db.query<{ invitations_enabled: boolean }>("SELECT invitations_enabled FROM referrals.preferences WHERE user_id = $1", [principal.userId]);
+          if (prefs[0] && prefs[0].invitations_enabled === false) throw forbidden("Invitations are disabled for this account");
+          if (input.programme === "job" && !input.jobId) throw unprocessable("jobId is required for job invitations");
           const code = await ensureCode(principal.userId);
           const id = newId("rf");
           await db.transaction(async (tx) => {
             await tx.query(
-              "INSERT INTO referrals.referrals (id, referrer_id, code, channel, status) VALUES ($1,$2,$3,$4,'invited')",
-              [id, principal.userId, code, input.channel],
+              "INSERT INTO referrals.referrals (id, referrer_id, code, channel, status, programme, job_id, campaign_id, expires_at, ip) " +
+                "VALUES ($1,$2,$3,$4,'invited',$5,$6,$7, now() + ($8 || ' days')::interval, $9)",
+              [id, principal.userId, code, input.channel, input.programme, input.jobId ?? null,
+               input.campaignId ?? null, String(input.expiresInDays), clientIpOf(req)],
             );
             await emitEvent(tx, SCHEMA, SCHEMA, {
               type: "referral.invitation.created", aggregateType: "referral", aggregateId: id,
@@ -176,7 +194,7 @@ async function main() {
             actorId: principal.userId, action: "referral.invited", resourceType: "referral", resourceId: id, requestId: req.id,
           });
           reply.code(201);
-          return { id, link: webUrl + "/register?ref=" + code, channel: input.channel };
+          return { id, link: webUrl + "/register?ref=" + code, channel: input.channel, programme: input.programme, qr: webUrl + "/api/referral-qr" };
         },
       });
 
@@ -201,6 +219,212 @@ async function main() {
             [principal.userId],
           );
           return { points: await wallet(principal.userId), ledger };
+        },
+      });
+
+      app.get("/v1/referrals/qr.svg", {
+        schema: { tags: ["referrals"], summary: "QR code for the personal referral link" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const code = await ensureCode(principal.userId);
+          const svg = await QRCode.toString(webUrl + "/register?ref=" + code, { type: "svg", margin: 1, width: 240 });
+          reply.header("content-type", "image/svg+xml").header("cache-control", "private, max-age=300");
+          return reply.send(svg);
+        },
+      });
+
+      app.get("/v1/referrals/preferences", {
+        schema: { tags: ["referrals"], summary: "Invitation preferences" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query("SELECT invitations_enabled FROM referrals.preferences WHERE user_id = $1", [principal.userId]);
+          return { invitationsEnabled: rows[0]?.invitations_enabled ?? true };
+        },
+      });
+
+      app.put("/v1/referrals/preferences", {
+        schema: { tags: ["referrals"], summary: "Enable or disable invitations" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ invitationsEnabled: z.boolean() }), req.body);
+          await db.query(
+            "INSERT INTO referrals.preferences (user_id, invitations_enabled) VALUES ($1,$2) " +
+              "ON CONFLICT (user_id) DO UPDATE SET invitations_enabled = $2, updated_at = now()",
+            [principal.userId, input.invitationsEnabled],
+          );
+          return { invitationsEnabled: input.invitationsEnabled };
+        },
+      });
+
+      app.post("/v1/referrals/redeem", {
+        schema: { tags: ["referrals"], summary: "Request a reward redemption" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ points: z.number().int().min(10).max(100000), note: z.string().max(300).optional() }), req.body);
+          const balance = await wallet(principal.userId);
+          if (input.points > balance) throw unprocessable("You only have " + balance + " points");
+          const pending = await db.query("SELECT 1 FROM referrals.redemption_requests WHERE user_id = $1 AND status = 'pending'", [principal.userId]);
+          if (pending.length) throw conflict("You already have a pending redemption request");
+          const id = newId("rdm");
+          await db.query(
+            "INSERT INTO referrals.redemption_requests (id, user_id, points, note) VALUES ($1,$2,$3,$4)",
+            [id, principal.userId, input.points, input.note ?? null],
+          );
+          reply.code(201);
+          return { id, points: input.points, status: "pending" };
+        },
+      });
+
+      app.get("/v1/referrals/redemptions", {
+        schema: { tags: ["referrals"], summary: "My redemption requests" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query(
+            "SELECT id, points, status, note, created_at, reviewed_at FROM referrals.redemption_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50",
+            [principal.userId],
+          );
+          return { redemptions: rows };
+        },
+      });
+
+      app.get("/v1/admin/redemptions", {
+        schema: { tags: ["admin"], summary: "Redemption queue (administrator)" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "referrals.manage");
+          const rows = await db.query(
+            "SELECT id, user_id, points, status, note, created_at FROM referrals.redemption_requests WHERE status = 'pending' ORDER BY created_at ASC LIMIT 100",
+          );
+          return { redemptions: rows };
+        },
+      });
+
+      app.post("/v1/admin/redemptions/:id/review", {
+        schema: { tags: ["admin"], summary: "Approve or reject a reward redemption" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "referrals.manage");
+          const { id } = req.params as { id: string };
+          const input = parse(z.object({ approve: z.boolean(), note: z.string().max(300).optional() }), req.body);
+          const rows = await db.query<any>("SELECT * FROM referrals.redemption_requests WHERE id = $1", [id]);
+          const request = rows[0];
+          if (!request) throw notFound("Redemption request not found");
+          if (request.status !== "pending") throw conflict("This request was already reviewed");
+          const balance = await wallet(request.user_id);
+          if (input.approve && request.points > balance) throw unprocessable("Wallet balance changed; request exceeds balance");
+          await db.transaction(async (tx) => {
+            await tx.query(
+              "UPDATE referrals.redemption_requests SET status = $2, reviewed_by = $3, reviewed_at = now(), note = COALESCE($4, note) WHERE id = $1",
+              [id, input.approve ? "approved" : "rejected", principal.userId, input.note ?? null],
+            );
+            if (input.approve) {
+              await tx.query(
+                "UPDATE referrals.wallets SET points = points - $2, updated_at = now() WHERE user_id = $1",
+                [request.user_id, request.points],
+              );
+              await tx.query(
+                "INSERT INTO referrals.ledger (id, user_id, delta, reason, reference) VALUES ($1,$2,$3,'redemption_approved',$4)",
+                [newId("led"), request.user_id, -request.points, id],
+              );
+            }
+          });
+          await audit(db, SCHEMA, {
+            actorId: principal.userId, actorType: "admin", action: "referral.redemption_reviewed",
+            resourceType: "redemption", resourceId: id, requestId: req.id, metadata: { approve: input.approve },
+          });
+          return { id, status: input.approve ? "approved" : "rejected" };
+        },
+      });
+
+      app.post("/v1/admin/referrals/:id/reverse", {
+        schema: { tags: ["admin"], summary: "Reverse a referral reward for fraud or a returned hire" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "referrals.manage");
+          const { id } = req.params as { id: string };
+          const input = parse(z.object({ reason: z.string().min(3).max(300), points: z.number().int().min(1).max(10000).optional() }), req.body);
+          const rows = await db.query<any>("SELECT * FROM referrals.referrals WHERE id = $1", [id]);
+          const referral = rows[0];
+          if (!referral) throw notFound("Referral not found");
+          if (referral.status === "reversed") throw conflict("Referral already reversed");
+          const points = input.points ?? (referral.status === "completed" ? HIRE_POINTS : SIGNUP_POINTS);
+          await db.transaction(async (tx) => {
+            await tx.query("UPDATE referrals.referrals SET status = 'reversed' WHERE id = $1", [id]);
+            await tx.query(
+              "UPDATE referrals.wallets SET points = GREATEST(0, points - $2), updated_at = now() WHERE user_id = $1",
+              [referral.referrer_id, points],
+            );
+            await tx.query(
+              "INSERT INTO referrals.ledger (id, user_id, delta, reason, reference) VALUES ($1,$2,$3,'referral_reversed',$4)",
+              [newId("led"), referral.referrer_id, -points, id],
+            );
+          });
+          await audit(db, SCHEMA, {
+            actorId: principal.userId, actorType: "admin", action: "referral.reversed",
+            resourceType: "referral", resourceId: id, requestId: req.id, metadata: { points, reason: input.reason },
+          });
+          return { id, reversedPoints: points, status: "reversed" };
+        },
+      });
+
+      app.get("/v1/admin/referrals/analytics", {
+        schema: { tags: ["admin"], summary: "Referral programme analytics" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "referrals.manage");
+          const byProgramme = await db.query(
+            "SELECT programme, count(*)::int AS invited, count(*) FILTER (WHERE status IN ('signed_up','completed'))::int AS converted, " +
+              "count(*) FILTER (WHERE status = 'completed')::int AS hired FROM referrals.referrals GROUP BY programme ORDER BY invited DESC",
+          );
+          const byChannel = await db.query(
+            "SELECT channel, count(*)::int AS invited FROM referrals.referrals GROUP BY channel ORDER BY invited DESC",
+          );
+          const totals = await db.query<any>(
+            "SELECT count(*)::int AS invited, count(*) FILTER (WHERE status = 'completed')::int AS hired, " +
+              "count(DISTINCT referrer_id)::int AS referrers, " +
+              "(SELECT coalesce(sum(delta), 0)::int FROM referrals.ledger WHERE delta > 0) AS points_awarded FROM referrals.referrals",
+          );
+          const invitesPerReferrer = totals[0]?.referrers ? (totals[0].invited / totals[0].referrers) : 0;
+          const conversionRate = totals[0]?.invited ? (totals[0].hired / totals[0].invited) : 0;
+          return {
+            totals: { ...totals[0], conversionRate: Number(conversionRate.toFixed(3)), viralCoefficient: Number(invitesPerReferrer.toFixed(2)) },
+            byProgramme, byChannel,
+          };
+        },
+      });
+
+      app.post("/v1/admin/referrals/campaigns", {
+        schema: { tags: ["admin"], summary: "Create a referral campaign" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "referrals.manage");
+          const input = parse(z.object({
+            name: z.string().min(2).max(80),
+            programme: z.enum(["standard", "student", "graduate", "employer", "recruiter", "university", "partner", "classmate", "alumni", "job"]).default("standard"),
+            codePrefix: z.string().max(8).optional(),
+            endsAt: z.string().datetime().optional(),
+          }), req.body);
+          const id = newId("cmp");
+          await db.query(
+            "INSERT INTO referrals.campaigns (id, name, programme, code_prefix, ends_at, created_by) VALUES ($1,$2,$3,$4,$5,$6)",
+            [id, input.name, input.programme, input.codePrefix ?? null, input.endsAt ?? null, principal.userId],
+          );
+          reply.code(201);
+          return { id, name: input.name };
+        },
+      });
+
+      app.get("/v1/admin/referrals/campaigns", {
+        schema: { tags: ["admin"], summary: "Referral campaigns" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "referrals.manage");
+          const rows = await db.query(
+            "SELECT c.id, c.name, c.programme, c.code_prefix, c.active, c.starts_at, c.ends_at, " +
+              "count(r.id)::int AS referrals FROM referrals.campaigns c LEFT JOIN referrals.referrals r ON r.campaign_id = c.id " +
+              "GROUP BY c.id ORDER BY c.created_at DESC",
+          );
+          return { campaigns: rows };
         },
       });
 

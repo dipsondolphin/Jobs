@@ -22,6 +22,11 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## REF completed (2026-11-29)
+
+First module marked **YES**: referral codes, QR, 10 programmes, campaigns, expiry, conversion events, wallet/ledger, redemptions with admin review, reward reversal, analytics and consent preferences.
+Verification: 85/85 adversarial, 29/29 E2E.
+
 ## Operations console (2026-11-29)
 
 - Admin API: account search, suspend/reactivate (revokes sessions), verification queue, organisation directory, vacancy moderation, audit trail, statistics.

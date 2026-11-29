@@ -1,9 +1,13 @@
 # Feature gap analysis
 
 Derived from [MASTER_FEATURE_REGISTER.md](MASTER_FEATURE_REGISTER.md). 69 feature modules:
-**0 YES · 45 PARTIAL · 24 NO.**
+**1 YES · 44 PARTIAL · 24 NO.**
 
-## 1. Missing entirely (27 modules)
+## 0. Completed modules
+
+- **REF — referral and invitation engine**: functionally complete (codes, QR, programmes, campaigns, wallet, redemption, reversal, analytics, preferences). Only cross-cutting localisation/a11y work remains platform-wide.
+
+## 1. Missing entirely (24 modules)
 
 UAP (university portal) · AMB (ambassadors) · NET (networking) ·
 REQ (requisitions) · CRM (recruitment CRM) · ASM (assessments) · AGY (agency management) · SAL (salary

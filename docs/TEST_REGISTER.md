@@ -62,7 +62,8 @@ Last executed: 2026-11-29.
 | AD-05 | Adversarial | Saved search CRUD, run, anonymous denial (A64–A67) | `node scripts/audit.mjs` | ✅ pass |
 | AD-06 | Adversarial | Settings RBAC, versioning, history, validation (A68–A72) | `node scripts/audit.mjs` | ✅ pass |
 | AD-07 | Adversarial | Admin RBAC, suspension, moderation, audit access (A73–A78) | `node scripts/audit.mjs` | ✅ pass |
-| AD-03 | Adversarial | Full suite | `node scripts/audit.mjs` | ✅ **79/79 pass** |
+| AD-08 | Adversarial | Referral completion: QR, preference block, analytics, campaigns, redemption (A79–A84) | `node scripts/audit.mjs` | ✅ pass |
+| AD-03 | Adversarial | Full suite | `node scripts/audit.mjs` | ✅ **85/85 pass** |
 
 ## Scenario coverage exercised manually
 

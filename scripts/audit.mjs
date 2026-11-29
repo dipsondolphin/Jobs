@@ -414,6 +414,39 @@ async function main() {
   const notAdminLogin = await call("POST", "/auth/login", { email: notAdminOps.email, password: notAdminOps.password });
   check("A78", "critical", "non-administrators cannot list accounts", (await call("GET", "/admin/users", undefined, notAdminLogin.body.tokens.accessToken)).status === 403);
 
+  // ── referral module completion
+  const refOwner = await register("candidate", "Referral Owner 2");
+  const refOwnerLogin = await call("POST", "/auth/login", { email: refOwner.email, password: refOwner.password });
+  const refOwnerToken = refOwnerLogin.body.tokens.accessToken;
+  const refOwnerHeaders = { "content-type": "application/json" };
+  const refMe2 = await call("GET", "/referrals/me", undefined, refOwnerToken);
+  await call("POST", "/auth/register", {
+    email: "referee2." + stamp + "@dexxa.test", password: "EnterprisePass1!", fullName: "Referred Two",
+    kind: "candidate", country: "NG", locale: "en", acceptedTerms: true, referralCode: refMe2.body?.code,
+  });
+  await sleep(2500);
+  const qr = await call("GET", "/referrals/qr.svg", undefined, refOwnerToken);
+  check("A79", "medium", "referral QR code renders as SVG", qr.status === 200 && String(qr.headers.get("content-type")).includes("svg") && qr.text.startsWith("<svg"), qr.status);
+  const jobInvite = await call("POST", "/referrals/invite", { channel: "link", programme: "job" }, refOwnerToken);
+  check("A80", "medium", "job invitations require a vacancy", jobInvite.status === 422, jobInvite.status);
+  await call("PUT", "/referrals/preferences", { invitationsEnabled: false }, refOwnerToken);
+  const blockedInvite = await call("POST", "/referrals/invite", { channel: "link" }, refOwnerToken);
+  await call("PUT", "/referrals/preferences", { invitationsEnabled: true }, refOwnerToken);
+  check("A81", "high", "invitation preference blocks new invitations", blockedInvite.status === 403, blockedInvite.status);
+  execGrant(process.execPath, ["scripts/grant-role.mjs", refOwner.email, "super_admin"], { encoding: "utf8" });
+  const refAdminLogin = await call("POST", "/auth/login", { email: refOwner.email, password: refOwner.password });
+  const refAdminToken = refAdminLogin.body.tokens.accessToken;
+  const analytics = await call("GET", "/admin/referrals/analytics", undefined, refAdminToken);
+  check("A82", "high", "referral analytics available to programme managers", analytics.status === 200 && analytics.body?.totals && Array.isArray(analytics.body?.byProgramme), analytics.status);
+  const campaign = await call("POST", "/admin/referrals/campaigns", { name: "Audit campaign", programme: "student" }, refAdminToken);
+  const campaigns = await call("GET", "/admin/referrals/campaigns", undefined, refAdminToken);
+  check("A83", "medium", "campaigns can be created and listed", campaign.status === 201 && campaigns.body?.campaigns?.some((entry) => entry.id === campaign.body?.id), campaign.status);
+  const referrerWallet = await call("GET", "/referrals/wallet", undefined, refOwnerToken);
+  const redemption = referrerWallet.body?.points >= 10 ? await call("POST", "/referrals/redeem", { points: 10 }, refOwnerToken) : { status: 0, body: null };
+  const redemptionQueue = await call("GET", "/admin/redemptions", undefined, refAdminToken);
+  const review = redemption.body?.id ? await call("POST", "/admin/redemptions/" + redemption.body.id + "/review", { approve: true }, refAdminToken) : { status: 0 };
+  check("A84", "high", "reward redemption is requested and approved", redemption.status === 201 && review.status === 200, redemption.status + "/" + review.status);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

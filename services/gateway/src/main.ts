@@ -48,6 +48,8 @@ const ROUTES: Array<{ prefix: string; service: ServiceName; strip: string }> = [
   { prefix: "/api/v1/admin/verifications", service: "employers", strip: "/api/v1/admin/verifications" },
   { prefix: "/api/v1/admin/organisations", service: "employers", strip: "/api/v1/admin/organisations" },
   { prefix: "/api/v1/admin/jobs", service: "jobs", strip: "/api/v1/admin/jobs" },
+  { prefix: "/api/v1/admin/redemptions", service: "referrals", strip: "/api/v1/admin/redemptions" },
+  { prefix: "/api/v1/admin/referrals", service: "referrals", strip: "/api/v1/admin/referrals" },
 ];
 
 const HOP_BY_HOP = new Set(["host", "connection", "content-length", "accept-encoding", "transfer-encoding", "keep-alive"]);

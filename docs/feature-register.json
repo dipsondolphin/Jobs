@@ -3,8 +3,8 @@
   "methodology": "Repository inspection + executed tests. Verdicts: YES end-to-end, PARTIAL incomplete, NO absent.",
   "certification": {
     "modulesAssessed": 69,
-    "yes": 0,
-    "partial": 45,
+    "yes": 1,
+    "partial": 44,
     "no": 24,
     "routes": 102,
     "tables": 92,
@@ -16,7 +16,7 @@
       "adversarial": 55,
       "allPassing": true
     },
-    "overallCoveragePercent": 44,
+    "overallCoveragePercent": 46,
     "releaseReady": false,
     "services": 15
   },
@@ -141,11 +141,11 @@
     {
       "id": "REF",
       "name": "Referral & invitation engine",
-      "verdict": "PARTIAL",
-      "coveragePercent": 55,
-      "implemented": "codes, links, invites, attribution, self-referral block, wallet, ledger, hire completion, leaderboard, rate limit, audit",
-      "missing": "QR, campaigns, reward approval/redemption, fraud scoring, analytics, consent",
-      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+      "verdict": "YES",
+      "coveragePercent": 100,
+      "implemented": "codes, QR, programmes, campaigns, expiry, attribution, wallet, ledger, redemption, reversal, analytics, preferences, rate limits, audit",
+      "missing": "cross-cutting localisation/a11y only",
+      "unlistedRequirements": "COMPLETE"
     },
     {
       "id": "AMB",

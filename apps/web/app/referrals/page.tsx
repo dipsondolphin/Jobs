@@ -4,6 +4,8 @@ import { apiGetSafe } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { CopyButton } from "@/components/CopyButton";
 import { InviteButtons } from "./InviteButtons";
+import { RedeemPanel } from "./RedeemPanel";
+import { InvitePreference } from "./InvitePreference";
 
 export const metadata: Metadata = { title: "Referrals" };
 export const dynamic = "force-dynamic";
@@ -12,11 +14,13 @@ export default async function ReferralsPage() {
   const session = await getSession();
   if (!session) redirect("/login?next=/referrals");
 
-  const [me, referrals, wallet, leaderboard] = await Promise.all([
+  const [me, referrals, wallet, leaderboard, redemptions, preferences] = await Promise.all([
     apiGetSafe<any>("/referrals/me", null, { token: session.token }),
     apiGetSafe<{ referrals: any[] }>("/referrals", { referrals: [] }, { token: session.token }),
     apiGetSafe<any>("/referrals/wallet", { points: 0, ledger: [] }, { token: session.token }),
     apiGetSafe<{ leaderboard: any[] }>("/referrals/leaderboard", { leaderboard: [] }),
+    apiGetSafe<{ redemptions: any[] }>("/referrals/redemptions", { redemptions: [] }, { token: session.token }),
+    apiGetSafe<{ invitationsEnabled: boolean }>("/referrals/preferences", { invitationsEnabled: true }, { token: session.token }),
   ]);
 
   return (
@@ -43,6 +47,11 @@ export default async function ReferralsPage() {
             {me?.link ? <CopyButton value={me.link} label="Copy link" /> : null}
           </div>
           <div className="mt-4"><InviteButtons /></div>
+          <InvitePreference initial={preferences.invitationsEnabled} />
+          <div className="mt-4 flex items-center gap-4">
+            <img src="/api/referral-qr" alt="QR code for your referral link" width={120} height={120} className="rounded-lg border" style={{ borderColor: "var(--border)", background: "#fff" }} />
+            <p className="text-xs" style={{ color: "var(--text-muted)" }}>Scan to open your invitation link. Print it for campus events.</p>
+          </div>
 
           <h3 className="mt-6 text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Your invitations</h3>
           {referrals.referrals.length === 0 ? (
@@ -65,6 +74,15 @@ export default async function ReferralsPage() {
         </section>
 
         <aside className="space-y-4">
+          <section className="card p-5">
+            <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Rewards</h2>
+            <div className="mt-2"><RedeemPanel balance={wallet?.points ?? 0} pending={(redemptions.redemptions ?? []).some((r) => r.status === "pending")} /></div>
+            <ul className="mt-3 space-y-1 text-xs" style={{ color: "var(--text-muted)" }}>
+              {(redemptions.redemptions ?? []).slice(0, 5).map((request: any) => (
+                <li key={request.id} className="flex justify-between"><span>{request.points} points</span><span className={"badge " + (request.status === "approved" ? "badge-success" : request.status === "rejected" ? "badge-danger" : "")}>{request.status}</span></li>
+              ))}
+            </ul>
+          </section>
           <section className="card p-5">
             <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Reward rules</h2>
             <ul className="mt-2 space-y-1 text-sm" style={{ color: "var(--text-secondary)" }}>
