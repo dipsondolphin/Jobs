@@ -4,7 +4,7 @@ import { GraduationCap, MapPin } from "lucide-react";
 import { apiGetSafe } from "@/lib/api";
 import type { Institution } from "@/lib/types";
 
-export const metadata: Metadata = { title: "Universities", description: "Global institution directory with programmes, cohorts and employability analytics.", openGraph: { title: "University directory", description: "Programmes, cohorts and employability analytics.", type: "website" }, twitter: { card: "summary_large_image" } };
+export const metadata: Metadata = { alternates: { canonical: "/universities", languages: { en: "/universities", "x-default": "/universities" } }, title: "Universities", description: "Global institution directory with programmes, cohorts and employability analytics.", openGraph: { title: "University directory", description: "Programmes, cohorts and employability analytics.", type: "website" }, twitter: { card: "summary_large_image" } };
 export const revalidate = 300;
 
 export default async function UniversitiesPage() {

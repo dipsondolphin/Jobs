@@ -12,6 +12,7 @@ import { titleCase } from "@/lib/format";
 import type { SearchResponse } from "@/lib/types";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/jobs", languages: { en: "/jobs", "x-default": "/jobs" } },
   title: "Search jobs",
   description: "Search verified vacancies by role, location, salary, remote eligibility and graduate programmes.",
 };
@@ -53,6 +54,7 @@ export default async function JobsPage({ searchParams }: PageProps) {
     jobs: [], facets: { employmentType: [], arrangement: [], experienceLevel: [], country: [], industry: [] },
     total: 0, nextCursor: null,
   });
+  const jobListLd = { "@context": "https://schema.org", "@type": "ItemList", name: "Job search results", itemListElement: (data.jobs ?? []).slice(0, 50).map((job, index) => ({ "@type": "ListItem", position: index + 1, item: { "@type": "JobPosting", title: job.title, url: "/jobs/" + job.id, hiringOrganization: { "@type": "Organization", name: job.companyName } } })) };
 
   function href(overrides: Record<string, string | null>): string {
     const next = new URLSearchParams();
@@ -76,6 +78,7 @@ export default async function JobsPage({ searchParams }: PageProps) {
 
   return (
     <div className="container-page py-8">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jobListLd) }} />
       <nav aria-label="Breadcrumb" className="mb-4 text-xs" style={{ color: "var(--text-muted)" }}>
         <Link href="/" className="hover:underline">Home</Link> <span aria-hidden>/</span> <span>Jobs</span>
       </nav>

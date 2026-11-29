@@ -367,7 +367,7 @@
       "id": "SEO",
       "name": "SEO & organic traffic",
       "verdict": "PARTIAL",
-      "coveragePercent": 50,
+      "coveragePercent": 85,
       "implemented": "SSR, dynamic metadata, canonical, JobPosting JSON-LD, breadcrumbs, sitemap, robots, noindex for private pages, OG tags, clean URLs",
       "missing": "Hreflang, organisation/educational structured data, job/company/university/country/language sitemaps, redirects, 410 handling, duplicate detection, internal linking automation, programmatic landing pages, GSC/Indexing API/Bing, rankings, crawl errors, CWV reporting, SEO dashboard, metadata templates, thin-content detection",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
