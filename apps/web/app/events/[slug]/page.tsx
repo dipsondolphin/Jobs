@@ -1,0 +1,29 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { apiGetSafe } from "@/lib/api";
+import { RegisterButton } from "@/components/events/RegisterButton";
+
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const data = await apiGetSafe<{ event: any }>("/events/" + slug, { event: null });
+  return { title: data.event ? data.event.title : "Event" };
+}
+
+export default async function EventPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const data = await apiGetSafe<{ event: any }>("/events/" + slug, { event: null });
+  if (!data.event) notFound();
+  const event = data.event;
+  return (
+    <div className="container-page max-w-2xl py-10">
+      <p className="eyebrow">{event.type.replace("_", " ")}</p>
+      <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--text-primary)" }}>{event.title}</h1>
+      <p className="mt-1 text-sm" style={{ color: "var(--text-muted)" }}>{new Date(event.starts_at).toLocaleString("en-GB")}{event.ends_at ? " – " + new Date(event.ends_at).toLocaleTimeString("en-GB") : ""}{event.location ? " · " + event.location : ""}</p>
+      {event.description ? <p className="mt-4 whitespace-pre-line text-sm" style={{ color: "var(--text-secondary)" }}>{event.description}</p> : null}
+      {event.virtual_url ? <a className="link mt-2 inline-block text-sm" href={event.virtual_url} target="_blank" rel="noreferrer">Join online</a> : null}
+      <RegisterButton eventId={event.id} />
+    </div>
+  );
+}
