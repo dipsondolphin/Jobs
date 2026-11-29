@@ -26,9 +26,9 @@ function expiry(token: string): number {
   }
 }
 
-function harden<T extends NextResponse>(response: T): T {
+function harden<T extends NextResponse>(response: T, allowFraming = false): T {
   response.headers.set("x-content-type-options", "nosniff");
-  response.headers.set("x-frame-options", "DENY");
+  if (!allowFraming) response.headers.set("x-frame-options", "DENY");
   response.headers.set("referrer-policy", "strict-origin-when-cross-origin");
   response.headers.set("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=()");
   response.headers.set("cross-origin-opener-policy", "same-origin");
@@ -40,6 +40,7 @@ function harden<T extends NextResponse>(response: T): T {
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const embeddable = pathname.startsWith("/embed/");
 
   // Geo-aware entry: send first-time visitors to their country homepage.
   // Crawlers and explicit opt-outs are never redirected, so SEO stays stable.
@@ -72,7 +73,7 @@ export async function middleware(request: NextRequest) {
         return harden(NextResponse.json({ code: "csrf_origin_mismatch" }, { status: 403 }));
       }
     }
-    return harden(NextResponse.next());
+    return harden(NextResponse.next(), embeddable);
   }
 
   const access = request.cookies.get(AT)?.value;

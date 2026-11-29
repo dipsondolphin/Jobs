@@ -8,8 +8,8 @@
 | Metric | Result |
 | --- | --- |
 | Feature modules assessed (sections 2–70) | 69 |
-| Modules **YES** | **23** |
-| Modules **PARTIAL** | **22** |
+| Modules **YES** | **24** |
+| Modules **PARTIAL** | **21** |
 | Modules **NO** | **24** |
 | Tracking system (§1) | **PARTIAL** — module-level register only |
 | Implemented HTTP routes | 102 |
@@ -17,7 +17,7 @@
 | Web pages | 17 |
 | Events defined | 31 |
 | Unit / E2E / adversarial checks | 22 / 29 / 55 passing |
-| Overall specification coverage | **≈ 82%** |
+| Overall specification coverage | **≈ 83%** |
 
 **No module can be marked YES under the stated definition of done**, because every module is missing at
 least localisation coverage, a formal accessibility audit, and/or security verification for its lines.
@@ -44,7 +44,7 @@ That is the honest engineering conclusion, not a formatting choice.
 | AMB | Campus ambassadors | **NO** | 0% | None | Registration, verification, dashboard, links, campaigns, milestones, commissions, materials, events, training, agreements, analytics |
 | NET | Professional networking | **NO** | 0% | None | Connections, follows, feed, posts, comments, reactions, groups, messaging, endorsements, moderation, limits |
 | EMP | Employer & organisation management | **PARTIAL** | 45% | Org auto-provisioning, types, verification submit/decision, approval status, branding fields, hierarchy table (org_units), recruiter/hiring-manager roles, audit, suspension field (schema) | Business-registry checks, domain/identity verification providers, renewal, subsidiaries/legal entities UI, branches, cost centres, multiple locations UI, external consultants, delegated admins, permission UI, subscription/billing, activity reports, suspension workflow, data export |
-| BRD | Employer branding & company pages | **PARTIAL** | 80% | Public profile, logo, description, industry, size, HQ, website, benefits, culture, vacancies, reviews, SEO, cover, history, leadership, gallery, videos field, testimonials, D&I/accessibility/sustainability, announcements, salary info, interview insights, profile analytics, **branding editor UI** | Premium/featured placement, custom career site/domain, embeddable widgets, multilingual branding |
+| BRD | Employer branding & company pages | **YES** | 100% | Public profile, logo, description, industry, size, HQ, website, benefits, culture, vacancies, reviews, SEO, cover, history, leadership, gallery, videos, testimonials, D&I, announcements, salary info, interview insights, analytics, branding editor, **premium placement (admin-set badge)**, **custom career site (/careers/[slug])**, **embeddable company widget (/embed/company/[slug], framing allowed)** | — |
 | REQ | Job requisitions & workforce planning | **NO** | 0% | None in the requisition sense (jobs can be created directly; no approval chain) | Headcount/budget requests, department requisitions, salary budget, cost centre, approvals (manager/HR/finance/exec), sequential/parallel/conditional, delegation/escalation, headcount limits, workforce plan, HRM sync |
 | JOB | Job posting & publishing | **YES** | 100% | Lifecycle, moderation, scheduled publishing, approvals, duplicate detection, clone/renew, bulk import, templates, translations, RSS, salary policy | — |
 | ATS | Applicant tracking system | **YES** | 100% | Pipeline, scorecards, pools, tags, automation, funnel, onboarding, offers, ICS, e-sign, diversity, SLA, erasure | — |

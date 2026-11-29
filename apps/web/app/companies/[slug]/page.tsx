@@ -48,7 +48,8 @@ export default async function CompanyPage({ params }: PageProps) {
               <CompanyLogo name={org.name} logoUrl={org.logo_url} size={64} />
             </div>
             <div className="flex-1">
-              <h1 className="flex items-center gap-2 text-2xl font-bold" style={{ color: "var(--text-primary)" }}>
+              {branding.premium ? <span className="badge" style={{ marginBottom: 4 }}>Premium employer</span> : null}
+      <h1 className="flex items-center gap-2 text-2xl font-bold" style={{ color: "var(--text-primary)" }}>
                 {org.name}
                 {org.verification_status === "verified" ? <BadgeCheck size={20} style={{ color: "var(--brand-primary)" }} aria-label="Verified employer" /> : null}
               </h1>
@@ -82,6 +83,7 @@ export default async function CompanyPage({ params }: PageProps) {
       {branding.interview_insights ? <section className="card mt-4 p-5"><h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Interview insights</h2><p className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>{branding.interview_insights}</p></section> : null}
       <section className="mt-8">
         <h2 className="section-title">Open vacancies</h2>
+        <a className="link text-xs" href={"/careers/" + org.slug}>View career site</a>
         <div className="mt-3 grid gap-3 lg:grid-cols-2">
           {jobs.jobs.length === 0 ? <p className="text-sm" style={{ color: "var(--text-muted)" }}>No published vacancies right now.</p> : jobs.jobs.map((job) => <JobCard key={job.id} job={job} />)}
         </div>

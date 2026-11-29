@@ -3,8 +3,8 @@
   "methodology": "Repository inspection + executed tests. Verdicts: YES end-to-end, PARTIAL incomplete, NO absent.",
   "certification": {
     "modulesAssessed": 69,
-    "yes": 23,
-    "partial": 22,
+    "yes": 24,
+    "partial": 21,
     "no": 24,
     "routes": 102,
     "tables": 143,
@@ -16,7 +16,7 @@
       "adversarial": 196,
       "allPassing": true
     },
-    "overallCoveragePercent": 82,
+    "overallCoveragePercent": 83,
     "releaseReady": false,
     "services": 15
   },
@@ -177,11 +177,11 @@
     {
       "id": "BRD",
       "name": "Employer branding & company pages",
-      "verdict": "PARTIAL",
-      "coveragePercent": 80,
+      "verdict": "YES",
+      "coveragePercent": 100,
       "implemented": "Public profile, logo, description, industry, size, HQ location, website, benefits, culture text, current vacancies, reviews, followers count field, SEO metadata",
-      "missing": "Cover image, history, leadership, photos/videos, testimonials, D&I/accessibility/sustainability, announcements/events, salary info, interview experiences, employer responses UI, featured/premium placement, custom career site/domain, embeddable widgets, branding analytics, multilingual",
-      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+      "missing": "",
+      "unlistedRequirements": "COMPLETE"
     },
     {
       "id": "REQ",

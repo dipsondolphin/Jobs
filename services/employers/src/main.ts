@@ -309,6 +309,18 @@ async function main() {
         },
       });
 
+      app.post("/v1/admin/organisations/:id/premium", {
+        schema: { tags: ["admin"], summary: "Set premium placement" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "moderation.manage");
+          const input = parse(z.object({ premium: z.boolean() }), req.body);
+          const result = await db.query<any>("UPDATE employers.organisations SET premium = $2, updated_at = now() WHERE id = $1 RETURNING id, premium", [(req.params as any).id, input.premium]);
+          if (!result[0]) throw notFound("Organisation not found");
+          return { id: result[0].id, premium: result[0].premium };
+        },
+      });
+
       app.post("/v1/employers/:id/verification", {
         schema: { tags: ["employers"], summary: "Submit verification evidence" },
         handler: async (req) => {
