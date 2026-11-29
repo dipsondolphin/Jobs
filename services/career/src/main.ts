@@ -384,6 +384,15 @@ async function main() {
         },
       });
 
+      app.get("/v1/org/events", {
+        schema: { tags: ["events"], summary: "My organisation events" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          if (!principal.organisationId) return { events: [] };
+          return { events: await db.query("SELECT id, title, slug, type, starts_at, status, capacity FROM career.events WHERE organisation_id = $1 ORDER BY starts_at DESC", [principal.organisationId]) };
+        },
+      });
+
       app.post("/v1/org/events", {
         schema: { tags: ["events"], summary: "Create a career event" },
         handler: async (req, reply) => {
