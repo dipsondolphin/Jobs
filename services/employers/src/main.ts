@@ -426,6 +426,23 @@ async function main() {
         },
       });
 
+      app.post("/v1/employers/:id/verification/renew", {
+        schema: { tags: ["employers"], summary: "Renew organisation verification" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "org.write");
+          if (principal.organisationId !== (req.params as any).id) throw forbidden("Not your organisation");
+          const last = await db.query<any>("SELECT method, evidence FROM employers.employer_verifications WHERE org_id = $1 ORDER BY created_at DESC LIMIT 1", [(req.params as any).id]);
+          if (!last[0]) throw badRequest("Submit verification before renewing");
+          const id = newId("ver");
+          await db.query("INSERT INTO employers.employer_verifications (id, org_id, method, status, evidence, submitted_by) VALUES ($1,$2,$3,'pending',$4::jsonb,$5)",
+            [id, (req.params as any).id, last[0].method, JSON.stringify(last[0].evidence ?? {}), principal.userId]);
+          await db.query("UPDATE employers.organisations SET verification_status = 'pending', updated_at = now() WHERE id = $1", [(req.params as any).id]);
+          reply.code(201);
+          return { id, status: "pending" };
+        },
+      });
+
       app.post("/v1/employers/:id/verification", {
         schema: { tags: ["employers"], summary: "Submit verification evidence" },
         handler: async (req) => {

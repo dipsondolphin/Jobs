@@ -5,6 +5,8 @@ import { apiGetSafe } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { BranchManager } from "@/components/employer/BranchManager";
 import { DomainVerification } from "@/components/employer/DomainVerification";
+import { SubsidiaryManager } from "@/components/employer/SubsidiaryManager";
+import { RenewVerification } from "@/components/employer/RenewVerification";
 
 export const metadata: Metadata = { title: "Organisation settings", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -33,13 +35,16 @@ export default async function EmployerSettingsPage() {
         <p className="mt-2 text-sm" style={{ color: "var(--text-secondary)" }}>{activity.applications30d} applications · {activity.upcomingInterviews} upcoming interviews</p>
         <ul className="mt-2 space-y-1 text-xs" style={{ color: "var(--text-muted)" }}>{(activity.stages ?? []).map((stage: any) => <li key={stage.stage}>{stage.stage}: {stage.n}</li>)}</ul>
       </section>
+      <SubsidiaryManager org={org} />
       <DomainVerification orgId={org.id} />
       <BranchManager orgId={org.id} />
       <section className="card mt-5 p-5">
         <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Locations</h2>
         <ul className="mt-2 space-y-1 text-sm" style={{ color: "var(--text-secondary)" }}>{(org.locations ?? []).map((location: any) => <li key={location.label}>{location.label} · {location.city}, {location.country}{location.isHq ? " · HQ" : ""}</li>)}{(org.locations ?? []).length === 0 ? <li style={{ color: "var(--text-muted)" }}>No locations added.</li> : null}</ul>
       </section>
+      {org.verification_status === "verified" ? <RenewVerification orgId={org.id} /> : null}
       <div className="mt-5 flex flex-wrap gap-2">
+        <Link className="btn btn-secondary btn-sm" href="/pricing">Billing plans</Link>
         <Link className="btn btn-secondary btn-sm" href="/employer/branding">Branding</Link>
         <Link className="btn btn-secondary btn-sm" href="/employer/team">Team</Link>
         <a className="btn btn-secondary btn-sm" href={"/api/employer-export?orgId=" + org.id}>Export data</a>
