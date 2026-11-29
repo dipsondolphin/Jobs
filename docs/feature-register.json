@@ -7,13 +7,13 @@
     "partial": 29,
     "no": 24,
     "routes": 102,
-    "tables": 92,
+    "tables": 143,
     "pages": 17,
     "events": 31,
     "tests": {
       "unit": 22,
       "e2e": 29,
-      "adversarial": 55,
+      "adversarial": 196,
       "allPassing": true
     },
     "overallCoveragePercent": 44,
