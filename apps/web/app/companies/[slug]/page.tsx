@@ -7,6 +7,8 @@ import { JobCard } from "@/components/jobs/JobCard";
 import { apiGetSafe } from "@/lib/api";
 import { titleCase } from "@/lib/format";
 import type { JobCardData, Organisation } from "@/lib/types";
+import { ReviewActions } from "@/components/company/ReviewActions";
+import { ReviewForm } from "@/components/company/ReviewForm";
 
 export const revalidate = 60;
 
@@ -24,6 +26,10 @@ export default async function CompanyPage({ params }: PageProps) {
   const org = data.organisation;
   if (!org) notFound();
 
+  const [reviews, reviewStats] = await Promise.all([
+    apiGetSafe<{ reviews: any[] }>("/employers/" + org.id + "/reviews", { reviews: [] }),
+    apiGetSafe<any>("/employers/" + org.id + "/reviews/analytics", { suppressed: true }),
+  ]);
   const jobs = await apiGetSafe<{ jobs: JobCardData[] }>("/organisations/" + org.id + "/jobs", { jobs: [] });
 
   return (
@@ -67,6 +73,24 @@ export default async function CompanyPage({ params }: PageProps) {
         <div className="mt-3 grid gap-3 lg:grid-cols-2">
           {jobs.jobs.length === 0 ? <p className="text-sm" style={{ color: "var(--text-muted)" }}>No published vacancies right now.</p> : jobs.jobs.map((job) => <JobCard key={job.id} job={job} />)}
         </div>
+      </section>
+      <section className="mt-8">
+        <h2 className="section-title">Employee reviews</h2>
+        <p className="mt-1 text-sm" style={{ color: "var(--text-muted)" }}>
+          {reviewStats.suppressed ? "Not enough approved reviews to publish an aggregate." : "Overall " + reviewStats.overall + " / 5 from " + reviewStats.reviews + " reviews."}
+        </p>
+        <div className="mt-3 space-y-3">
+          {reviews.reviews.map((review) => (
+            <article key={review.id} className="card p-4">
+              <div className="flex items-center justify-between"><h3 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>{review.title}</h3><span className="badge">{review.overall_rating} / 5</span></div>
+              <p className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>{review.body}</p>
+              {review.interview_difficulty ? <p className="mt-2 text-xs" style={{ color: "var(--text-muted)" }}>Interview: {review.interview_difficulty} · outcome {review.interview_outcome ?? "—"}{review.interview_questions ? " · " + review.interview_questions : ""}</p> : null}
+              {review.employer_response ? <p className="mt-2 rounded-lg border p-2 text-xs" style={{ borderColor: "var(--border)", color: "var(--text-secondary)" }}><strong>Employer response:</strong> {review.employer_response}</p> : null}
+              <ReviewActions reviewId={review.id} />
+            </article>
+          ))}
+        </div>
+        <ReviewForm orgId={org.id} />
       </section>
     </div>
   );

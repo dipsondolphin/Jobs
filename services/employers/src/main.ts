@@ -54,6 +54,9 @@ const ReviewInput = z.object({
   pros: z.string().max(2000).optional(),
   cons: z.string().max(2000).optional(),
   employmentStatus: z.enum(["current", "former", "interviewed"]).default("former"),
+  interviewDifficulty: z.enum(["easy", "average", "hard", "very_hard"]).optional(),
+  interviewOutcome: z.enum(["offer", "rejected", "no_response", "withdrew"]).optional(),
+  interviewQuestions: z.string().max(2000).optional(),
 });
 
 async function main() {
@@ -378,14 +381,17 @@ async function main() {
           const input = parse(ReviewInput, req.body);
           const org = await db.query("SELECT id FROM employers.organisations WHERE id = $1", [id]);
           if (!org[0]) throw notFound("Organisation not found");
+          const existing = await db.query<any>("SELECT id FROM employers.company_reviews WHERE org_id = $1 AND author_id = $2", [id, principal.userId]);
+          if (existing[0]) throw conflict("You have already reviewed this employer");
           const reviewId = newId("rev");
           await db.query(
             "INSERT INTO employers.company_reviews (id, org_id, author_id, title, body, overall_rating, work_life_balance, " +
-              "compensation, management, career_growth, pros, cons, employment_status, moderation_status) " +
-              "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'pending')",
+              "compensation, management, career_growth, pros, cons, employment_status, moderation_status, interview_difficulty, interview_outcome, interview_questions) " +
+              "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'pending',$14,$15,$16)",
             [reviewId, id, principal.userId, input.title, input.body, input.overallRating,
              input.workLifeBalance ?? null, input.compensation ?? null, input.management ?? null,
-             input.careerGrowth ?? null, input.pros ?? null, input.cons ?? null, input.employmentStatus],
+             input.careerGrowth ?? null, input.pros ?? null, input.cons ?? null, input.employmentStatus,
+             input.interviewDifficulty ?? null, input.interviewOutcome ?? null, input.interviewQuestions ?? null],
           );
           reply.code(201);
           return { reviewId, moderationStatus: "pending" };
@@ -396,12 +402,93 @@ async function main() {
         schema: { tags: ["reviews"], summary: "Published company reviews", security: [] },
         handler: async (req) => {
           const { id } = req.params as { id: string };
+          const q = req.query as { sort?: string; interview?: string; minRating?: string };
+          let order = "published_at DESC";
+          if (q.sort === "helpful") order = "helpful_count DESC, published_at DESC";
+          if (q.sort === "rating") order = "overall_rating DESC, published_at DESC";
+          const params: unknown[] = [id];
+          let clause = "org_id = $1 AND moderation_status = 'approved'";
+          if (q.interview === "true") clause += " AND employment_status = 'interviewed'";
+          if (q.minRating) { params.push(Number(q.minRating)); clause += " AND overall_rating >= $" + params.length; }
           const rows = await db.query(
             "SELECT id, title, body, overall_rating, work_life_balance, compensation, management, career_growth, " +
-              "pros, cons, employment_status, employer_response, published_at FROM employers.company_reviews " +
-              "WHERE org_id = $1 AND moderation_status = 'approved' ORDER BY published_at DESC LIMIT 50", [id],
+              "pros, cons, employment_status, employer_response, responded_at, interview_difficulty, interview_outcome, interview_questions, " +
+              "helpful_count, edited_at, published_at FROM employers.company_reviews WHERE " + clause + " ORDER BY " + order + " LIMIT 50", params,
           );
           return { reviews: rows };
+        },
+      });
+
+      app.post("/v1/reviews/:id/helpful", {
+        schema: { tags: ["reviews"], summary: "Mark a review as helpful" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const { id } = req.params as { id: string };
+          const rows = await db.query<any>("SELECT id, author_id FROM employers.company_reviews WHERE id = $1", [id]);
+          if (!rows[0]) throw notFound("Review not found");
+          if (rows[0].author_id === principal.userId) throw badRequest("You cannot vote on your own review");
+          const existing = await db.query("SELECT 1 FROM employers.review_votes WHERE review_id = $1 AND user_id = $2", [id, principal.userId]);
+          if (existing.length) {
+            await db.query("DELETE FROM employers.review_votes WHERE review_id = $1 AND user_id = $2", [id, principal.userId]);
+            await db.query("UPDATE employers.company_reviews SET helpful_count = GREATEST(0, helpful_count - 1) WHERE id = $1", [id]);
+          } else {
+            await db.query("INSERT INTO employers.review_votes (review_id, user_id) VALUES ($1,$2)", [id, principal.userId]);
+            await db.query("UPDATE employers.company_reviews SET helpful_count = helpful_count + 1 WHERE id = $1", [id]);
+          }
+          const count = await db.query<{ n: number }>("SELECT helpful_count AS n FROM employers.company_reviews WHERE id = $1", [id]);
+          return { helpful: count[0]?.n ?? 0, voted: existing.length === 0 };
+        },
+      });
+
+      app.post("/v1/reviews/:id/report", {
+        schema: { tags: ["reviews"], summary: "Report a review" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ reason: z.string().min(3).max(300) }), req.body);
+          await db.query("UPDATE employers.company_reviews SET reported_at = now(), report_reason = $2 WHERE id = $1", [(req.params as any).id, input.reason]);
+          await audit(db, SCHEMA, { actorId: principal.userId, action: "review.reported", resourceType: "review", resourceId: (req.params as any).id, requestId: req.id });
+          return { reported: true };
+        },
+      });
+
+      app.patch("/v1/reviews/:id", {
+        schema: { tags: ["reviews"], summary: "Edit my review" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ title: z.string().min(3).max(120).optional(), body: z.string().min(20).max(5000).optional(), overallRating: z.number().int().min(1).max(5).optional() }), req.body);
+          const rows = await db.query<any>("SELECT author_id FROM employers.company_reviews WHERE id = $1", [(req.params as any).id]);
+          if (!rows[0]) throw notFound("Review not found");
+          if (rows[0].author_id !== principal.userId) throw forbidden("Not your review");
+          await db.query("UPDATE employers.company_reviews SET title = COALESCE($2,title), body = COALESCE($3,body), overall_rating = COALESCE($4,overall_rating), edited_at = now() WHERE id = $1",
+            [(req.params as any).id, input.title ?? null, input.body ?? null, input.overallRating ?? null]);
+          return { updated: true };
+        },
+      });
+
+      app.post("/v1/employers/:id/reviews/:reviewId/response", {
+        schema: { tags: ["reviews"], summary: "Employer response to a review" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          if (principal.organisationId !== (req.params as any).id) throw forbidden("Not your organisation");
+          const input = parse(z.object({ response: z.string().min(10).max(3000) }), req.body);
+          const result = await db.query<any>("UPDATE employers.company_reviews SET employer_response = $2, responded_at = now() WHERE id = $1 AND org_id = $3 RETURNING id",
+            [(req.params as any).reviewId, input.response, (req.params as any).id]);
+          if (!result[0]) throw notFound("Review not found");
+          return { responded: true };
+        },
+      });
+
+      app.get("/v1/employers/:id/reviews/analytics", {
+        schema: { tags: ["reviews"], summary: "Review analytics", security: [] },
+        handler: async (req) => {
+          const rows = await db.query<any>(
+            "SELECT count(*)::int AS reviews, round(avg(overall_rating)::numeric, 2) AS overall, round(avg(work_life_balance)::numeric, 2) AS work_life, " +
+              "round(avg(compensation)::numeric, 2) AS compensation, round(avg(management)::numeric, 2) AS management, round(avg(career_growth)::numeric, 2) AS growth, " +
+              "count(*) FILTER (WHERE employment_status = 'current')::int AS current_employees " +
+              "FROM employers.company_reviews WHERE org_id = $1 AND moderation_status = 'approved'", [(req.params as any).id]);
+          const row = rows[0] ?? {};
+          if ((row.reviews ?? 0) < 3) return { suppressed: true, reviews: row.reviews ?? 0, minimumReviews: 3 };
+          return { suppressed: false, ...row };
         },
       });
 

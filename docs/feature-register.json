@@ -259,7 +259,7 @@
       "id": "REV",
       "name": "Company reviews & intelligence",
       "verdict": "PARTIAL",
-      "coveragePercent": 40,
+      "coveragePercent": 80,
       "implemented": "Anonymous reviews, ratings (overall/work-life/comp/management/growth), pros/cons, moderation queue, published filtering, rating recompute, review count",
       "missing": "Interview experience reviews, verified employment indicator, editing/reporting, employer responses UI, helpfulness voting, filtering/sorting, disputes/appeals, duplicate/manipulation detection, reputation analytics, rating configuration, minimum thresholds, privacy",
       "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"

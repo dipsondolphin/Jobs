@@ -28,6 +28,7 @@ const ROUTES: Array<{ prefix: string; service: ServiceName; strip: string }> = [
   { prefix: "/api/v1/oauth", service: "identity", strip: "/api/v1/oauth" },
   { prefix: "/api/v1/auth", service: "identity", strip: "/api/v1/auth" },
   { prefix: "/api/v1/candidates", service: "candidates", strip: "/api/v1/candidates" },
+  { prefix: "/api/v1/reviews", service: "employers", strip: "/api/v1/reviews" },
   { prefix: "/api/v1/employers", service: "employers", strip: "/api/v1/employers" },
   { prefix: "/api/v1/organisations", service: "jobs", strip: "/api/v1/organisations" },
   { prefix: "/api/v1/jobs", service: "jobs", strip: "/api/v1/jobs" },
