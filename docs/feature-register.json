@@ -232,7 +232,7 @@
       "id": "ASM",
       "name": "Assessment & testing engine",
       "verdict": "NO",
-      "coveragePercent": 40,
+      "coveragePercent": 55,
       "implemented": "None",
       "missing": "Builder, templates, question bank, all question types, coding/technical/language/aptitude/SJTs, randomisation, timers, scheduling, attempt limits, accommodations, scoring, rubrics, reports, feedback, versioning, integrity monitoring, appeals, providers, billing, analytics",
       "unlistedRequirements": "NO"
