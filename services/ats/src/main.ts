@@ -7,6 +7,7 @@ import {
   requirePermission, runMigrations, sharedTablesSQL, startOutboxPublisher, createLogger, badRequest, unprocessable,
 } from "@dexxa/kernel";
 import { CreateApplicationInput } from "@dexxa/contracts";
+import { createHash } from "node:crypto";
 
 loadDotEnv();
 const log = createLogger("ats");
@@ -952,6 +953,179 @@ async function main() {
           await db.query("UPDATE ats.assessments SET submission = $2, status = 'submitted' WHERE id = $1 AND application_id = $3",
             [(req.params as any).assessmentId, input.submission, application.id]);
           return { submitted: true };
+        },
+      });
+
+      app.get("/v1/org/offer-templates", {
+        schema: { tags: ["ats"], summary: "Offer templates" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          return { templates: await db.query("SELECT id, name, salary, currency, period, terms, version, active FROM ats.offer_templates WHERE organisation_id = $1 ORDER BY created_at DESC", [principal.organisationId]) };
+        },
+      });
+
+      app.post("/v1/org/offer-templates", {
+        schema: { tags: ["ats"], summary: "Create an offer template" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.offer");
+          const input = parse(z.object({
+            name: z.string().min(2).max(80), salary: z.number().int().positive().optional(),
+            currency: z.string().length(3).optional(), period: z.string().max(20).default("year"), terms: z.string().max(8000).optional(),
+          }), req.body);
+          const id = newId("otpl");
+          await db.query("INSERT INTO ats.offer_templates (id, organisation_id, name, salary, currency, period, terms, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+            [id, principal.organisationId, input.name, input.salary ?? null, input.currency?.toUpperCase() ?? null, input.period, input.terms ?? null, principal.userId]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.post("/v1/applications/:id/eeo", {
+        schema: { tags: ["applications"], summary: "Submit voluntary diversity information" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const application = await ownApplication(principal, (req.params as any).id);
+          const input = parse(z.object({
+            gender: z.string().max(40).optional(), disability: z.string().max(40).optional(),
+            veteran: z.string().max(40).optional(), ethnicity: z.string().max(60).optional(),
+          }), req.body);
+          await db.query(
+            "INSERT INTO ats.application_eeo (application_id, gender, disability, veteran, ethnicity) VALUES ($1,$2,$3,$4,$5) " +
+              "ON CONFLICT (application_id) DO UPDATE SET gender = $2, disability = $3, veteran = $4, ethnicity = $5",
+            [application.id, input.gender ?? null, input.disability ?? null, input.veteran ?? null, input.ethnicity ?? null]);
+          return { ok: true };
+        },
+      });
+
+      app.get("/v1/org/analytics/diversity", {
+        schema: { tags: ["ats"], summary: "Aggregated diversity report (privacy-thresholded)" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "analytics.read");
+          const rows = await db.query<any>(
+            "SELECT e.gender, e.disability, count(*)::int AS count FROM ats.application_eeo e JOIN ats.applications a ON a.id = e.application_id " +
+              "WHERE a.organisation_id = $1 GROUP BY e.gender, e.disability", [principal.organisationId]);
+          const total = rows.reduce((sum, row) => sum + row.count, 0);
+          if (total < 5) return { suppressed: true, sampleSize: total, minimumSample: 5 };
+          return { suppressed: false, sampleSize: total, breakdown: rows };
+        },
+      });
+
+      app.get("/v1/org/sla", {
+        schema: { tags: ["ats"], summary: "Stage SLA configuration" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          return { sla: await db.query("SELECT stage, hours FROM ats.stage_sla WHERE organisation_id = $1", [principal.organisationId]) };
+        },
+      });
+
+      app.put("/v1/org/sla", {
+        schema: { tags: ["ats"], summary: "Set stage SLA hours" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          const input = parse(z.object({ stage: z.enum(["applied", "screening", "interview", "offer"]), hours: z.number().int().min(1).max(720) }), req.body);
+          await db.query("INSERT INTO ats.stage_sla (organisation_id, stage, hours) VALUES ($1,$2,$3) ON CONFLICT (organisation_id, stage) DO UPDATE SET hours = $3, updated_at = now()",
+            [principal.organisationId, input.stage, input.hours]);
+          return { stage: input.stage, hours: input.hours };
+        },
+      });
+
+      app.get("/v1/org/sla/breaches", {
+        schema: { tags: ["ats"], summary: "Applications breaching stage SLAs" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          const rows = await db.query<any>(
+            "SELECT a.id, a.job_title, a.stage, a.status_changed_at, s.hours, " +
+              "floor(extract(epoch from now() - a.status_changed_at) / 3600)::int AS hours_in_stage " +
+              "FROM ats.applications a JOIN ats.stage_sla s ON s.organisation_id = a.organisation_id AND s.stage = a.stage " +
+              "WHERE a.organisation_id = $1 AND a.stage NOT IN ('hired','rejected','withdrawn') " +
+              "AND extract(epoch from now() - a.status_changed_at) / 3600 > s.hours ORDER BY hours_in_stage DESC",
+            [principal.organisationId]);
+          return { breaches: rows };
+        },
+      });
+
+      app.post("/v1/applications/:id/erasure", {
+        schema: { tags: ["applications"], summary: "Request erasure of application data" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const application = await ownApplication(principal, (req.params as any).id);
+          const id = newId("era");
+          await db.query("INSERT INTO ats.erasure_requests (id, application_id, candidate_id) VALUES ($1,$2,$3)", [id, application.id, principal.userId]);
+          reply.code(201);
+          return { id, status: "pending" };
+        },
+      });
+
+      app.post("/v1/org/erasure/:id/complete", {
+        schema: { tags: ["ats"], summary: "Complete an erasure request" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          const rows = await db.query<any>("SELECT * FROM ats.erasure_requests WHERE id = $1", [(req.params as any).id]);
+          if (!rows[0]) throw notFound("Erasure request not found");
+          await db.transaction(async (tx) => {
+            if (rows[0].application_id) {
+              await tx.query("UPDATE ats.applications SET cover_letter = NULL, answers = '[]'::jsonb, resume_document_id = NULL WHERE id = $1", [rows[0].application_id]);
+              await tx.query("DELETE FROM ats.application_eeo WHERE application_id = $1", [rows[0].application_id]);
+              await tx.query("DELETE FROM ats.application_attachments WHERE application_id = $1", [rows[0].application_id]);
+            }
+            await tx.query("UPDATE ats.erasure_requests SET status = 'completed', completed_at = now() WHERE id = $1", [rows[0].id]);
+          });
+          return { id: rows[0].id, status: "completed" };
+        },
+      });
+
+      app.get("/v1/interviews/:id/ics", {
+        schema: { tags: ["interviews"], summary: "Download an interview calendar invite" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query<any>(
+            "SELECT i.*, a.candidate_id, a.organisation_id, a.job_title FROM ats.interviews i JOIN ats.applications a ON a.id = i.application_id WHERE i.id = $1",
+            [(req.params as any).id],
+          );
+          const interview = rows[0];
+          if (!interview) throw notFound("Interview not found");
+          if (interview.candidate_id !== principal.userId && interview.organisation_id !== principal.organisationId) throw forbidden("Not your interview");
+          const stamp = (value: string) => new Date(value).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+          const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Dexxa Jobs OS//EN", "BEGIN:VEVENT",
+            "UID:" + interview.id + "@dexxa", "DTSTAMP:" + stamp(new Date().toISOString()),
+            "DTSTART:" + stamp(interview.scheduled_at), "SUMMARY:Interview — " + interview.job_title,
+            "DESCRIPTION:Dexxa Jobs OS interview (" + (interview.mode ?? "video") + ")", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+          reply.header("content-type", "text/calendar; charset=utf-8").header("content-disposition", 'attachment; filename="interview.ics"');
+          return reply.send(ics);
+        },
+      });
+
+      app.post("/v1/offers/:id/sign", {
+        schema: { tags: ["offers"], summary: "Sign and accept an offer electronically" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ name: z.string().min(2).max(160) }), req.body);
+          const rows = await db.query<any>(
+            "SELECT o.*, a.candidate_id FROM ats.offers o JOIN ats.applications a ON a.id = o.application_id WHERE o.id = $1",
+            [(req.params as any).id],
+          );
+          const offer = rows[0];
+          if (!offer) throw notFound("Offer not found");
+          if (offer.candidate_id !== principal.userId) throw forbidden("Not your offer");
+          if (offer.signed_at) throw badRequest("Offer already signed");
+          const hash = createHash("sha256").update([offer.id, input.name, new Date().toISOString()].join("|")).digest("hex");
+          await db.transaction(async (tx) => {
+            await tx.query("UPDATE ats.offers SET status = 'accepted', signed_by_name = $2, signature_hash = $3, signed_at = now(), responded_at = now() WHERE id = $1",
+              [offer.id, input.name, hash]);
+            await tx.query("UPDATE ats.applications SET stage = 'hired', status = 'hired', status_changed_at = now(), updated_at = now() WHERE id = $1", [offer.application_id]);
+            await emitEvent(tx, SCHEMA, SCHEMA, {
+              type: "offer.accepted", aggregateType: "offer", aggregateId: offer.id,
+              payload: { offerId: offer.id, applicationId: offer.application_id, candidateId: offer.candidate_id, organisationId: offer.organisation_id, signedBy: input.name },
+            });
+          });
+          return { id: offer.id, status: "accepted", signature: hash.slice(0, 16) };
         },
       });
 

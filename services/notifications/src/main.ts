@@ -89,6 +89,11 @@ function render(event: { type: string; payload: any }): Rendered | null {
     case "referral.conversion.completed":
       return { userId: p.referrerId, type: "referral", category: "referrals", title: "Referral reward earned",
         body: "You earned " + p.points + " points from a referral (" + p.stage + ").", href: "/referrals" } as any;
+    case "application.stage_changed":
+      return { userId: p.candidateId, type: "application", category: "applications", title: "Application update",
+        body: "Your application moved to " + String(p.to ?? "the next stage") + ".", href: "/applications", dedupeKey: "stage:" + p.applicationId + ":" + p.to } as any;
+    case "job.approved":
+      return null;
     case "application.reminder.due":
       return { userId: p.candidateId, type: "reminder", category: "applications", title: "Reminder: " + (p.jobTitle ?? "your application"),
         body: "Your " + String(p.kind ?? "follow-up").replace("_", " ") + " reminder is due.", href: "/applications" } as any;
@@ -312,7 +317,7 @@ async function main() {
         handlers: Object.fromEntries(
           ["user.registered", "job.alert.matched", "application.submitted", "application.shortlisted", "application.rejected",
            "interview.scheduled", "offer.created", "offer.accepted", "employer.verified",
-           "referral.conversion.completed", "student.career_passport.created", "application.reminder.due", "application.message.sent", "offer.negotiation.requested"]
+           "referral.conversion.completed", "student.career_passport.created", "application.reminder.due", "application.message.sent", "offer.negotiation.requested", "application.stage_changed", "job.approved"]
             .map((type) => [type, async (evt: any) => {
               const rendered = render({ type: evt.type, payload: evt.payload });
               if (!rendered) return;
