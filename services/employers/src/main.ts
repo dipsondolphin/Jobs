@@ -486,9 +486,22 @@ async function main() {
               "round(avg(compensation)::numeric, 2) AS compensation, round(avg(management)::numeric, 2) AS management, round(avg(career_growth)::numeric, 2) AS growth, " +
               "count(*) FILTER (WHERE employment_status = 'current')::int AS current_employees " +
               "FROM employers.company_reviews WHERE org_id = $1 AND moderation_status = 'approved'", [(req.params as any).id]);
+          const configRows = await db.query<any>("SELECT weights, min_reviews FROM employers.review_rating_config WHERE org_id = $1", [(req.params as any).id]);
+          const config = configRows[0] ?? { weights: { workLifeBalance: 1, compensation: 1, management: 1, careerGrowth: 1 }, min_reviews: 3 };
           const row = rows[0] ?? {};
-          if ((row.reviews ?? 0) < 3) return { suppressed: true, reviews: row.reviews ?? 0, minimumReviews: 3 };
-          return { suppressed: false, ...row };
+          const minimum = Number(config.min_reviews ?? 3);
+          if ((row.reviews ?? 0) < minimum) return { suppressed: true, reviews: row.reviews ?? 0, minimumReviews: minimum };
+          const weights = config.weights ?? {};
+          const dimensions: Array<[string, number | null, number]> = [
+            ["workLifeBalance", row.work_life, Number(weights.workLifeBalance ?? 1)],
+            ["compensation", row.compensation, Number(weights.compensation ?? 1)],
+            ["management", row.management, Number(weights.management ?? 1)],
+            ["careerGrowth", row.growth, Number(weights.careerGrowth ?? 1)],
+          ];
+          const weighted = dimensions.reduce((sum, [, value, weight]) => sum + (value ? Number(value) * weight : 0), 0);
+          const totalWeight = dimensions.reduce((sum, [, value, weight]) => sum + (value ? weight : 0), 0);
+          const weightedOverall = totalWeight > 0 ? Math.round((weighted / totalWeight) * 100) / 100 : null;
+          return { suppressed: false, ...row, weightedOverall, weights, minimumReviews: minimum };
         },
       });
 
@@ -532,6 +545,46 @@ async function main() {
             }
           });
           return { id: disputes[0].id, status: input.action === "remove" ? "removed" : "upheld" };
+        },
+      });
+
+      app.get("/v1/employers/:id/reviews/config", {
+        schema: { tags: ["reviews"], summary: "Rating configuration", security: [] },
+        handler: async (req) => {
+          const rows = await db.query<any>("SELECT weights, min_reviews FROM employers.review_rating_config WHERE org_id = $1", [(req.params as any).id]);
+          const row = rows[0] ?? { weights: { workLifeBalance: 1, compensation: 1, management: 1, careerGrowth: 1 }, min_reviews: 3 };
+          return { weights: row.weights, minReviews: row.min_reviews };
+        },
+      });
+
+      app.put("/v1/employers/:id/reviews/config", {
+        schema: { tags: ["reviews"], summary: "Update rating configuration" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          if (principal.organisationId !== (req.params as any).id) throw forbidden("Not your organisation");
+          const input = parse(z.object({
+            weights: z.object({ workLifeBalance: z.number().min(0).max(5), compensation: z.number().min(0).max(5), management: z.number().min(0).max(5), careerGrowth: z.number().min(0).max(5) }),
+            minReviews: z.number().int().min(1).max(50).default(3),
+          }), req.body);
+          await db.query(
+            "INSERT INTO employers.review_rating_config (org_id, weights, min_reviews, updated_by, updated_at) VALUES ($1,$2::jsonb,$3,$4,now()) " +
+              "ON CONFLICT (org_id) DO UPDATE SET weights = $2::jsonb, min_reviews = $3, updated_by = $4, updated_at = now()",
+            [(req.params as any).id, JSON.stringify(input.weights), input.minReviews, principal.userId],
+          );
+          return { updated: true, weights: input.weights, minReviews: input.minReviews };
+        },
+      });
+
+      app.get("/v1/admin/review-anomalies", {
+        schema: { tags: ["admin"], summary: "Review burst anomalies" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "moderation.manage");
+          const rows = await db.query(
+            "SELECT org_id, date_trunc('day', published_at) AS day, count(*)::int AS reviews FROM employers.company_reviews " +
+              "WHERE moderation_status = 'approved' AND published_at > now() - interval '30 days' GROUP BY org_id, day HAVING count(*) >= 3 ORDER BY reviews DESC LIMIT 50",
+          );
+          return { anomalies: rows, threshold: 3 };
         },
       });
 

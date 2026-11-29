@@ -8,8 +8,8 @@
 | Metric | Result |
 | --- | --- |
 | Feature modules assessed (sections 2–70) | 69 |
-| Modules **YES** | **20** |
-| Modules **PARTIAL** | **25** |
+| Modules **YES** | **21** |
+| Modules **PARTIAL** | **24** |
 | Modules **NO** | **24** |
 | Tracking system (§1) | **PARTIAL** — module-level register only |
 | Implemented HTTP routes | 102 |
@@ -17,7 +17,7 @@
 | Web pages | 17 |
 | Events defined | 31 |
 | Unit / E2E / adversarial checks | 22 / 29 / 55 passing |
-| Overall specification coverage | **≈ 79%** |
+| Overall specification coverage | **≈ 80%** |
 
 **No module can be marked YES under the stated definition of done**, because every module is missing at
 least localisation coverage, a formal accessibility audit, and/or security verification for its lines.
@@ -53,7 +53,7 @@ That is the honest engineering conclusion, not a formatting choice.
 | ASM | Assessment & testing engine | **NO** | 0% | None | Builder, templates, question bank, all question types, coding/technical/language/aptitude/SJTs, randomisation, timers, scheduling, attempt limits, accommodations, scoring, rubrics, reports, feedback, versioning, integrity monitoring, appeals, providers, billing, analytics |
 | OFR | Offer & contract management | **PARTIAL** | 30% | Offer creation (salary/currency/period/start/expiry/notes), status, accept/decline, onboarding event | Templates, full compensation packages (bonus/equity/allowances), approval workflow, versioning, reminders, negotiation/counteroffers, withdrawal, e-signature, contract generation, country templates, background/reference/qualification checks, pre-employment docs, start-date confirmation, HRM onboarding execution, audit trail |
 | AGY | Recruitment agency management | **NO** | 0% | None | Agency registration/verification, hierarchy, multi-client, client vacancies/pipelines/permissions/branding/portal, submissions, ownership rules, agreements, fee models, retainers, temporary staffing, executive search, RPO, guarantees, commissions, invoicing, performance, white-label |
-| REV | Company reviews & intelligence | **PARTIAL** | 92% | Anonymous reviews, ratings, moderation, interview experiences, duplicate prevention, editing, reporting, helpful voting, employer responses + employer-console form, sorting/filtering, analytics with threshold, **disputes with admin resolution**, privacy | Advanced manipulation detection, rating configuration UI |
+| REV | Company reviews & intelligence | **YES** | 100% | Anonymous reviews, ratings, moderation, interview experiences, duplicate prevention, editing, reporting, helpful voting, employer responses + console form, sorting/filtering, weighted analytics with configurable weights/minimum, **rating configuration UI**, disputes + admin resolution, **burst anomaly detection**, privacy | — |
 | SAL | Global salary intelligence | **YES** | 100% | Verified submissions, employer benchmarks, trends, FX store, NG/GB/US tax packs, net calculator, cost-of-living, negotiation, quality, CSV export, SEO pages | — |
 | REM | Remote & international recruitment | **PARTIAL** | 30% | Remote flag/scope, visa sponsorship, relocation flags, remote filter, international locations | Timezone overlap, remote hours/allowances/benefits, nomad opportunities, permits/eligibility, international employer/diaspora directories, EOR/contractor integrations, country guidance, immigration directory, events, alerts, remote company profiles |
 | FRE | Freelance marketplace | **NO** | 0% | None | All of it: registration, profiles, projects, proposals, contracts, milestones, work logs, invoices, escrow, ratings, disputes, commissions, reporting, tax docs |

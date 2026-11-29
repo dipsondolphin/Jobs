@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { apiGetSafe } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { ReviewResponseForm } from "@/components/employer/ReviewResponseForm";
+import { RatingConfigForm } from "@/components/employer/RatingConfigForm";
 
 export const metadata: Metadata = { title: "Company reviews", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -17,6 +18,7 @@ export default async function EmployerReviewsPage() {
     <div className="container-page max-w-3xl py-8">
       <p className="eyebrow">Employer</p>
       <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--text-primary)" }}>Company reviews</h1>
+      <RatingConfigForm orgId={org.organisation.id} />
       <div className="mt-5 space-y-3">
         {data.reviews.map((review) => (
           <article key={review.id} className="card p-4">
