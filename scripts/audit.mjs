@@ -499,6 +499,25 @@ async function main() {
   const reconcile = await call("POST", "/billing/reconcile", { provider: "mock" }, payToken);
   check("A98", "high", "reconciliation matches provider events to the ledger", reconcile.status === 200 && reconcile.body?.unmatched?.length === 0, JSON.stringify(reconcile.body).slice(0, 100));
 
+  // ── finance operations
+  const growthSub = await call("POST", "/billing/subscriptions", { planCode: "growth" }, payToken);
+  const growthInvoices = await call("GET", "/billing/invoices", undefined, payToken);
+  const growthInvoice = growthInvoices.body?.invoices?.find((invoice) => invoice.status === "open");
+  const growthManual = growthInvoice ? await call("POST", "/billing/payments/manual", { invoiceId: growthInvoice.id, method: "bank_transfer", reference: "BANK-" + stamp }, payToken) : { status: 0 };
+  check("A99", "high", "manual bank transfer settles an invoice", growthManual.status === 201, growthManual.status);
+  const largeRefund = growthManual.body?.paymentId ? await call("POST", "/billing/payments/" + growthManual.body.paymentId + "/refund", { amount: 60000, reason: "large" }, payToken) : { status: 0, body: null };
+  check("A100", "high", "refunds above threshold require approval", largeRefund.status === 202 && largeRefund.body?.status === "pending_approval", largeRefund.status);
+  const decide = largeRefund.body?.approvalId ? await call("POST", "/billing/approvals/" + largeRefund.body.approvalId + "/decide", { approve: true }, payToken) : { status: 0 };
+  check("A101", "high", "approved refund is executed", decide.status === 200 && decide.body?.refund?.refunded === 60000, decide.status);
+  const taxReport = await call("GET", "/billing/reports/tax", undefined, payToken);
+  check("A102", "medium", "tax report returns collected tax", taxReport.status === 200 && taxReport.body?.report?.length > 0, JSON.stringify(taxReport.body).slice(0, 100));
+  const bank = growthInvoice ? await call("POST", "/billing/reconcile/bank", { transactions: [{ amount: growthInvoice.amount, currency: growthInvoice.currency }] }, payToken) : { status: 0 };
+  check("A103", "high", "bank statement matches the ledger", bank.status === 200 && bank.body?.matched === 1, JSON.stringify(bank.body).slice(0, 100));
+  const renewal = growthSub.body?.subscriptionId ? await call("POST", "/billing/subscriptions/" + growthSub.body.subscriptionId + "/renew", {}, payToken) : { status: 0 };
+  check("A104", "high", "subscription renewal raises the next invoice", renewal.status === 201 && Boolean(renewal.body?.number), renewal.status);
+  const commissions = await call("GET", "/billing/commissions", undefined, payToken);
+  check("A105", "medium", "commission statement is available", commissions.status === 200 && Array.isArray(commissions.body?.payouts), commissions.status);
+
   // ── failure isolation (destructive, last)
   console.log("\n  ... stopping the search service to test isolation");
   const { execSync } = await import("node:child_process");

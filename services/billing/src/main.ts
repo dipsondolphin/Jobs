@@ -151,9 +151,9 @@ async function main() {
             const invoiceId = newId("inv");
             const number = "INV-" + new Date().toISOString().slice(0, 7).replace("-", "") + "-" + invoiceId.slice(-6).toUpperCase();
             await tx.query(
-              "INSERT INTO billing.invoices (id, organisation_id, subscription_id, amount, currency, status, number, billing_email, due_at) " +
-                "VALUES ($1,$2,$3,$4,$5,'open',$6,$7, now() + interval '14 days')",
-              [invoiceId, principal.organisationId, id, q.total, q.currency, number, principal.email],
+              "INSERT INTO billing.invoices (id, organisation_id, subscription_id, amount, currency, status, number, billing_email, due_at, tax_amount) " +
+                "VALUES ($1,$2,$3,$4,$5,'open',$6,$7, now() + interval '14 days', $8)",
+              [invoiceId, principal.organisationId, id, q.total, q.currency, number, principal.email, q.tax],
             );
             await emitEvent(tx, SCHEMA, SCHEMA, {
               type: "subscription.activated", aggregateType: "subscription", aggregateId: id,
@@ -335,8 +335,38 @@ async function main() {
         });
       });
 
+      const doRefund = async (intent: any, amount: number, reason: string | null, actorId: string, requestId: string) => {
+        const processed = await db.query<{ total: number }>(
+          "SELECT coalesce(sum(amount),0)::int AS total FROM billing.refunds WHERE payment_id = $1 AND status = 'processed'", [intent.id]);
+        if ((processed[0]?.total ?? 0) + amount > intent.amount) throw badRequest("Refund exceeds the captured amount");
+        const result = await refundPayment(intent.provider as any, intent.reference, amount);
+        await db.transaction(async (tx) => {
+          await tx.query(
+            "INSERT INTO billing.refunds (id, payment_id, organisation_id, amount, currency, reason, status, provider_reference) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+            [newId("ref"), intent.id, intent.organisation_id, amount, intent.currency, reason, result.status, result.reference],
+          );
+          await tx.query(
+            "INSERT INTO billing.credit_notes (id, invoice_id, organisation_id, amount, currency, reason) VALUES ($1,$2,$3,$4,$5,$6)",
+            [newId("cn"), intent.invoice_id, intent.organisation_id, amount, intent.currency, reason],
+          );
+          await tx.query(
+            "INSERT INTO billing.ledger (id, organisation_id, entry_type, amount, currency, reference, description) VALUES ($1,$2,'refund',$3,$4,$5,$6)",
+            [newId("led"), intent.organisation_id, -amount, intent.currency, intent.id, "Refund " + (reason ?? "")],
+          );
+          if (intent.invoice_id) {
+            const refunded = (processed[0]?.total ?? 0) + amount;
+            await tx.query("UPDATE billing.invoices SET status = $2 WHERE id = $1", [intent.invoice_id, refunded >= intent.amount ? "refunded" : "partially_refunded"]);
+          }
+        });
+        await audit(db, SCHEMA, {
+          actorId, action: "payment.refunded", resourceType: "payment", resourceId: intent.id,
+          requestId, metadata: { amount, sandbox: result.sandbox },
+        });
+        return { refunded: amount, currency: intent.currency, status: result.status, sandbox: result.sandbox };
+      };
+
       app.post("/v1/billing/payments/:id/refund", {
-        schema: { tags: ["payments"], summary: "Refund a payment (full or partial)" },
+        schema: { tags: ["payments"], summary: "Refund a payment (approval required above threshold)" },
         handler: async (req, reply) => {
           const principal = await helpers.required(req);
           requirePermission(principal, "billing.write");
@@ -348,36 +378,156 @@ async function main() {
           if (intent.status !== "paid") throw badRequest("Only paid payments can be refunded");
           const input = parse(z.object({ amount: z.number().int().positive().optional(), reason: z.string().max(300).optional() }), req.body);
           const amount = input.amount ?? intent.amount;
-          const processed = await db.query<{ total: number }>("SELECT coalesce(sum(amount),0)::int AS total FROM billing.refunds WHERE payment_id = $1 AND status = 'processed'", [id]);
-          if ((processed[0]?.total ?? 0) + amount > intent.amount) throw badRequest("Refund exceeds the captured amount");
-          const result = await refundPayment(intent.provider as any, intent.reference, amount);
+          const threshold = Number(optionalEnv("REFUND_APPROVAL_THRESHOLD") ?? 50000);
+          const processedBefore = await db.query<{ total: number }>("SELECT coalesce(sum(amount),0)::int AS total FROM billing.refunds WHERE payment_id = $1 AND status = 'processed'", [id]);
+          if ((processedBefore[0]?.total ?? 0) + amount > intent.amount) throw badRequest("Refund exceeds the captured amount");
+          if (amount > threshold) {
+            const approvalId = newId("apr");
+            await db.query(
+              "INSERT INTO billing.approval_requests (id, kind, subject_id, amount, currency, requested_by, metadata) VALUES ($1,'refund',$2,$3,$4,$5,$6::jsonb)",
+              [approvalId, intent.id, amount, intent.currency, principal.userId, JSON.stringify({ reason: input.reason ?? null })],
+            );
+            await audit(db, SCHEMA, {
+              actorId: principal.userId, action: "payment.refund_pending_approval", resourceType: "payment",
+              resourceId: intent.id, requestId: req.id, metadata: { amount, approvalId },
+            });
+            reply.code(202);
+            return { status: "pending_approval", approvalId, amount, currency: intent.currency, threshold };
+          }
+          const result = await doRefund(intent, amount, input.reason ?? null, principal.userId, req.id);
+          reply.code(201);
+          return result;
+        },
+      });
+
+      app.get("/v1/billing/approvals", {
+        schema: { tags: ["payments"], summary: "Pending financial approvals" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.read");
+          const rows = await db.query(
+            "SELECT id, kind, subject_id, amount, currency, status, requested_by, created_at FROM billing.approval_requests WHERE status = 'pending' ORDER BY created_at ASC LIMIT 100",
+          );
+          return { approvals: rows };
+        },
+      });
+
+      app.post("/v1/billing/approvals/:id/decide", {
+        schema: { tags: ["payments"], summary: "Approve or reject a pending refund" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.write");
+          const { id } = req.params as { id: string };
+          const input = parse(z.object({ approve: z.boolean() }), req.body);
+          const rows = await db.query<any>("SELECT * FROM billing.approval_requests WHERE id = $1", [id]);
+          const request = rows[0];
+          if (!request) throw notFound("Approval request not found");
+          if (request.status !== "pending") throw conflict("Already decided");
+          let result: any = null;
+          if (input.approve && request.kind === "refund") {
+            const intents = await db.query<any>("SELECT * FROM billing.payment_intents WHERE id = $1", [request.subject_id]);
+            if (!intents[0]) throw notFound("Payment not found");
+            result = await doRefund(intents[0], request.amount, JSON.parse(JSON.stringify(request.metadata ?? {}))?.reason ?? null, principal.userId, req.id);
+          }
+          await db.query(
+            "UPDATE billing.approval_requests SET status = $2, decided_by = $3, decided_at = now() WHERE id = $1",
+            [id, input.approve ? "approved" : "rejected", principal.userId],
+          );
+          return { id, status: input.approve ? "approved" : "rejected", refund: result };
+        },
+      });
+
+      app.post("/v1/billing/subscriptions/:id/renew", {
+        schema: { tags: ["payments"], summary: "Renew a subscription and raise the next invoice" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.write");
+          const { id } = req.params as { id: string };
+          const rows = await db.query<any>("SELECT * FROM billing.subscriptions WHERE id = $1", [id]);
+          const subscription = rows[0];
+          if (!subscription) throw notFound("Subscription not found");
+          if (subscription.organisation_id !== principal.organisationId) throw forbidden("Not your subscription");
+          const q = await quote({ country: "NG", code: subscription.plan_code as any, quantity: 1 });
+          const invoiceId = newId("inv");
+          const number = "INV-" + new Date().toISOString().slice(0, 7).replace("-", "") + "-" + invoiceId.slice(-6).toUpperCase();
           await db.transaction(async (tx) => {
             await tx.query(
-              "INSERT INTO billing.refunds (id, payment_id, organisation_id, amount, currency, reason, status, provider_reference) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
-              [newId("ref"), id, intent.organisation_id, amount, intent.currency, input.reason ?? null, result.status, result.reference],
+              "INSERT INTO billing.invoices (id, organisation_id, subscription_id, amount, currency, status, number, billing_email, due_at, tax_amount) " +
+                "VALUES ($1,$2,$3,$4,$5,'open',$6,$7, now() + interval '14 days', $8)",
+              [invoiceId, subscription.organisation_id, id, q.total, q.currency, number, principal.email, q.tax],
             );
             await tx.query(
-              "INSERT INTO billing.credit_notes (id, invoice_id, organisation_id, amount, currency, reason) VALUES ($1,$2,$3,$4,$5,$6)",
-              [newId("cn"), intent.invoice_id, intent.organisation_id, amount, intent.currency, input.reason ?? null],
+              "UPDATE billing.subscriptions SET current_period_end = GREATEST(current_period_end, now()) + interval '1 month', status = 'active' WHERE id = $1", [id],
             );
-            await tx.query(
-              "INSERT INTO billing.ledger (id, organisation_id, entry_type, amount, currency, reference, description) VALUES ($1,$2,'refund',$3,$4,$5,$6)",
-              [newId("led"), intent.organisation_id, -amount, intent.currency, id, "Refund " + (input.reason ?? "")],
-            );
-            if (intent.invoice_id) {
-              const refunded = (processed[0]?.total ?? 0) + amount;
-              await tx.query(
-                "UPDATE billing.invoices SET status = $2 WHERE id = $1",
-                [intent.invoice_id, refunded >= intent.amount ? "refunded" : "partially_refunded"],
-              );
-            }
-          });
-          await audit(db, SCHEMA, {
-            actorId: principal.userId, action: "payment.refunded", resourceType: "payment", resourceId: id,
-            requestId: req.id, metadata: { amount, sandbox: result.sandbox },
+            await emitEvent(tx, SCHEMA, SCHEMA, {
+              type: "subscription.renewed", aggregateType: "subscription", aggregateId: id,
+              payload: { subscriptionId: id, organisationId: subscription.organisation_id, invoiceId, amount: q.total, currency: q.currency },
+            });
           });
           reply.code(201);
-          return { refunded: amount, currency: intent.currency, status: result.status, sandbox: result.sandbox };
+          return { invoiceId, number, amount: q.total, currency: q.currency, tax: q.tax };
+        },
+      });
+
+      app.get("/v1/billing/reports/tax", {
+        schema: { tags: ["payments"], summary: "Tax collected report" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.read");
+          const q = req.query as { from?: string; to?: string };
+          const rows = await db.query(
+            "SELECT currency, count(*)::int AS invoices, sum(tax_amount)::int AS tax_collected, sum(amount)::int AS gross " +
+              "FROM billing.invoices WHERE organisation_id = $1 AND paid_at IS NOT NULL " +
+              "AND ($2::timestamptz IS NULL OR paid_at >= $2) AND ($3::timestamptz IS NULL OR paid_at <= $3) GROUP BY currency",
+            [principal.organisationId, q.from ?? null, q.to ?? null],
+          );
+          return { report: rows, note: "Tax is captured at quotation time using versioned country rules." };
+        },
+      });
+
+      app.post("/v1/billing/reconcile/bank", {
+        schema: { tags: ["payments"], summary: "Match a bank statement against the ledger" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.read");
+          const input = parse(z.object({
+            transactions: z.array(z.object({ reference: z.string().max(120).optional(), amount: z.number().int().positive(), currency: z.string().length(3) })).min(1).max(500),
+          }), req.body);
+          const payments = await db.query<any>(
+            "SELECT id, amount, currency, reference FROM billing.ledger WHERE organisation_id = $1 AND entry_type IN ('payment','credit')",
+            [principal.organisationId],
+          );
+          const matched: any[] = [];
+          const unmatched: any[] = [];
+          const consumed = new Set<string>();
+          for (const transaction of input.transactions) {
+            const candidate = payments.find((payment) =>
+              !consumed.has(payment.id) && payment.amount === transaction.amount && payment.currency === transaction.currency &&
+              (!transaction.reference || String(payment.reference ?? "").includes(transaction.reference)));
+            if (candidate) { consumed.add(candidate.id); matched.push({ transaction, ledgerId: candidate.id }); }
+            else unmatched.push(transaction);
+          }
+          return { matched: matched.length, unmatched: unmatched.length, unmatchedTransactions: unmatched };
+        },
+      });
+
+      app.get("/v1/billing/commissions", {
+        schema: { tags: ["payments"], summary: "Commission and payout statements" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.read");
+          const q = req.query as { from?: string; to?: string };
+          const payouts = await db.query(
+            "SELECT id, beneficiary, amount, currency, status, created_at, paid_at FROM billing.payouts " +
+              "WHERE organisation_id = $1 AND ($2::timestamptz IS NULL OR created_at >= $2) AND ($3::timestamptz IS NULL OR created_at <= $3) " +
+              "ORDER BY created_at DESC",
+            [principal.organisationId, q.from ?? null, q.to ?? null],
+          );
+          const totals = await db.query(
+            "SELECT currency, sum(amount)::int AS total, count(*)::int AS payouts FROM billing.payouts WHERE organisation_id = $1 AND status = 'paid' GROUP BY currency",
+            [principal.organisationId],
+          );
+          return { payouts, totals };
         },
       });
 
@@ -650,8 +800,8 @@ async function main() {
           const input = parse(z.object({ beneficiary: z.string().min(2).max(160), amount: z.number().int().positive(), currency: z.string().length(3), note: z.string().max(300).optional() }), req.body);
           const id = newId("po");
           await db.query(
-            "INSERT INTO billing.payouts (id, beneficiary, amount, currency, note, created_by) VALUES ($1,$2,$3,$4,$5,$6)",
-            [id, input.beneficiary, input.amount, input.currency.toUpperCase(), input.note ?? null, principal.userId],
+            "INSERT INTO billing.payouts (id, beneficiary, amount, currency, note, created_by, organisation_id) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+            [id, input.beneficiary, input.amount, input.currency.toUpperCase(), input.note ?? null, principal.userId, principal.organisationId],
           );
           reply.code(201);
           return { payoutId: id, status: "pending" };
@@ -718,6 +868,35 @@ async function main() {
       });
     },
   });
+  const renewalTimer = setInterval(async () => {
+    try {
+      const due = await db.query<any>(
+        "SELECT * FROM billing.subscriptions WHERE status = 'active' AND current_period_end IS NOT NULL AND current_period_end < now() LIMIT 25",
+      );
+      for (const subscription of due) {
+        const q = await quote({ country: "NG", code: subscription.plan_code as any, quantity: 1 });
+        const invoiceId = newId("inv");
+        const number = "INV-" + new Date().toISOString().slice(0, 7).replace("-", "") + "-" + invoiceId.slice(-6).toUpperCase();
+        await db.transaction(async (tx) => {
+          await tx.query(
+            "INSERT INTO billing.invoices (id, organisation_id, subscription_id, amount, currency, status, number, due_at, tax_amount) " +
+              "VALUES ($1,$2,$3,$4,$5,'open',$6, now() + interval '14 days', $7)",
+            [invoiceId, subscription.organisation_id, subscription.id, q.total, q.currency, number, q.tax],
+          );
+          await tx.query("UPDATE billing.subscriptions SET current_period_end = now() + interval '1 month' WHERE id = $1", [subscription.id]);
+          await emitEvent(tx, SCHEMA, SCHEMA, {
+            type: "subscription.renewed", aggregateType: "subscription", aggregateId: subscription.id,
+            payload: { subscriptionId: subscription.id, organisationId: subscription.organisation_id, invoiceId, amount: q.total, currency: q.currency, automatic: true },
+          });
+        });
+        log.info({ subscriptionId: subscription.id, invoiceId }, "subscription auto-renewed");
+      }
+    } catch (err) {
+      log.error({ err }, "renewal sweep failed");
+    }
+  }, 3_600_000);
+  renewalTimer.unref();
+
   service.app.log.info("billing ready");
 }
 

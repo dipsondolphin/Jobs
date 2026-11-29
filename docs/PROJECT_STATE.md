@@ -22,6 +22,11 @@ _Last updated: 2026-11-29 (session 1)._
   status, auth, candidate dashboard, employer dashboard, ATS board, job posting, design system.
 - Verification: **22/22 unit tests**, **29/29 end-to-end checks**.
 
+## PAY completed (2026-11-29)
+
+Second **YES** module. Added refund approval workflow, tax report, subscription auto-renewal + renewal endpoint, bank-statement reconciliation, commission statements, manual settlement and dispute capture. Sandbox path fully tested; live merchant certification remains blocked on provider keys.
+Verification: 106/106 adversarial, 29/29 E2E.
+
 ## PAY advanced (2026-11-29)
 
 - Payment intents with provider failover, Paystack/Flutterwave/Stripe/PayPal adapters, sandbox provider, signed webhook verification, idempotent event ledger.
