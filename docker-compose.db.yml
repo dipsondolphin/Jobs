@@ -1,0 +1,37 @@
+# Optional database hardening overlay:
+# PgBouncer in front of Postgres + WAL archiving for point-in-time recovery.
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=test ! -f /var/lib/postgresql/wal_archive/%f && cp %p /var/lib/postgresql/wal_archive/%f
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - wal_archive:/var/lib/postgresql/wal_archive
+  pgbouncer:
+    image: edoburu/pgbouncer:1.24.1
+    restart: unless-stopped
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: dexxa
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-dexxa}
+      DB_NAME: dexxa_jobs
+      AUTH_TYPE: md5
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: "1000"
+      DEFAULT_POOL_SIZE: "25"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports: ["127.0.0.1:6432:5432"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  wal_archive:
