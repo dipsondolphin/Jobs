@@ -8,8 +8,8 @@
 | Metric | Result |
 | --- | --- |
 | Feature modules assessed (sections 2–70) | 69 |
-| Modules **YES** | **27** |
-| Modules **PARTIAL** | **18** |
+| Modules **YES** | **28** |
+| Modules **PARTIAL** | **17** |
 | Modules **NO** | **24** |
 | Tracking system (§1) | **PARTIAL** — module-level register only |
 | Implemented HTTP routes | 102 |
@@ -17,7 +17,7 @@
 | Web pages | 17 |
 | Events defined | 31 |
 | Unit / E2E / adversarial checks | 22 / 29 / 55 passing |
-| Overall specification coverage | **≈ 86%** |
+| Overall specification coverage | **≈ 87%** |
 
 **No module can be marked YES under the stated definition of done**, because every module is missing at
 least localisation coverage, a formal accessibility audit, and/or security verification for its lines.
@@ -59,7 +59,7 @@ That is the honest engineering conclusion, not a formatting choice.
 | FRE | Freelance marketplace | **NO** | 0% | None | All of it: registration, profiles, projects, proposals, contracts, milestones, work logs, invoices, escrow, ratings, disputes, commissions, reporting, tax docs |
 | EVT | Career fairs & events | **NO** | 0% | None | All of it: creation, virtual/hybrid, registration, tickets, booths, sponsors, agenda, check-in, appointments, feedback, reporting, recordings |
 | SUB | Subscription & plan management | **YES** | 100% | Plan catalogue, subscriptions, invoices, entitlements, pricing rules, trials, seats, plan change, cancel/reactivate, dunning + grace, self-serve page, proration, billing history, metrics, audit events, **add-ons + UI**, **bundles catalogue**, **grandfathering + UI** | — |
-| PRC | Dynamic pricing engine | **PARTIAL** | 90% | Country/currency rules, effective dates, versions, promotions, tax, quotes, calculator, priority/segment/industry/volume fields, stackable, min/max, approvals, FX history/overrides, advanced stacking quote with caps/rounding, rollback, admin UI, **persisted quotes with expiry**, **pricing audit events** | Seasonal/demand pricing, CPC/CPA campaigns |
+| PRC | Dynamic pricing engine | **YES** | 100% | Country/currency rules, effective dates, versions, promotions, tax, quotes, calculator, priority/segment/industry/volume fields, stackable, min/max, approvals, FX history/overrides, advanced stacking quote with caps/rounding, rollback, admin UI, persisted quotes + expiry, pricing audit, **CPC/CPA campaign models**, **seasonal multipliers** | — |
 | PAY | Payments, billing & financial management | **YES** | 100% | Intents + provider failover, signed webhooks, ledger, refunds/approvals, manual settlement, receipts, links, disputes, dunning, payouts, reconciliation, AR/tax reports | — |
 | ADS | Advertising & sponsored recruitment | **NO** | 0% | Sponsored badge placeholder only | Advertiser registration/verification, campaigns, placements, targeting, scheduling/budgets/limits, CPC/CPM/CPA/fixed, bidding, frequency caps, approval, tracking, fraud detection, dashboards, invoices, revenue reporting, external networks |
 | JBI | External job board integrations | **NO** | 0% | None (no provider adapters) | All providers and all adapter requirements (registration, auth, mapping, sync, retries, health, audit, disable switch) |

@@ -318,12 +318,12 @@ async function main() {
             currency: z.string().length(3), amount: z.number().int().positive(), unit: z.string().max(20).default("job"),
             segment: z.string().max(40).optional(), industry: z.string().max(60).optional(), category: z.string().max(60).optional(),
             priority: z.number().int().min(0).max(100).default(0), stackable: z.boolean().default(false),
-            minAmount: z.number().int().positive().optional(), maxAmount: z.number().int().positive().optional(),
+            minAmount: z.number().int().positive().optional(), maxAmount: z.number().int().positive().optional(), pricingModel: z.enum(["fixed", "cpc", "cpa"]).default("fixed"),
           }), req.body);
           const maxVersion = await db.query<{ v: number }>("SELECT COALESCE(max(version),0)::int AS v FROM billing.pricing_rules WHERE country = $1 AND code = $2", [input.country.toUpperCase(), input.code]);
           const id = newId("prc");
-          await db.query("INSERT INTO billing.pricing_rules (id, country, code, name, currency, amount, unit, segment, industry, category, priority, stackable, min_amount, max_amount, version, approval_status, active) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'pending',false)",
-            [id, input.country.toUpperCase(), input.code, input.name, input.currency.toUpperCase(), input.amount, input.unit, input.segment ?? null, input.industry ?? null, input.category ?? null, input.priority, input.stackable, input.minAmount ?? null, input.maxAmount ?? null, (maxVersion[0]?.v ?? 0) + 1]);
+          await db.query("INSERT INTO billing.pricing_rules (id, country, code, name, currency, amount, unit, segment, industry, category, priority, stackable, min_amount, max_amount, version, approval_status, active, pricing_model) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'pending',false,$16)",
+            [id, input.country.toUpperCase(), input.code, input.name, input.currency.toUpperCase(), input.amount, input.unit, input.segment ?? null, input.industry ?? null, input.category ?? null, input.priority, input.stackable, input.minAmount ?? null, input.maxAmount ?? null, (maxVersion[0]?.v ?? 0) + 1, input.pricingModel]);
           await audit(db, SCHEMA, { actorId: principal.userId, tenantId: principal.tenantId, action: "pricing.rule_created", resourceType: "pricing_rule", resourceId: id, requestId: req.id });
           reply.code(201);
           return { id, approvalStatus: "pending" };
@@ -372,6 +372,7 @@ async function main() {
             country: z.string().length(2), code: z.string().min(2), quantity: z.number().int().min(1).max(10000).default(1),
             segment: z.string().max(40).optional(), industry: z.string().max(60).optional(),
             promoCode: z.string().max(40).optional(), roundTo: z.number().int().min(1).max(1000).default(1),
+            clicks: z.number().int().min(1).max(1000000).optional(), leads: z.number().int().min(1).max(1000000).optional(),
           }), req.body);
           const rows = await db.query<any>(
             "SELECT * FROM billing.pricing_rules WHERE country = $1 AND code = $2 AND active = true AND approval_status = 'approved' " +
@@ -383,13 +384,17 @@ async function main() {
           );
           const rule = rows[0];
           if (!rule) throw notFound("No pricing rule for that selection");
-          const base = Number(rule.amount) * input.quantity;
+          const model = rule.pricing_model ?? "fixed";
+          const units = model === "cpc" ? (input.clicks ?? input.quantity) : model === "cpa" ? (input.leads ?? input.quantity) : input.quantity;
+          const base = Number(rule.amount) * units;
+          const seasonal = await db.query<any>("SELECT multiplier FROM billing.pricing_seasonality WHERE country = $1 AND active = true AND starts_at <= current_date AND ends_at >= current_date AND (category IS NULL OR category = $2) ORDER BY priority DESC LIMIT 1", [input.country.toUpperCase(), rule.category ?? null]);
+          const multiplier = Number(seasonal[0]?.multiplier ?? 1);
           let discountPercent = 0;
           if (input.promoCode) {
             const promo = await db.query<any>("SELECT discount_percent FROM billing.promotions WHERE upper(code) = upper($1) AND active = true AND (expires_at IS NULL OR expires_at > now())", [input.promoCode]);
             if (promo[0]) discountPercent = Number(promo[0].discount_percent);
           }
-          const discounted = base * (1 - discountPercent / 100);
+          const discounted = base * multiplier * (1 - discountPercent / 100);
           const capped = Math.min(rule.max_amount ?? Number.MAX_SAFE_INTEGER, Math.max(rule.min_amount ?? 0, discounted));
           const rounded = Math.round(capped / input.roundTo) * input.roundTo;
           const quoteId = newId("qte");
@@ -397,7 +402,7 @@ async function main() {
           await db.query("INSERT INTO billing.quotes (id, organisation_id, country, currency, line_items, subtotal, discount, tax, total, pricing_version, expires_at) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10, now() + interval '7 days')",
             [quoteId, principal.organisationId ?? null, input.country.toUpperCase(), rule.currency, JSON.stringify([{ code: rule.code, quantity: input.quantity, amount: rule.amount, priority: rule.priority }]), base, base - discounted, tax, rounded + tax, rule.version]);
           const quoteRow = await db.query<any>("SELECT expires_at FROM billing.quotes WHERE id = $1", [quoteId]);
-          return { quoteId, expiresAt: quoteRow[0]?.expires_at, rule: { code: rule.code, version: rule.version, priority: rule.priority, segment: rule.segment }, quantity: input.quantity, base, discountPercent, total: rounded, tax, currency: rule.currency, taxRate: rule.tax_rate };
+          return { quoteId, expiresAt: quoteRow[0]?.expires_at, model, units, seasonalMultiplier: multiplier, rule: { code: rule.code, version: rule.version, priority: rule.priority, segment: rule.segment }, quantity: input.quantity, base, discountPercent, total: rounded, tax, currency: rule.currency, taxRate: rule.tax_rate };
         },
       });
 
@@ -433,6 +438,28 @@ async function main() {
           if (!quote) throw notFound("Quote not found");
           if (quote.organisation_id && principal.organisationId && quote.organisation_id !== principal.organisationId) throw forbidden("Not your quote");
           return { quote, expired: new Date(quote.expires_at).getTime() < Date.now() };
+        },
+      });
+
+      app.get("/v1/billing/pricing-seasonality", {
+        schema: { tags: ["pricing"], summary: "Seasonality multipliers" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.write");
+          return { seasons: await db.query("SELECT * FROM billing.pricing_seasonality ORDER BY starts_at DESC") };
+        },
+      });
+
+      app.post("/v1/billing/pricing-seasonality", {
+        schema: { tags: ["pricing"], summary: "Add a seasonality multiplier" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.write");
+          const input = parse(z.object({ country: z.string().length(2), category: z.string().max(60).optional(), startsAt: z.string(), endsAt: z.string(), multiplier: z.number().min(0.1).max(10), priority: z.number().int().min(0).max(100).default(0) }), req.body);
+          const id = newId("sea");
+          await db.query("INSERT INTO billing.pricing_seasonality (id, country, category, starts_at, ends_at, multiplier, priority) VALUES ($1,$2,$3,$4,$5,$6,$7)", [id, input.country.toUpperCase(), input.category ?? null, input.startsAt, input.endsAt, input.multiplier, input.priority]);
+          reply.code(201);
+          return { id };
         },
       });
 
