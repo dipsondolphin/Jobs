@@ -378,6 +378,63 @@ async function main() {
         },
       });
 
+      app.post("/v1/support/tickets", {
+        schema: { tags: ["support"], summary: "Open a support ticket" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ subject: z.string().min(4).max(160), message: z.string().min(10).max(5000), category: z.enum(["general", "billing", "technical", "privacy", "fraud"]).default("general") }), req.body);
+          const id = newId("tkt");
+          await db.transaction(async (tx) => {
+            await tx.query("INSERT INTO notifications.support_tickets (id, user_id, subject, category) VALUES ($1,$2,$3,$4)", [id, principal.userId, input.subject, input.category]);
+            await tx.query("INSERT INTO notifications.support_messages (id, ticket_id, author_id, author_role, body) VALUES ($1,$2,$3,'customer',$4)", [newId("msg"), id, principal.userId, input.message]);
+          });
+          reply.code(201);
+          return { id, status: "open" };
+        },
+      });
+
+      app.get("/v1/support/tickets", {
+        schema: { tags: ["support"], summary: "My support tickets" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          return { tickets: await db.query("SELECT t.id, t.subject, t.category, t.status, t.created_at, (SELECT count(*)::int FROM notifications.support_messages m WHERE m.ticket_id = t.id) AS messages FROM notifications.support_tickets t WHERE t.user_id = $1 ORDER BY t.created_at DESC", [principal.userId]) };
+        },
+      });
+
+      app.get("/v1/admin/support/tickets", {
+        schema: { tags: ["support"], summary: "Support queue" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "users.read");
+          return { tickets: await db.query("SELECT id, user_id, subject, category, status, created_at FROM notifications.support_tickets ORDER BY created_at DESC LIMIT 100") };
+        },
+      });
+
+      app.post("/v1/admin/support/tickets/:id/reply", {
+        schema: { tags: ["support"], summary: "Reply to a support ticket" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "users.write");
+          const input = parse(z.object({ body: z.string().min(2).max(5000) }), req.body);
+          await db.transaction(async (tx) => {
+            await tx.query("INSERT INTO notifications.support_messages (id, ticket_id, author_id, author_role, body) VALUES ($1,$2,$3,'agent',$4)", [newId("msg"), (req.params as any).id, principal.userId, input.body]);
+            await tx.query("UPDATE notifications.support_tickets SET status = 'pending_customer', updated_at = now() WHERE id = $1", [(req.params as any).id]);
+          });
+          return { replied: true };
+        },
+      });
+
+      app.post("/v1/admin/support/tickets/:id/status", {
+        schema: { tags: ["support"], summary: "Update ticket status" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "users.write");
+          const input = parse(z.object({ status: z.enum(["open", "pending_customer", "resolved", "closed"]) }), req.body);
+          await db.query("UPDATE notifications.support_tickets SET status = $2, updated_at = now() WHERE id = $1", [(req.params as any).id, input.status]);
+          return { updated: true };
+        },
+      });
+
       app.get("/v1/notifications", {
         schema: { tags: ["notifications"], summary: "My notifications" },
         handler: async (req) => {
