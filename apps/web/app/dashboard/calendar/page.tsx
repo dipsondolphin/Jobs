@@ -28,7 +28,7 @@ export default async function CalendarPage() {
               {interviews.map((interview) => (
                 <div key={interview.id} className="mt-2 flex items-center justify-between text-sm">
                   <span style={{ color: "var(--text-secondary)" }}>{new Date(interview.scheduled_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} · {interview.job_title}</span>
-                  <a className="link text-xs" href={"/api/interview-ics/" + interview.id}>Add to calendar</a>
+                  <span className="flex items-center gap-2">{interview.meeting_url ? <a className="link text-xs" href={interview.meeting_url} target="_blank" rel="noreferrer">Join</a> : null}<a className="link text-xs" href={"/api/interview-ics/" + interview.id}>Add to calendar</a></span>
                 </div>
               ))}
             </section>

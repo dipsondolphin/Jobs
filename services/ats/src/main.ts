@@ -1138,7 +1138,7 @@ async function main() {
         handler: async (req) => {
           const principal = await helpers.required(req);
           const rows = await db.query(
-            "SELECT i.id, i.scheduled_at, i.mode, i.candidate_response, a.job_title, a.organisation_id FROM ats.interviews i " +
+            "SELECT i.id, i.scheduled_at, i.mode, i.meeting_url, i.candidate_response, a.job_title, a.organisation_id FROM ats.interviews i " +
               "JOIN ats.applications a ON a.id = i.application_id WHERE a.candidate_id = $1 AND i.scheduled_at >= now() - interval '1 day' ORDER BY i.scheduled_at",
             [principal.userId],
           );
@@ -1239,7 +1239,7 @@ async function main() {
           const principal = await helpers.required(req);
           requirePermission(principal, "ats.read");
           const rows = await db.query(
-            "SELECT i.id, i.scheduled_at, i.duration_minutes, i.mode, i.location, i.candidate_response, a.job_title, a.candidate_id, " +
+            "SELECT i.id, i.scheduled_at, i.duration_minutes, i.mode, i.location, i.meeting_url, i.candidate_response, a.job_title, a.candidate_id, " +
               "(SELECT count(*)::int FROM ats.interview_feedback f WHERE f.interview_id = i.id) AS feedback_count " +
               "FROM ats.interviews i JOIN ats.applications a ON a.id = i.application_id WHERE i.organisation_id = $1 ORDER BY i.scheduled_at DESC LIMIT 100",
             [principal.organisationId],
@@ -1259,6 +1259,38 @@ async function main() {
             [principal.organisationId],
           );
           return { reminders: rows };
+        },
+      });
+
+      app.get("/v1/interviews/:id/slots", {
+        schema: { tags: ["interviews"], summary: "Available slots for an interview (candidate or employer)" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query<any>("SELECT i.organisation_id, a.candidate_id FROM ats.interviews i JOIN ats.applications a ON a.id = i.application_id WHERE i.id = $1", [(req.params as any).id]);
+          const interview = rows[0];
+          if (!interview) throw notFound("Interview not found");
+          if (interview.organisation_id !== principal.organisationId && interview.candidate_id !== principal.userId) throw forbidden("Not allowed");
+          return { slots: await db.query("SELECT id, starts_at, ends_at FROM ats.interview_slots WHERE organisation_id = $1 AND booked_interview_id IS NULL AND starts_at > now() ORDER BY starts_at LIMIT 50", [interview.organisation_id]) };
+        },
+      });
+
+      app.post("/v1/interviews/:id/book-slot", {
+        schema: { tags: ["interviews"], summary: "Book an interview slot (candidate)" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ slotId: z.string().min(2) }), req.body);
+          const rows = await db.query<any>("SELECT i.organisation_id, a.candidate_id FROM ats.interviews i JOIN ats.applications a ON a.id = i.application_id WHERE i.id = $1", [(req.params as any).id]);
+          const interview = rows[0];
+          if (!interview) throw notFound("Interview not found");
+          if (interview.candidate_id !== principal.userId) throw forbidden("Only the candidate can book this slot");
+          const slots = await db.query<any>("SELECT * FROM ats.interview_slots WHERE id = $1 AND organisation_id = $2 AND booked_interview_id IS NULL", [input.slotId, interview.organisation_id]);
+          if (!slots[0]) throw badRequest("Slot no longer available");
+          const minutes = Math.max(15, Math.round((new Date(slots[0].ends_at).getTime() - new Date(slots[0].starts_at).getTime()) / 60000));
+          await db.transaction(async (tx) => {
+            await tx.query("UPDATE ats.interviews SET scheduled_at = $2, duration_minutes = $3 WHERE id = $1", [(req.params as any).id, slots[0].starts_at, minutes]);
+            await tx.query("UPDATE ats.interview_slots SET booked_interview_id = $2 WHERE id = $1", [slots[0].id, (req.params as any).id]);
+          });
+          return { booked: true, scheduledAt: slots[0].starts_at, durationMinutes: minutes };
         },
       });
 
@@ -1369,6 +1401,38 @@ async function main() {
         },
       });
 
+      app.get("/v1/org/interview-plans", {
+        schema: { tags: ["interviews"], summary: "Interview plans" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          return { plans: await db.query("SELECT id, name, stages, created_at FROM ats.interview_plans WHERE organisation_id = $1 ORDER BY created_at DESC", [principal.organisationId]) };
+        },
+      });
+
+      app.post("/v1/org/interview-plans", {
+        schema: { tags: ["interviews"], summary: "Create an interview plan" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.interview");
+          const input = parse(z.object({ name: z.string().min(2).max(120), stages: z.array(z.string().max(120)).max(12).default([]) }), req.body);
+          const id = newId("plan");
+          await db.query("INSERT INTO ats.interview_plans (id, organisation_id, name, stages) VALUES ($1,$2,$3,$4::jsonb)", [id, principal.organisationId, input.name, JSON.stringify(input.stages)]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.delete("/v1/org/interview-plans/:id", {
+        schema: { tags: ["interviews"], summary: "Delete an interview plan" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.interview");
+          await db.query("DELETE FROM ats.interview_plans WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId]);
+          return { removed: true };
+        },
+      });
+
       app.post("/v1/interviews", {
         schema: { tags: ["ats"], summary: "Schedule an interview" },
         handler: async (req, reply) => {
@@ -1382,10 +1446,10 @@ async function main() {
           const id = newId("int");
           await db.transaction(async (tx) => {
             await tx.query(
-              "INSERT INTO ats.interviews (id, application_id, organisation_id, scheduled_at, duration_minutes, mode, location, provider, interviewer_ids, notes) " +
-                "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::text[],$10)",
+              "INSERT INTO ats.interviews (id, application_id, organisation_id, scheduled_at, duration_minutes, mode, location, provider, interviewer_ids, notes, meeting_url) " +
+                "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::text[],$10,$11)",
               [id, input.applicationId, application.organisation_id, input.scheduledAt, input.durationMinutes,
-               input.mode, input.location ?? null, input.provider ?? "dexxa_meet", input.interviewerIds, input.notes ?? null],
+               input.mode, input.location ?? null, input.provider ?? "dexxa_meet", input.interviewerIds, input.notes ?? null, (input.provider ?? "dexxa_meet") === "dexxa_meet" ? "https://meet.dexxabyte.com/" + id : null],
             );
             await tx.query(
               "UPDATE ats.applications SET status = 'interview', stage = 'interview', updated_at = now(), status_changed_at = now() WHERE id = $1",

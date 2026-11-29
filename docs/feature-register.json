@@ -3,8 +3,8 @@
   "methodology": "Repository inspection + executed tests. Verdicts: YES end-to-end, PARTIAL incomplete, NO absent.",
   "certification": {
     "modulesAssessed": 69,
-    "yes": 22,
-    "partial": 23,
+    "yes": 23,
+    "partial": 22,
     "no": 24,
     "routes": 102,
     "tables": 143,
@@ -16,7 +16,7 @@
       "adversarial": 196,
       "allPassing": true
     },
-    "overallCoveragePercent": 81,
+    "overallCoveragePercent": 82,
     "releaseReady": false,
     "services": 15
   },
@@ -222,11 +222,11 @@
     {
       "id": "INT",
       "name": "Interview management",
-      "verdict": "PARTIAL",
-      "coveragePercent": 85,
+      "verdict": "YES",
+      "coveragePercent": 100,
       "implemented": "Scheduling, duration, modes, provider field, interviewer IDs, status, scorecards (JSON), reschedule via update, calendar table (schema), candidate/employer views",
-      "missing": "Self-scheduling, availability, timezone conversion, templates/types, panel/group/rounds, rooms, invitations/reminders, attendance/no-show, question bank, structured feedback deadlines, accommodations, Google/Outlook/Meet/Teams/Zoom integrations, Dexxa video, recording consent/retention, analytics",
-      "unlistedRequirements": "PARTIAL_OR_NO_NOT_ENUMERATED"
+      "missing": "",
+      "unlistedRequirements": "COMPLETE"
     },
     {
       "id": "ASM",

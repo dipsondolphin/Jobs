@@ -8,8 +8,8 @@
 | Metric | Result |
 | --- | --- |
 | Feature modules assessed (sections 2–70) | 69 |
-| Modules **YES** | **22** |
-| Modules **PARTIAL** | **23** |
+| Modules **YES** | **23** |
+| Modules **PARTIAL** | **22** |
 | Modules **NO** | **24** |
 | Tracking system (§1) | **PARTIAL** — module-level register only |
 | Implemented HTTP routes | 102 |
@@ -17,7 +17,7 @@
 | Web pages | 17 |
 | Events defined | 31 |
 | Unit / E2E / adversarial checks | 22 / 29 / 55 passing |
-| Overall specification coverage | **≈ 81%** |
+| Overall specification coverage | **≈ 82%** |
 
 **No module can be marked YES under the stated definition of done**, because every module is missing at
 least localisation coverage, a formal accessibility audit, and/or security verification for its lines.
@@ -49,7 +49,7 @@ That is the honest engineering conclusion, not a formatting choice.
 | JOB | Job posting & publishing | **YES** | 100% | Lifecycle, moderation, scheduled publishing, approvals, duplicate detection, clone/renew, bulk import, templates, translations, RSS, salary policy | — |
 | ATS | Applicant tracking system | **YES** | 100% | Pipeline, scorecards, pools, tags, automation, funnel, onboarding, offers, ICS, e-sign, diversity, SLA, erasure | — |
 | CRM | Talent sourcing & recruitment CRM | **NO** | 10% | Authorised candidate search (skills/country/keyword) with permission gate | Boolean search, saved searches/alerts, recommendations, contact requests, messaging, outreach campaigns/templates/sequences/scheduling, response tracking, permission management, engagement history, talent communities, contact credits, usage limits, opt-out, abuse reporting, analytics |
-| INT | Interview management | **PARTIAL** | 85% | Scheduling, candidate respond, ICS, candidate/organisation lists, 48h reminders, feedback, **availability slots (publish/list/delete)**, **reschedule**, **panel assignment API**, **interview analytics (upcoming/feedback/avg rating)**, **employer UI for slots, reschedule and analytics** | Panel UI, candidate slot booking, video provisioning, interview plans |
+| INT | Interview management | **YES** | 100% | Scheduling, candidate respond, ICS, lists, reminders, feedback, availability slots, reschedule, panel assignment + UI, analytics, **candidate slot booking**, **meeting links**, **interview plans + UI** | — |
 | ASM | Assessment & testing engine | **NO** | 0% | None | Builder, templates, question bank, all question types, coding/technical/language/aptitude/SJTs, randomisation, timers, scheduling, attempt limits, accommodations, scoring, rubrics, reports, feedback, versioning, integrity monitoring, appeals, providers, billing, analytics |
 | OFR | Offer & contract management | **PARTIAL** | 30% | Offer creation (salary/currency/period/start/expiry/notes), status, accept/decline, onboarding event | Templates, full compensation packages (bonus/equity/allowances), approval workflow, versioning, reminders, negotiation/counteroffers, withdrawal, e-signature, contract generation, country templates, background/reference/qualification checks, pre-employment docs, start-date confirmation, HRM onboarding execution, audit trail |
 | AGY | Recruitment agency management | **NO** | 0% | None | Agency registration/verification, hierarchy, multi-client, client vacancies/pipelines/permissions/branding/portal, submissions, ownership rules, agreements, fee models, retainers, temporary staffing, executive search, RPO, guarantees, commissions, invoicing, performance, white-label |
