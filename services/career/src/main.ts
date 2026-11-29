@@ -1,3 +1,4 @@
+import QRCode from "qrcode";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { z } from "zod";
@@ -259,6 +260,24 @@ async function main() {
             ...milestones.map((milestone) => ({ key: milestone.key, label: milestone.label, status: milestone.status })),
           ];
           return { daysToGraduation: days, steps };
+        },
+      });
+
+      app.get("/v1/career/passport/qr.svg", {
+        schema: { tags: ["career"], summary: "QR code for my shareable passport" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          await ensurePassport(principal.userId);
+          let rows = await db.query<any>("SELECT share_token FROM career.passports WHERE user_id = $1", [principal.userId]);
+          let token = rows[0]?.share_token;
+          if (!token) {
+            token = newId("psp");
+            await db.query("UPDATE career.passports SET share_token = $2 WHERE user_id = $1", [principal.userId, token]);
+          }
+          const base = process.env.PUBLIC_WEB_URL ?? "https://jobs.dexxabyte.com";
+          const svg = await QRCode.toString(base + "/passport/" + token, { type: "svg", margin: 1, width: 240 });
+          reply.type("image/svg+xml").header("cache-control", "no-store");
+          return svg;
         },
       });
 
