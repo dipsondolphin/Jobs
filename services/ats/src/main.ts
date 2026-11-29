@@ -1499,11 +1499,50 @@ async function main() {
         },
       });
 
+      app.get("/v1/org/assessment-analytics", {
+        schema: { tags: ["assessments"], summary: "Assessment analytics" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.read");
+          const rows = await db.query<any>(
+            "SELECT count(*)::int AS attempts, count(*) FILTER (WHERE status = 'completed')::int AS completed, " +
+              "round(avg(score)::numeric, 1) AS avg_score, count(*) FILTER (WHERE score >= t.pass_score)::int AS passed " +
+              "FROM ats.assessment_attempts a JOIN ats.assessment_templates t ON t.id = a.template_id WHERE a.organisation_id = $1",
+            [principal.organisationId],
+          );
+          const row = rows[0] ?? {};
+          const completed = Number(row.completed ?? 0);
+          return { ...row, passRate: completed > 0 ? Math.round((Number(row.passed ?? 0) / completed) * 100) : 0 };
+        },
+      });
+
+      app.post("/v1/org/assessment-attempts/:id/feedback", {
+        schema: { tags: ["assessments"], summary: "Give feedback on an attempt" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          const input = parse(z.object({ feedback: z.string().min(2).max(2000) }), req.body);
+          await db.query("UPDATE ats.assessment_attempts SET feedback = $3 WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId, input.feedback]);
+          return { updated: true };
+        },
+      });
+
+      app.post("/v1/org/assessment-attempts/:id/accommodation", {
+        schema: { tags: ["assessments"], summary: "Grant extra assessment time" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "ats.write");
+          const input = parse(z.object({ extraMinutes: z.number().int().min(0).max(120) }), req.body);
+          await db.query("UPDATE ats.assessment_attempts SET extra_time_minutes = $3 WHERE id = $1 AND organisation_id = $2", [(req.params as any).id, principal.organisationId, input.extraMinutes]);
+          return { extraMinutes: input.extraMinutes };
+        },
+      });
+
       app.get("/v1/assessments/me", {
         schema: { tags: ["assessments"], summary: "My assessments" },
         handler: async (req) => {
           const principal = await helpers.required(req);
-          return { assessments: await db.query("SELECT a.id, a.status, a.score, a.started_at, a.submitted_at, t.title, t.duration_minutes, t.pass_score FROM ats.assessment_attempts a JOIN ats.assessment_templates t ON t.id = a.template_id WHERE a.candidate_id = $1 ORDER BY a.created_at DESC", [principal.userId]) };
+          return { assessments: await db.query("SELECT a.id, a.status, a.score, a.feedback, a.extra_time_minutes, a.started_at, a.submitted_at, t.title, t.duration_minutes, t.pass_score FROM ats.assessment_attempts a JOIN ats.assessment_templates t ON t.id = a.template_id WHERE a.candidate_id = $1 ORDER BY a.created_at DESC", [principal.userId]) };
         },
       });
 
@@ -1532,7 +1571,7 @@ async function main() {
           if (attempt.status === "completed") throw badRequest("Assessment already submitted");
           if (attempt.started_at) {
             const elapsedMinutes = (Date.now() - new Date(attempt.started_at).getTime()) / 60000;
-            if (elapsedMinutes > Number(attempt.duration_minutes ?? 30) + 1) {
+            if (elapsedMinutes > Number(attempt.duration_minutes ?? 30) + Number(attempt.extra_time_minutes ?? 0) + 1) {
               await db.query("UPDATE ats.assessment_attempts SET status = 'expired', submitted_at = now() WHERE id = $1", [attempt.id]);
               throw badRequest("Time expired for this assessment");
             }
