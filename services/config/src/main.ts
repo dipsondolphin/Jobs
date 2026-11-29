@@ -267,6 +267,26 @@ async function main() {
         },
       });
 
+      app.post("/v1/admin/content/posts/:id/schedule", {
+        schema: { tags: ["content"], summary: "Schedule a post" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "settings.write");
+          const input = parse(z.object({ scheduledAt: z.string() }), req.body);
+          await db.query("UPDATE config.content_posts SET scheduled_at = $2, status = 'scheduled' WHERE id = $1", [(req.params as any).id, input.scheduledAt]);
+          return { scheduled: true };
+        },
+      });
+
+      app.get("/v1/admin/content/posts/:id/versions", {
+        schema: { tags: ["content"], summary: "Post versions" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "settings.write");
+          return { versions: await db.query("SELECT version, created_at FROM config.content_post_versions WHERE post_id = $1 ORDER BY version DESC", [(req.params as any).id]) };
+        },
+      });
+
       app.get("/v1/settings/registry", {
         schema: { tags: ["settings"], summary: "Setting catalogue with types, bounds and scopes" },
         handler: async (req) => {
