@@ -55,6 +55,8 @@ const ROUTES: Array<{ prefix: string; service: ServiceName; strip: string }> = [
   { prefix: "/api/v1/billing", service: "billing", strip: "/api/v1/billing" },
   { prefix: "/api/v1/referrals", service: "referrals", strip: "/api/v1/referrals" },
   { prefix: "/api/v1/salaries", service: "salaries", strip: "/api/v1/salaries" },
+  { prefix: "/api/v1/content", service: "config", strip: "/api/v1/content" },
+  { prefix: "/api/v1/admin/content", service: "config", strip: "/api/v1/admin/content" },
   { prefix: "/api/v1/ai", service: "config", strip: "/api/v1/ai" },
   { prefix: "/api/v1/settings", service: "config", strip: "/api/v1/settings" },
   { prefix: "/api/v1/admin/db", service: "config", strip: "/api/v1/admin/db" },

@@ -219,6 +219,54 @@ async function main() {
         },
       });
 
+      app.get("/v1/content/posts", {
+        schema: { tags: ["content"], summary: "Published content", security: [] },
+        handler: async () => ({ posts: await db.query("SELECT slug, title, excerpt, category, author, published_at FROM config.content_posts WHERE status = 'published' ORDER BY published_at DESC LIMIT 100") }),
+      });
+
+      app.get("/v1/content/posts/:slug", {
+        schema: { tags: ["content"], summary: "Content detail", security: [] },
+        handler: async (req) => {
+          const rows = await db.query<any>("SELECT slug, title, excerpt, body, category, author, seo_title, seo_description, published_at FROM config.content_posts WHERE slug = $1 AND status = 'published'", [(req.params as any).slug]);
+          if (!rows[0]) throw notFound("Post not found");
+          return { post: rows[0] };
+        },
+      });
+
+      app.get("/v1/admin/content/posts", {
+        schema: { tags: ["content"], summary: "All content posts" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "settings.write");
+          return { posts: await db.query("SELECT id, slug, title, status, category, published_at, created_at FROM config.content_posts ORDER BY created_at DESC") };
+        },
+      });
+
+      app.post("/v1/admin/content/posts", {
+        schema: { tags: ["content"], summary: "Create a content post" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "settings.write");
+          const input = parse(z.object({ slug: z.string().min(2).max(120), title: z.string().min(2).max(160), excerpt: z.string().max(400).optional(), body: z.string().min(10).max(50000), category: z.string().max(60).optional(), author: z.string().max(120).optional(), seoTitle: z.string().max(160).optional(), seoDescription: z.string().max(300).optional(), publish: z.boolean().default(false) }), req.body);
+          const id = newId("post");
+          await db.query("INSERT INTO config.content_posts (id, slug, title, excerpt, body, category, author, status, seo_title, seo_description, published_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+            [id, input.slug, input.title, input.excerpt ?? null, input.body, input.category ?? null, input.author ?? null, input.publish ? "published" : "draft", input.seoTitle ?? null, input.seoDescription ?? null, input.publish ? new Date().toISOString() : null]);
+          reply.code(201);
+          return { id, status: input.publish ? "published" : "draft" };
+        },
+      });
+
+      app.post("/v1/admin/content/posts/:id/publish", {
+        schema: { tags: ["content"], summary: "Publish or unpublish a post" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "settings.write");
+          const input = parse(z.object({ publish: z.boolean() }), req.body);
+          await db.query("UPDATE config.content_posts SET status = $2, published_at = CASE WHEN $2 = 'published' THEN now() ELSE published_at END WHERE id = $1", [(req.params as any).id, input.publish ? "published" : "draft"]);
+          return { updated: true };
+        },
+      });
+
       app.get("/v1/settings/registry", {
         schema: { tags: ["settings"], summary: "Setting catalogue with types, bounds and scopes" },
         handler: async (req) => {
