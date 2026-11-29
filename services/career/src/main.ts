@@ -370,6 +370,48 @@ async function main() {
         },
       });
 
+      app.get("/v1/events", {
+        schema: { tags: ["events"], summary: "Upcoming career events", security: [] },
+        handler: async () => ({ events: await db.query("SELECT id, title, slug, type, description, location, virtual_url, starts_at, ends_at, capacity, (SELECT count(*)::int FROM career.event_registrations r WHERE r.event_id = career.events.id) AS registrations FROM career.events WHERE status = 'published' AND starts_at > now() ORDER BY starts_at LIMIT 50") }),
+      });
+
+      app.get("/v1/events/:slug", {
+        schema: { tags: ["events"], summary: "Event detail", security: [] },
+        handler: async (req) => {
+          const rows = await db.query<any>("SELECT * FROM career.events WHERE slug = $1 AND status = 'published'", [(req.params as any).slug]);
+          if (!rows[0]) throw notFound("Event not found");
+          return { event: rows[0] };
+        },
+      });
+
+      app.post("/v1/org/events", {
+        schema: { tags: ["events"], summary: "Create a career event" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          if (!principal.organisationId) throw forbidden("Organisation required");
+          const input = parse(z.object({ title: z.string().min(3).max(160), type: z.enum(["job_fair", "webinar", "campus", "meetup"]).default("job_fair"), description: z.string().max(5000).optional(), location: z.string().max(200).optional(), virtualUrl: z.string().url().max(500).optional(), startsAt: z.string(), endsAt: z.string().optional(), capacity: z.number().int().positive().optional() }), req.body);
+          const slug = input.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + "-" + Date.now().toString(36);
+          const id = newId("evt");
+          await db.query("INSERT INTO career.events (id, organisation_id, title, slug, type, description, location, virtual_url, starts_at, ends_at, capacity, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+            [id, principal.organisationId, input.title, slug, input.type, input.description ?? null, input.location ?? null, input.virtualUrl ?? null, input.startsAt, input.endsAt ?? null, input.capacity ?? null, principal.userId]);
+          reply.code(201);
+          return { id, slug };
+        },
+      });
+
+      app.post("/v1/events/:id/register", {
+        schema: { tags: ["events"], summary: "Register for an event" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query<any>("SELECT capacity, (SELECT count(*)::int FROM career.event_registrations r WHERE r.event_id = career.events.id) AS count FROM career.events WHERE id = $1", [(req.params as any).id]);
+          if (!rows[0]) throw notFound("Event not found");
+          if (rows[0].capacity && rows[0].count >= rows[0].capacity) throw badRequest("Event is full");
+          await db.query("INSERT INTO career.event_registrations (event_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [(req.params as any).id, principal.userId]);
+          reply.code(201);
+          return { registered: true };
+        },
+      });
+
       app.put("/v1/career/plan", {
         schema: { tags: ["career"], summary: "Save a personalised career plan" },
         handler: async (req) => {
