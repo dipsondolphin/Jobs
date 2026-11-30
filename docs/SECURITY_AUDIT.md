@@ -17,9 +17,9 @@ external penetration testing and formal OWASP ASVS certification are still exter
 | `npm run smoke` | end-to-end candidate/employer/ATS/billing | **29/29** |
 | `node scripts/audit.mjs` | adversarial API suite | **216/216** |
 | Security headers | web responses | CSP, HSTS, nosniff, DENY, referrer, permissions, COOP, CORP present |
-| CodeQL | `security-extended` JS/TS | configured in `.github/workflows/codeql.yml` |
+| CodeQL | `security-extended` JS/TS | workflow executes; **13 open `js/request-forgery` alerts on BFF proxies remain** |
 | Dependency review | pull requests | configured, fails on high severity |
-| Trivy image scan | built container | configured after build, HIGH/CRITICAL, `exit-code: 1` |
+| Trivy image scan | built container | **passing** after image hardening (npm removed from runtime, OS upgraded) |
 | Gitleaks | repository | configured; also local secret scan |
 
 ## OWASP Top 10 (2021)
@@ -59,6 +59,18 @@ external penetration testing and formal OWASP ASVS certification are still exter
 - `.github/workflows/ci.yml` — fails on high/critical production audit findings; secret scan; gitleaks; dependency review; Trivy now scans **after** the image is built and fails on HIGH/CRITICAL; SARIF upload.
 - `.github/dependabot.yml` — weekly npm and GitHub Actions updates.
 - Workflow permissions reduced to `contents: read`; only CodeQL/Trivy jobs get `security-events: write`; release gets `contents: write`.
+
+## GitHub result
+
+- CI run `46406785922` on `c47e1e4`: **passed** (test, security, container/Trivy, release).
+- The legacy duplicate `security.yml` was removed; CodeQL now runs only from `codeql.yml`.
+- Trivy image CVEs were addressed by upgrading OS packages and removing npm/npx/corepack from the runtime image; the alert set no longer contains CVE entries.
+- CodeQL still reports **13 `js/request-forgery` alerts** in `apps/web/app/api/**`. These routes proxy to an operator-configured `GATEWAY_URL`; CodeQL treats the environment value as tainted. They are not dismissed. Fix path by replacing the env-derived base with a fixed internal origin map and validating each path segment; until then A10 is **not fully passed**.
+- Other open CodeQL findings: test-script file/HTTP access, clear-text logging in the audit script, a keys file race, a hash helper used for non-password comparison, and sanitizer/ReDoS warnings in candidate parsing/TOTP.
+
+## External caveat
+
+GitHub CI is green. OWASP ASVS/Top 10 is mapped and locally tested, but the open CodeQL findings mean this audit does **not** claim a full OWASP ASVS pass or certification. External penetration testing is still required.
 
 ## Residual risks
 
