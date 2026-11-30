@@ -244,6 +244,69 @@ async function main() {
         },
       });
 
+      app.post("/v1/org/ads/campaigns", {
+        schema: { tags: ["ads"], summary: "Create a sponsored job campaign" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "jobs.write");
+          const input = parse(z.object({ jobId: z.string().min(3), name: z.string().min(2).max(120), headline: z.string().max(160).optional(), budget: z.number().int().min(0).default(0), cpc: z.number().int().min(1).default(100), startsAt: z.string().optional(), endsAt: z.string().optional() }), req.body);
+          const job = await db.query<any>("SELECT id FROM jobs.jobs WHERE id = $1 AND organisation_id = $2", [input.jobId, principal.organisationId]);
+          if (!job[0]) throw notFound("Job not found");
+          const id = newId("ad");
+          await db.query("INSERT INTO jobs.ad_campaigns (id, organisation_id, job_id, name, headline, budget, cpc, starts_at, ends_at, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,coalesce($8::timestamptz, now()),$9,$10)", [id, principal.organisationId, input.jobId, input.name, input.headline ?? null, input.budget, input.cpc, input.startsAt ?? null, input.endsAt ?? null, principal.userId]);
+          reply.code(201);
+          return { id };
+        },
+      });
+
+      app.get("/v1/org/ads/campaigns", {
+        schema: { tags: ["ads"], summary: "My sponsored campaigns" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          if (!principal.organisationId) return { campaigns: [] };
+          return { campaigns: await db.query("SELECT id, job_id, name, headline, budget, spent, cpc, impressions, clicks, status, starts_at, ends_at FROM jobs.ad_campaigns WHERE organisation_id = $1 ORDER BY created_at DESC", [principal.organisationId]) };
+        },
+      });
+
+      app.get("/v1/ads/active", {
+        schema: { tags: ["ads"], summary: "Active sponsored job", security: [] },
+        handler: async () => {
+          const rows = await db.query<any>(
+            "SELECT c.id, c.job_id, c.name, c.headline, c.cpc, j.title, j.slug, j.organisation_id FROM jobs.ad_campaigns c JOIN jobs.jobs j ON j.id = c.job_id WHERE c.status = 'active' AND j.status = 'published' AND c.starts_at <= now() AND (c.ends_at IS NULL OR c.ends_at > now()) ORDER BY c.created_at DESC LIMIT 1",
+          );
+          return { campaign: rows[0] ?? null };
+        },
+      });
+
+      app.post("/v1/ads/:id/impression", {
+        schema: { tags: ["ads"], summary: "Record an ad impression", security: [] },
+        handler: async (req, reply) => {
+          await db.query("UPDATE jobs.ad_campaigns SET impressions = impressions + 1 WHERE id = $1", [(req.params as any).id]);
+          reply.code(204);
+          return null;
+        },
+      });
+
+      app.post("/v1/ads/:id/click", {
+        schema: { tags: ["ads"], summary: "Record an ad click", security: [] },
+        handler: async (req) => {
+          const rows = await db.query<any>("UPDATE jobs.ad_campaigns SET clicks = clicks + 1, spent = spent + cpc WHERE id = $1 RETURNING job_id", [(req.params as any).id]);
+          if (!rows[0]) throw notFound("Campaign not found");
+          return { jobId: rows[0].job_id };
+        },
+      });
+
+      app.get("/v1/admin/ads/analytics", {
+        schema: { tags: ["ads"], summary: "Platform ad performance" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "analytics.read");
+          const totals = await db.query<any>("SELECT count(*)::int AS campaigns, coalesce(sum(impressions),0)::int AS impressions, coalesce(sum(clicks),0)::int AS clicks, coalesce(sum(spent),0)::int AS spent, coalesce(sum(budget),0)::int AS budget FROM jobs.ad_campaigns");
+          const campaigns = await db.query<any>("SELECT c.id, c.name, c.job_id, j.title, c.impressions, c.clicks, c.spent, c.budget, c.status FROM jobs.ad_campaigns c JOIN jobs.jobs j ON j.id = c.job_id ORDER BY c.impressions DESC LIMIT 50");
+          return { totals: totals[0] ?? {}, campaigns };
+        },
+      });
+
       app.get("/v1/jobs/mine", {
         schema: { tags: ["jobs"], summary: "Jobs owned by the signed-in employer" },
         handler: async (req) => {

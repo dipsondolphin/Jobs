@@ -118,6 +118,16 @@ async function main() {
         },
       });
 
+      app.get("/v1/admin/ads/attribution", {
+        schema: { tags: ["ats"], summary: "Applications attributed to ad campaigns" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "analytics.read");
+          const rows = await db.query<any>("SELECT source, count(*)::int AS applications FROM ats.applications WHERE source IS NOT NULL AND source <> 'direct' GROUP BY source ORDER BY applications DESC LIMIT 100");
+          return { attribution: rows };
+        },
+      });
+
       app.post("/v1/applications", {
         schema: { tags: ["applications"], summary: "Apply to a job" },
         handler: async (req, reply) => {
@@ -137,9 +147,9 @@ async function main() {
           await db.transaction(async (tx) => {
             await tx.query(
               "INSERT INTO ats.applications (id, job_id, job_title, organisation_id, tenant_id, candidate_id, cover_letter, " +
-                "resume_document_id, answers, status, stage) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,'submitted','applied')",
+                "resume_document_id, answers, source, status, stage) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,'submitted','applied')",
               [id, input.jobId, job.title, job.organisationId, null, principal.userId,
-               input.coverLetter ?? null, input.resumeDocumentId ?? null, JSON.stringify(input.answers)],
+               input.coverLetter ?? null, input.resumeDocumentId ?? null, JSON.stringify(input.answers), input.source ?? "direct"],
             );
             await tx.query(
               "INSERT INTO ats.application_status_history (id, application_id, from_status, to_status, changed_by) " +
@@ -227,7 +237,7 @@ async function main() {
           if (!principal.organisationId) return { applications: [] };
           const q = req.query as { jobId?: string; status?: string; limit?: string };
           const rows = await db.query<any>(
-            "SELECT id, job_id, job_title, candidate_id, status, stage, rating, created_at, updated_at " +
+            "SELECT id, job_id, job_title, candidate_id, status, stage, rating, source, created_at, updated_at " +
               "FROM ats.applications WHERE organisation_id = $1 AND ($2::text IS NULL OR job_id = $2) " +
               "AND ($3::text IS NULL OR status = $3) ORDER BY created_at DESC LIMIT $4",
             [principal.organisationId, q.jobId ?? null, q.status ?? null, Math.min(Number(q.limit) || 100, 200)],

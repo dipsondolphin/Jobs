@@ -208,6 +208,7 @@ export const CreateApplicationInput = z.object({
     value: z.union([z.string(), z.number(), z.boolean()]),
   })).max(20).default([]),
   consent: z.literal(true),
+  source: z.string().max(120).optional(),
 });
 export type CreateApplicationInput = z.infer<typeof CreateApplicationInput>;
 

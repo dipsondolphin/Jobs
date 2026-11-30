@@ -52,6 +52,8 @@ export default async function JobsPage({ searchParams }: PageProps) {
   query.set("limit", "12");
 
   const session = await getSession();
+  const sponsored = await apiGetSafe<{ campaign: any }>("/ads/active", { campaign: null });
+  if (sponsored.campaign) await apiPostSafe("/ads/" + sponsored.campaign.id + "/impression", {}, { recorded: false });
   if (session && q) await apiPostSafe("/candidates/me/activity", { type: "search", query: q }, { recorded: false }, { token: session.token });
   const data = await apiGetSafe<SearchResponse>("/search/jobs?" + query.toString(), {
     jobs: [], facets: { employmentType: [], arrangement: [], experienceLevel: [], country: [], industry: [] },
@@ -96,6 +98,14 @@ export default async function JobsPage({ searchParams }: PageProps) {
       <SearchBar initialQuery={q} initialLocation={city} />
 
       <div className="mt-3 flex justify-end"><SaveSearchButton signedIn={Boolean(session)} /></div>
+
+      {sponsored.campaign ? (
+        <section className="card mt-4 border-l-4 p-4" style={{ borderLeftColor: "var(--brand-primary)" }} aria-label="Sponsored job">
+          <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>Sponsored</p>
+          <Link href={"/ads/click/" + sponsored.campaign.id} className="mt-1 block text-base font-semibold" style={{ color: "var(--text-primary)" }}>{sponsored.campaign.headline ?? sponsored.campaign.title}</Link>
+          <p className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>{sponsored.campaign.title}</p>
+        </section>
+      ) : null}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[260px_1fr]">
         <aside className="space-y-5" aria-label="Filters">

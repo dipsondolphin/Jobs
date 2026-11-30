@@ -191,3 +191,15 @@ backup restore, and penetration testing. These are scheduled in Sprints 39–44.
 | ANL-I2 | Marketing | Referral channels, published content, sitemap/jobs/universities counts | authenticated render | ✅ 200 |
 | ANL-I3 | Product | Platform funnel activation and hire rate | same | ✅ rendered |
 | ANL-I4 | Advertising | Explicitly marked not instrumented | same | ✅ disclosed, not fabricated |
+
+
+## Advertising loop (verified 2026-11-30)
+
+| ID | Area | Check | Command | Result |
+| --- | --- | --- | --- | --- |
+| ADS-1 | Campaign | Employer creates a sponsored campaign for a published job | `node var/ads-flow-test.mjs` | ✅ 201 |
+| ADS-2 | Placement | Jobs directory shows a sponsored slot and records an impression | `GET /jobs` + `/ads/:id/impression` | ✅ Sponsored, impression=1 |
+| ADS-3 | Click | Click redirect routes to the job and sets attribution cookie | `GET /ads/click/:id` | ✅ 307, dexxa_ad cookie |
+| ADS-4 | Attribution | Application stores the campaign as `source` | apply with source + org applications | ✅ source matches campaign id |
+| ADS-5 | Lens | `/admin/ads` shows impressions, clicks, spend and attributed applications | authenticated render | ✅ 200 |
+| ADS-6 | Employer UI | `/employer/ads` shows campaign form and totals | authenticated render | ✅ 200 |
