@@ -859,7 +859,7 @@ export async function registerRoutes(app: FastifyInstance, deps: RouteDeps): Pro
     handler: async (req) => {
       const principal = await helpers.required(req);
       requirePermission(principal, "users.read");
-      return { incidents: await db.query("SELECT id, title, severity, status, description, affected_count, created_at, resolved_at FROM identity.security_incidents ORDER BY created_at DESC LIMIT 100") };
+      return { incidents: await db.query("SELECT id, title, severity, status, description, affected_count, acknowledged_at, acknowledged_by, created_at, resolved_at FROM identity.security_incidents ORDER BY created_at DESC LIMIT 100") };
     },
   });
 

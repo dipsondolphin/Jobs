@@ -160,3 +160,14 @@ backup restore, and penetration testing. These are scheduled in Sprints 39–44.
 | ANL-S2 | Support action | Assign-to-me updates the ticket to the acting admin | `POST /api/admin-support` + ticket list | ✅ assigned_to = admin id |
 | ANL-S3 | University KPIs | `/admin/universities` shows institutions, verified, claimed, countries | authenticated render | ✅ 200 |
 | ANL-S4 | University outcomes | Per-institution programme→cohort→placement view | `/admin/universities/:id` | ✅ 200 (earlier) |
+
+
+## Security & compliance lens (verified 2026-11-30)
+
+| ID | Area | Check | Command | Result |
+| --- | --- | --- | --- | --- |
+| ANL-SEC1 | Incidents | Queue exposes acknowledged state and resolve actions | authenticated render | ✅ 200, "Acknowledged" column |
+| ANL-SEC2 | Acknowledge | Acknowledging records `acknowledged_at` | `POST /admin/incidents/:id/ack` | ✅ 200, timestamp set |
+| ANL-SEC3 | DSAR | Open requests listed with completion action | `GET /admin/dsar` + UI | ✅ wired |
+| ANL-SEC4 | Audit | Recent audit events rendered | `GET /admin/audit` | ✅ 10 events |
+| ANL-SEC5 | Access reviews | Open reviews listed | `GET /admin/access-reviews` | ✅ rendered |
