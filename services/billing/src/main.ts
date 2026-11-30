@@ -941,6 +941,22 @@ async function main() {
         },
       });
 
+      app.get("/v1/billing/admin/revenue", {
+        schema: { tags: ["billing"], summary: "Platform revenue and subscription summary" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "billing.read");
+          const revenue = await db.query<any>(
+            "SELECT currency, count(*)::int AS invoices, count(*) FILTER (WHERE status = 'paid')::int AS paid, " +
+              "coalesce(sum(amount) FILTER (WHERE status = 'paid'), 0)::int AS collected, " +
+              "coalesce(sum(amount) FILTER (WHERE status = 'open'), 0)::int AS outstanding " +
+              "FROM billing.invoices GROUP BY currency ORDER BY collected DESC",
+          );
+          const subscriptions = await db.query<any>("SELECT count(*)::int AS total, count(*) FILTER (WHERE status = 'active')::int AS active FROM billing.subscriptions").catch(() => [{ total: 0, active: 0 }]);
+          return { revenue, subscriptions: subscriptions[0] ?? { total: 0, active: 0 } };
+        },
+      });
+
       app.get("/v1/billing/reports/revenue", {
         schema: { tags: ["payments"], summary: "Revenue report from the immutable ledger" },
         handler: async (req) => {

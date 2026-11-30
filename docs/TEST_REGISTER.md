@@ -140,3 +140,13 @@ backup restore, and penetration testing. These are scheduled in Sprints 39–44.
 | WFL-W1 | Webhook | Notify webhook executes and delivers | `node var/wfl-internal-test.mjs` | ✅ executed=1, notification delivered |
 | WFL-W2 | Secret handling | `internal: true` injects the service secret; listing returns no secret | same | ✅ headers redacted |
 | WFL-W3 | Observability | Run history stores status and error | `GET /admin/automation/runs` | ✅ status=executed, error=null |
+
+
+## Executive dashboard (verified 2026-11-30)
+
+| ID | Area | Check | Command | Result |
+| --- | --- | --- | --- | --- |
+| ANL-E1 | Platform funnel | ATS aggregates all applications by stage/conversion | `GET /admin/analytics/funnel` | ✅ total=70, hired=23, rates returned |
+| ANL-E2 | Revenue | Billing aggregates invoices and subscriptions platform-wide | `GET /billing/admin/revenue` | ✅ NGN collected/outstanding + active subscriptions |
+| ANL-E3 | Operations | Support backlog and DB health load | `GET /admin/support/analytics`, `/admin/db/stats` | ✅ 200 |
+| ANL-E4 | Page | `/admin/executive?lens=cfo` renders overview, funnel and collected revenue | authenticated render | ✅ 200 |

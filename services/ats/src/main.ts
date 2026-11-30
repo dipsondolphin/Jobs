@@ -542,6 +542,43 @@ async function main() {
         },
       });
 
+      app.get("/v1/admin/analytics/funnel", {
+        schema: { tags: ["ats"], summary: "Platform-wide hiring funnel" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "analytics.read");
+          const rows = await db.query<any>("SELECT status, count(*)::int AS count FROM ats.applications GROUP BY status");
+          const counts: Record<string, number> = { submitted: 0, screening: 0, shortlisted: 0, interview: 0, offer: 0, hired: 0, rejected: 0, withdrawn: 0 };
+          for (const row of rows) { const key = row.status === "applied" ? "submitted" : row.status; if (key in counts) counts[key] = row.count; }
+          const total = Object.values(counts).reduce((sum, value) => sum + value, 0);
+          const reachedScreening = counts.screening + counts.shortlisted + counts.interview + counts.offer + counts.hired;
+          const reachedShortlist = counts.shortlisted + counts.interview + counts.offer + counts.hired;
+          const reachedInterview = counts.interview + counts.offer + counts.hired;
+          const reachedOffer = counts.offer + counts.hired;
+          const rate = (to: number, from: number) => (from ? Math.round((to / from) * 1000) / 10 : 0);
+          return {
+            total,
+            counts,
+            conversion: {
+              submittedToScreening: rate(reachedScreening, total),
+              screeningToShortlist: rate(reachedShortlist, reachedScreening),
+              shortlistToInterview: rate(reachedInterview, reachedShortlist),
+              interviewToOffer: rate(reachedOffer, reachedInterview),
+              offerToHire: rate(counts.hired, reachedOffer),
+              overallHireRate: rate(counts.hired, total),
+            },
+            stages: [
+              { stage: "submitted", label: "Applied", count: counts.submitted, cumulative: total },
+              { stage: "screening", label: "Screening", count: counts.screening, cumulative: reachedScreening },
+              { stage: "shortlisted", label: "Shortlisted", count: counts.shortlisted, cumulative: reachedShortlist },
+              { stage: "interview", label: "Interview", count: counts.interview, cumulative: reachedInterview },
+              { stage: "offer", label: "Offer", count: counts.offer, cumulative: reachedOffer },
+              { stage: "hired", label: "Hired", count: counts.hired, cumulative: counts.hired },
+            ],
+          };
+        },
+      });
+
       app.get("/v1/org/analytics/funnel", {
         schema: { tags: ["ats"], summary: "Recruitment funnel analytics" },
         handler: async (req) => {
