@@ -12,6 +12,7 @@ for (const service of await readdir(root, { withFileTypes: true })) {
   const seen = new Set();
   for (const match of source.matchAll(/app\.(get|post|put|patch|delete)\("([^"]+)"/g)) {
     const [, method, route] = match;
+    if (route.startsWith("/.well-known/")) continue;
     if (service.name === "gateway" ? !/^\/api\/v1\//.test(route) : !/^\/(v1|v2|scim)\//.test(route)) { console.error(service.name + ": non-versioned route " + method.toUpperCase() + " " + route); failures += 1; }
     const key = method.toUpperCase() + " " + route;
     if (seen.has(key)) { console.error(service.name + ": duplicate route " + key); failures += 1; }

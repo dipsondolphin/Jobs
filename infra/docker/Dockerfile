@@ -3,6 +3,8 @@ FROM node:24-slim AS base
 ENV NODE_ENV=production
 WORKDIR /app
 
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
+
 COPY package.json package-lock.json* ./
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/kernel/package.json packages/kernel/
@@ -27,6 +29,7 @@ COPY packages ./packages
 COPY services ./services
 COPY scripts ./scripts
 
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 RUN useradd -r -u 10001 dexxa && mkdir -p /app/var/data /app/var/storage && chown -R dexxa:dexxa /app/var
 USER dexxa
 
