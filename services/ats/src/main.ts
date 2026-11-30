@@ -547,25 +547,61 @@ async function main() {
         handler: async (req) => {
           const principal = await helpers.required(req);
           requirePermission(principal, "analytics.read");
-          let rows: any[] = [];
-          try { rows = await db.query<any>("SELECT stage, count FROM ats.application_funnel_mv WHERE organisation_id = $1", [principal.organisationId]); } catch { rows = []; }
-          if (rows.length === 0) {
-            try { rows = await db.query<any>("SELECT stage, count(*)::int AS count FROM ats.applications WHERE organisation_id = $1 GROUP BY stage", [principal.organisationId]); } catch { rows = []; }
+          if (!principal.organisationId) return { counts: {}, total: 0, conversion: {}, stages: [], jobs: [] };
+          const rows = await db.query<any>(
+            "SELECT status, count(*)::int AS count FROM ats.applications WHERE organisation_id = $1 GROUP BY status",
+            [principal.organisationId],
+          );
+          const byJobRows = await db.query<any>(
+            "SELECT job_id, status, count(*)::int AS count FROM ats.applications WHERE organisation_id = $1 GROUP BY job_id, status",
+            [principal.organisationId],
+          );
+          const counts: Record<string, number> = { submitted: 0, screening: 0, shortlisted: 0, interview: 0, offer: 0, hired: 0, rejected: 0, withdrawn: 0 };
+          for (const row of rows) {
+            const key = row.status === "applied" ? "submitted" : row.status;
+            if (key in counts) counts[key] = row.count;
           }
-          const counts: Record<string, number> = {};
-          for (const stage of ["applied", "screening", "interview", "offer", "hired", "rejected", "withdrawn"]) counts[stage] = 0;
-          for (const row of rows) counts[row.stage] = row.count;
-          const total = Object.values(counts).reduce((sum, value) => sum + value, 0);
-          const conversion = (to: number, from: number) => (from ? Math.round((to / from) * 1000) / 10 : 0);
-          return {
-            counts, total,
-            conversion: {
-              appliedToScreening: conversion(counts.screening + counts.interview + counts.offer + counts.hired, total),
-              screeningToInterview: conversion(counts.interview + counts.offer + counts.hired, counts.screening + counts.interview + counts.offer + counts.hired),
-              interviewToOffer: conversion(counts.offer + counts.hired, counts.interview + counts.offer + counts.hired),
-              offerToHire: conversion(counts.hired, counts.offer + counts.hired),
-            },
+          const total = counts.submitted + counts.screening + counts.shortlisted + counts.interview + counts.offer + counts.hired + counts.rejected + counts.withdrawn;
+          const rate = (to: number, from: number) => (from ? Math.round((to / from) * 1000) / 10 : 0);
+          const reachedScreening = counts.screening + counts.shortlisted + counts.interview + counts.offer + counts.hired;
+          const reachedShortlisted = counts.shortlisted + counts.interview + counts.offer + counts.hired;
+          const reachedInterview = counts.interview + counts.offer + counts.hired;
+          const reachedOffer = counts.offer + counts.hired;
+          const conversion = {
+            submittedToScreening: rate(reachedScreening, total),
+            screeningToShortlist: rate(reachedShortlisted, reachedScreening),
+            shortlistToInterview: rate(reachedInterview, reachedShortlisted),
+            interviewToOffer: rate(reachedOffer, reachedInterview),
+            offerToHire: rate(counts.hired, reachedOffer),
+            overallHireRate: rate(counts.hired, total),
           };
+          const stages = [
+            { stage: "submitted", label: "Applied", count: counts.submitted, cumulative: total },
+            { stage: "screening", label: "Screening", count: counts.screening, cumulative: reachedScreening },
+            { stage: "shortlisted", label: "Shortlisted", count: counts.shortlisted, cumulative: reachedShortlisted },
+            { stage: "interview", label: "Interview", count: counts.interview, cumulative: reachedInterview },
+            { stage: "offer", label: "Offer", count: counts.offer, cumulative: reachedOffer },
+            { stage: "hired", label: "Hired", count: counts.hired, cumulative: counts.hired },
+          ];
+          const byJob = new Map<string, Record<string, number>>();
+          for (const row of byJobRows) {
+            const key = row.status === "applied" ? "submitted" : row.status;
+            if (!byJob.has(row.job_id)) byJob.set(row.job_id, {});
+            byJob.get(row.job_id)![key] = row.count;
+          }
+          const jobs = [...byJob.entries()].map(([jobId, jobCounts]) => {
+            const jobTotal = Object.values(jobCounts).reduce((sum, value) => sum + value, 0);
+            return {
+              jobId,
+              total: jobTotal,
+              counts: jobCounts,
+              shortlisted: (jobCounts.shortlisted ?? 0) + (jobCounts.interview ?? 0) + (jobCounts.offer ?? 0) + (jobCounts.hired ?? 0),
+              interviews: (jobCounts.interview ?? 0) + (jobCounts.offer ?? 0) + (jobCounts.hired ?? 0),
+              offers: (jobCounts.offer ?? 0) + (jobCounts.hired ?? 0),
+              hires: jobCounts.hired ?? 0,
+            };
+          }).sort((a, b) => b.total - a.total);
+          return { counts, total, conversion, stages, jobs };
         },
       });
 

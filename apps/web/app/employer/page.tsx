@@ -17,11 +17,12 @@ export default async function EmployerPage() {
   if (!session) redirect("/login?next=/employer");
 
   const org = await apiGetSafe<{ organisation: any }>("/employers/me", { organisation: null }, { token: session.token });
-  const [jobs, applications, pipeline, metrics] = await Promise.all([
+  const [jobs, applications, pipeline, metrics, funnel] = await Promise.all([
     apiGetSafe<{ jobs: any[] }>("/jobs/mine", { jobs: [] }, { token: session.token }),
     apiGetSafe<{ applications: any[] }>("/org/applications?limit=100", { applications: [] }, { token: session.token }),
     apiGetSafe<{ stages: any[] }>("/org/pipeline/summary", { stages: [] }, { token: session.token }),
     apiGetSafe<{ metrics: any }>("/org/recruitment/metrics", { metrics: {} }, { token: session.token }),
+    apiGetSafe<{ counts: Record<string, number>; total: number; conversion: Record<string, number>; stages: any[]; jobs: any[] }>("/org/analytics/funnel", { counts: {}, total: 0, conversion: {}, stages: [], jobs: [] }, { token: session.token }),
   ]);
 
   if (!org.organisation) {
@@ -69,6 +70,63 @@ export default async function EmployerPage() {
           </div>
         ))}
       </div>
+
+      <section className="card mt-6 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Hiring funnel</h2>
+            <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>{funnel.total} applications across {funnel.jobs.length} roles · {funnel.conversion.overallHireRate ?? 0}% hired end-to-end</p>
+          </div>
+          <div className="flex gap-2">
+            <Link href="/employer/ats" className="btn btn-secondary btn-sm">Review applicants</Link>
+            <Link href="/employer/interviews" className="btn btn-secondary btn-sm">Interviews</Link>
+            <Link href="/employer/offers" className="btn btn-primary btn-sm">Offers</Link>
+          </div>
+        </div>
+        <ol className="mt-4 grid gap-2 sm:grid-cols-6">
+          {funnel.stages.map((stage: any) => {
+            const pct = funnel.total ? Math.round((stage.cumulative / funnel.total) * 100) : 0;
+            return (
+              <li key={stage.stage} className="rounded-lg border p-3" style={{ borderColor: "var(--border)" }}>
+                <p className="text-xs" style={{ color: "var(--text-muted)" }}>{stage.label}</p>
+                <p className="mt-1 text-xl font-semibold" style={{ color: "var(--text-primary)" }}>{stage.cumulative}</p>
+                <div className="mt-2 h-1.5 overflow-hidden rounded" style={{ background: "var(--surface-secondary)" }}><div className="h-full" style={{ width: pct + "%", background: "var(--color-primary)" }} /></div>
+                <p className="mt-1 text-[11px]" style={{ color: "var(--text-muted)" }}>{pct}% reached</p>
+              </li>
+            );
+          })}
+        </ol>
+        <div className="mt-3 flex flex-wrap gap-2 text-xs" style={{ color: "var(--text-muted)" }}>
+          <span>Applied → screening {funnel.conversion.submittedToScreening ?? 0}%</span>
+          <span>· Screening → shortlist {funnel.conversion.screeningToShortlist ?? 0}%</span>
+          <span>· Shortlist → interview {funnel.conversion.shortlistToInterview ?? 0}%</span>
+          <span>· Interview → offer {funnel.conversion.interviewToOffer ?? 0}%</span>
+          <span>· Offer → hire {funnel.conversion.offerToHire ?? 0}%</span>
+        </div>
+        {funnel.jobs.length > 0 ? (
+          <table className="table-base mt-4">
+            <thead><tr><th>Role</th><th>Applied</th><th>Shortlisted</th><th>Interviews</th><th>Offers</th><th>Hired</th><th /></tr></thead>
+            <tbody>
+              {funnel.jobs.map((row: any) => {
+                const title = jobs.jobs.find((job) => job.id === row.jobId)?.title ?? row.jobId;
+                return (
+                  <tr key={row.jobId}>
+                    <td style={{ color: "var(--text-primary)" }}>{title}</td>
+                    <td>{row.total}</td>
+                    <td>{row.shortlisted}</td>
+                    <td>{row.interviews}</td>
+                    <td>{row.offers}</td>
+                    <td>{row.hires}</td>
+                    <td className="text-right"><Link href={"/employer/ats?jobId=" + row.jobId} className="link text-xs">Open pipeline</Link></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        ) : (
+          <p className="mt-4 text-sm" style={{ color: "var(--text-muted)" }}>No applications yet. <Link href="/employer/jobs/new" className="link">Post a role</Link> to start the funnel.</p>
+        )}
+      </section>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_340px]">
         <section className="card overflow-hidden">

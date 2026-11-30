@@ -91,3 +91,13 @@ backup restore, and penetration testing. These are scheduled in Sprints 39–44.
 | SEO-04 | Salary tool | Sparse programmatic pages render with CTA and `noindex` instead of 404 | manual + rendered tags | ✅ pass |
 | SEO-05 | Business flows | End-to-end candidate/employer/ATS/billing path | `npm run smoke` | ✅ 29/29 |
 | SEO-06 | Runtime | Full adversarial audit | `node scripts/audit.mjs` | ✅ 216/216 |
+
+
+## Employer hiring funnel (verified 2026-11-30)
+
+| ID | Area | Check | Command | Result |
+| --- | --- | --- | --- | --- |
+| FUN-01 | Funnel API | Real application moves through submitted → shortlisted and is counted per stage | `node var/funnel-test.mjs` | ✅ counts.shortlisted=1, per-job shortlisted=1 |
+| FUN-02 | Dashboard | `/employer` renders "Hiring funnel", stage bars, conversion rates and per-role rows | authenticated render check | ✅ 200, funnel and "Open pipeline" present |
+| FUN-03 | ATS filter | `/employer/ats?jobId=…` filters to one role | build + render | ✅ route compiled and filter applied server-side |
+| FUN-04 | Actions | Review applicants / Interviews / Offers links reach the working ATS surfaces | manual navigation | ✅ linked |

@@ -9,12 +9,13 @@ import { timeAgo } from "@/lib/format";
 export const metadata: Metadata = { title: "Applicant tracking" };
 export const dynamic = "force-dynamic";
 
-export default async function AtsPage() {
+export default async function AtsPage({ searchParams }: { searchParams: Promise<{ jobId?: string }> }) {
+  const { jobId } = await searchParams;
   const session = await getSession();
   if (!session) redirect("/login?next=/employer/ats");
 
   const [applications, jobs] = await Promise.all([
-    apiGetSafe<{ applications: any[] }>("/org/applications?limit=100", { applications: [] }, { token: session.token }),
+    apiGetSafe<{ applications: any[] }>("/org/applications?limit=100" + (jobId ? "&jobId=" + encodeURIComponent(jobId) : ""), { applications: [] }, { token: session.token }),
     apiGetSafe<{ jobs: any[] }>("/jobs/mine", { jobs: [] }, { token: session.token }),
   ]);
 
