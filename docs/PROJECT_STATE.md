@@ -165,12 +165,12 @@ Verification: 85/85 adversarial, 29/29 E2E.
 
 | Metric | Value |
 | --- | --- |
-| Services running | 12 |
+| Services running | 15 |
 | End-to-end checks | 29 passing |
-| Unit tests | 22 passing |
-| Public pages | 10 |
+| Unit tests | 22 passing; audit 216/216 |
+| Public pages | 77 route files |
 | Authenticated surfaces | 3 (candidate, employer, ATS) |
 | Event types defined | 31 |
 | Database tables | 49 |
 | Production build | Passing — 18 routes, 103 kB shared JS |
-| Web routes verified | 12/12 returning 200 |
+| Web routes verified | 13/13 public tools returning 200; indexed sitemap URLs 216 |

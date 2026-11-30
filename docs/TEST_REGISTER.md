@@ -79,3 +79,15 @@ Last executed: 2026-11-29.
 
 Load/performance, accessibility (axe), visual regression, contract tests against generated OpenAPI,
 backup restore, and penetration testing. These are scheduled in Sprints 39–44.
+
+
+## SEO and organic surface (verified 2026-11-30)
+
+| ID | Area | Check | Command | Result |
+| --- | --- | --- | --- | --- |
+| SEO-01 | Metadata | Canonical, OpenGraph and structured data on public tools | `node scripts/seo.mjs` | ✅ pass |
+| SEO-02 | Rendering | Per-route title/canonical/OG/JSON-LD presence | `node var/seo-check.mjs` | ✅ pass (13/13) |
+| SEO-03 | Sitemap | Live jobs, companies, universities, events, journal, countries | `GET /sitemap.xml` | ✅ 216 URLs, 0 broken in sample |
+| SEO-04 | Salary tool | Sparse programmatic pages render with CTA and `noindex` instead of 404 | manual + rendered tags | ✅ pass |
+| SEO-05 | Business flows | End-to-end candidate/employer/ATS/billing path | `npm run smoke` | ✅ 29/29 |
+| SEO-06 | Runtime | Full adversarial audit | `node scripts/audit.mjs` | ✅ 216/216 |
