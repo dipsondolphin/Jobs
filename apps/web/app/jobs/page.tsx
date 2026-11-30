@@ -7,7 +7,7 @@ import { SortSelect } from "@/components/jobs/SortSelect";
 import { SaveSearchButton } from "@/components/jobs/SaveSearchButton";
 import { getSession } from "@/lib/auth";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { apiGetSafe } from "@/lib/api";
+import { apiGetSafe, apiPostSafe } from "@/lib/api";
 import { titleCase } from "@/lib/format";
 import type { SearchResponse } from "@/lib/types";
 
@@ -52,6 +52,7 @@ export default async function JobsPage({ searchParams }: PageProps) {
   query.set("limit", "12");
 
   const session = await getSession();
+  if (session && q) await apiPostSafe("/candidates/me/activity", { type: "search", query: q }, { recorded: false }, { token: session.token });
   const data = await apiGetSafe<SearchResponse>("/search/jobs?" + query.toString(), {
     jobs: [], facets: { employmentType: [], arrangement: [], experienceLevel: [], country: [], industry: [] },
     total: 0, nextCursor: null,

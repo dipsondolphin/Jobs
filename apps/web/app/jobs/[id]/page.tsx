@@ -9,7 +9,7 @@ import { JobActions } from "@/components/jobs/JobActions";
 import { CompareButton } from "@/components/jobs/CompareButton";
 import { AskQuestion } from "@/components/jobs/AskQuestion";
 import { JobCard } from "@/components/jobs/JobCard";
-import { apiGet, apiGetSafe } from "@/lib/api";
+import { apiGet, apiGetSafe, apiPostSafe } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { formatSalary, formatDate, timeAgo, titleCase } from "@/lib/format";
 import type { JobDetailData, Organisation, SearchResponse } from "@/lib/types";
@@ -45,6 +45,7 @@ export default async function JobDetailPage({ params }: PageProps) {
   if (!job) notFound();
 
   const session = await getSession();
+  if (session) await apiPostSafe("/candidates/me/activity", { type: "view", jobId: id }, { recorded: false }, { token: session.token });
   const [companyResult, related, myApplications, reviewsResult, vacancies, questionsResult] = await Promise.all([
     apiGetSafe<{ organisation: Organisation }>("/employers/" + job.organisationId, { organisation: null as unknown as Organisation }),
     apiGetSafe<SearchResponse>("/search/jobs?q=" + encodeURIComponent(job.title.split(" ").slice(0, 2).join(" ")) + "&limit=4", {

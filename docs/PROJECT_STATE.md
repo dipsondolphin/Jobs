@@ -173,4 +173,4 @@ Verification: 85/85 adversarial, 29/29 E2E.
 | Event types defined | 31 |
 | Database tables | 49 |
 | Production build | Passing — 18 routes, 103 kB shared JS |
-| Web routes verified | 13/13 public tools + authenticated employer funnel (real stage counts) |
+| Web routes verified | Public tools + employer and job-seeker funnels (tracked search/view/apply) |

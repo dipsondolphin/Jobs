@@ -19,7 +19,7 @@ export default async function DashboardPage() {
   if (!session) redirect("/login?next=/dashboard");
   const token = session.token;
 
-  const [applications, candidate, passport, notifications, saved, interviews, assessments, threads, savedJobsResult, referrals, passkeys, invitations] = await Promise.all([
+  const [applications, candidate, passport, notifications, saved, interviews, assessments, threads, savedJobsResult, referrals, passkeys, invitations, activity] = await Promise.all([
     apiGetSafe<{ applications: any[] }>("/applications/me", { applications: [] }, { token }),
     apiGetSafe<any>("/candidates/me", { completeness: { score: 0, missing: [] }, profile: null, documents: [] }, { token }),
     apiGetSafe<any>("/career/passport", { passport: null, milestones: [] }, { token }),
@@ -32,6 +32,7 @@ export default async function DashboardPage() {
     apiGetSafe<any>("/referrals/me", { referral: null }, { token }),
     apiGetSafe<{ passkeys: any[] }>("/auth/passkeys", { passkeys: [] }, { token }),
     apiGetSafe<{ invitations: any[] }>("/invitations/me", { invitations: [] }, { token }),
+    apiGetSafe<{ distinct_searches: number; distinct_views: number }>("/candidates/me/activity/summary", { distinct_searches: 0, distinct_views: 0 }, { token }),
   ]);
   const topSkill = candidate.skills?.[0]?.skill ?? candidate.profile?.headline?.split(" ")[0];
   const recommendations = topSkill ? await apiGetSafe<{ jobs: any[] }>("/search/jobs?q=" + encodeURIComponent(topSkill) + "&limit=4", { jobs: [] }, { token }) : { jobs: [] };
@@ -78,6 +79,50 @@ export default async function DashboardPage() {
           </div>
         ))}
       </div>
+
+      <section className="card mt-6 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>Your job-search funnel</h2>
+            <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>Searches and views are tracked from this account; applications, interviews and offers are all-time.</p>
+          </div>
+          <div className="flex gap-2"><Link href="/jobs" className="btn btn-secondary btn-sm">Find jobs</Link><Link href="/applications" className="btn btn-primary btn-sm">My applications</Link></div>
+        </div>
+        {(() => {
+          const apps = applications.applications;
+          const applied = apps.length;
+          const interviewing = apps.filter((a) => ["interview", "offer", "hired"].includes(a.status)).length;
+          const offers = apps.filter((a) => ["offer", "hired"].includes(a.status)).length;
+          const hires = apps.filter((a) => a.status === "hired").length;
+          const searches = activity.distinct_searches ?? 0;
+          const views = activity.distinct_views ?? 0;
+          const pct = (to: number, from: number) => (from ? Math.round((to / from) * 100) : 0);
+          const stages = [
+            { label: "Searches", value: searches, href: "/jobs" },
+            { label: "Jobs viewed", value: views, href: "/jobs" },
+            { label: "Applied", value: applied, href: "/applications" },
+            { label: "Interviewing", value: interviewing, href: "/applications" },
+            { label: "Offers", value: offers, href: "/applications/offers" },
+            { label: "Hired", value: hires, href: "/applications" },
+          ];
+          const max = Math.max(1, ...stages.map((stage) => stage.value));
+          return (
+            <>
+              <ol className="mt-4 grid gap-2 sm:grid-cols-6">
+                {stages.map((stage) => (
+                  <li key={stage.label} className="rounded-lg border p-3" style={{ borderColor: "var(--border)" }}>
+                    <Link href={stage.href} className="text-xs" style={{ color: "var(--text-muted)" }}>{stage.label}</Link>
+                    <p className="mt-1 text-xl font-semibold" style={{ color: "var(--text-primary)" }}>{stage.value}</p>
+                    <div className="mt-2 h-1.5 overflow-hidden rounded" style={{ background: "var(--surface-secondary)" }}><div className="h-full" style={{ width: Math.round((stage.value / max) * 100) + "%", background: "var(--color-primary)" }} /></div>
+                  </li>
+                ))}
+              </ol>
+              <p className="mt-3 text-xs" style={{ color: "var(--text-muted)" }}>Search → view {pct(views, searches)}% · View → apply {pct(applied, views)}% · Apply → interview {pct(interviewing, applied)}% · Interview → offer {pct(offers, interviewing)}%</p>
+              {(candidate.completeness?.missing?.length ?? 0) > 0 ? <p className="mt-2 text-xs" style={{ color: "var(--text-muted)" }}>Next action: complete {(candidate.completeness.missing.length)} profile items to improve match quality · <Link href="/profile" className="link">Edit profile</Link></p> : null}
+            </>
+          );
+        })()}
+      </section>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_380px]">
         <div className="space-y-6">

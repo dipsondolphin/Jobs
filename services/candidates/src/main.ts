@@ -906,6 +906,29 @@ async function main() {
         },
       });
 
+      app.post("/v1/candidates/me/activity", {
+        schema: { tags: ["candidates"], summary: "Record a search or job view" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          const input = parse(z.object({ type: z.enum(["search", "view"]), query: z.string().max(200).optional(), jobId: z.string().max(80).optional() }), req.body);
+          await db.query("INSERT INTO candidates.candidate_activity (id, user_id, type, query, job_id) VALUES ($1,$2,$3,$4,$5)", [newId("act"), principal.userId, input.type, input.query ?? null, input.jobId ?? null]);
+          reply.code(201);
+          return { recorded: true };
+        },
+      });
+
+      app.get("/v1/candidates/me/activity/summary", {
+        schema: { tags: ["candidates"], summary: "My search and view activity" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          const rows = await db.query<any>(
+            "SELECT count(*) FILTER (WHERE type = 'search')::int AS searches, count(DISTINCT query) FILTER (WHERE type = 'search')::int AS distinct_searches, count(*) FILTER (WHERE type = 'view')::int AS views, count(DISTINCT job_id) FILTER (WHERE type = 'view')::int AS distinct_views FROM candidates.candidate_activity WHERE user_id = $1",
+            [principal.userId],
+          );
+          return rows[0] ?? { searches: 0, distinct_searches: 0, views: 0, distinct_views: 0 };
+        },
+      });
+
       app.get("/v1/candidates/me/saved-jobs", {
         schema: { tags: ["candidates"], summary: "Saved jobs" },
         handler: async (req) => {

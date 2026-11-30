@@ -111,3 +111,13 @@ backup restore, and penetration testing. These are scheduled in Sprints 39–44.
 | UNI-F2 | Cross-service outcomes | ATS returns applications for cohort members internally | same | ✅ shortlisted candidate counted |
 | UNI-F3 | University funnel | Programmes → cohorts → students → applied → shortlist → placement computed from real data | same + `GET /universities/:id/funnel` | ✅ students=2, shortlisted=2, per-cohort applied=1 |
 | UNI-F4 | Admin outcomes UI | `/admin/universities/:id` renders funnel, cohorts and invite codes | authenticated render check | ✅ 200 |
+
+
+## Job-seeker conversion funnel (verified 2026-11-30)
+
+| ID | Area | Check | Command | Result |
+| --- | --- | --- | --- | --- |
+| CND-F1 | Tracking | Signed-in search and job view are recorded | `node var/candidate-funnel-test.mjs` | ✅ searches=1, views=1 |
+| CND-F2 | Conversions | Apply is counted after real application | same | ✅ apply 201, dashboard applied present |
+| CND-F3 | Dashboard | `/dashboard` renders "Your job-search funnel" with stage links | authenticated render | ✅ 200 |
+| CND-F4 | Actions | Find jobs / My applications / profile completion links | manual | ✅ linked |
