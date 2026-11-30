@@ -109,6 +109,19 @@ async function main() {
         },
       });
 
+      app.post("/v1/universities/:id/logo", {
+        schema: { tags: ["universities"], summary: "Set an institution logo" },
+        handler: async (req, reply) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "universities.write");
+          const input = parse(z.object({ logoUrl: z.string().max(600) }), req.body);
+          const rows = await db.query<any>("UPDATE universities.institutions SET logo_url = $2, updated_at = now() WHERE id = $1 RETURNING id, slug, logo_url", [(req.params as any).id, input.logoUrl || null]);
+          if (!rows[0]) throw notFound("Institution not found");
+          reply.code(200);
+          return { updated: true, logoUrl: rows[0].logo_url };
+        },
+      });
+
       app.post("/v1/universities/:id/claim", {
         schema: { tags: ["universities"], summary: "Claim an institution profile" },
         handler: async (req) => {
