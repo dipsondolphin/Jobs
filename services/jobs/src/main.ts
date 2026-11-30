@@ -8,7 +8,7 @@ import {
   startOutboxPublisher, createLogger, badRequest, unprocessable, validationFailed,
   backgroundWorkersEnabled,
 } from "@dexxa/kernel";
-import { CreateJobInput } from "@dexxa/contracts";
+import { CreateJobInput, CreateJobInputBase } from "@dexxa/contracts";
 import { createHash } from "node:crypto";
 import { appendFile } from "node:fs/promises";
 
@@ -18,7 +18,7 @@ const PORT = envInt("JOBS_PORT", 4003);
 const SCHEMA = "jobs";
 const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "migrations");
 
-const UpdateJobInput = CreateJobInput.innerType().partial().extend({
+const UpdateJobInput = CreateJobInputBase.partial().extend({
   status: z.enum(["draft", "pending_approval", "approved", "paused", "closed"]).optional(),
 });
 

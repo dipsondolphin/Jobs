@@ -909,7 +909,9 @@ async function main() {
   check("A195", "medium", "funnel analytics endpoint responds for the employer", funnelCheck.status === 200 && typeof funnelCheck.body?.counts === "object", funnelCheck.status);
 
   // ── job detail depth
-  const companyFilter = await call("GET", "/search/jobs?company=JDP&limit=5");
+  const auditOrg = await call("GET", "/employers/me", undefined, atsToken);
+  const companyTerm = encodeURIComponent(auditOrg.body?.organisation?.name ?? "Audit");
+  const companyFilter = await call("GET", "/search/jobs?company=" + companyTerm + "&limit=5");
   const companyMissing = await call("GET", "/search/jobs?company=NoSuchCompanyXYZ&limit=5");
   check("A196", "high", "company filter narrows search results", companyFilter.status === 200 && companyFilter.body?.total >= 1 && companyMissing.body?.total === 0, JSON.stringify({ hit: companyFilter.body?.total, miss: companyMissing.body?.total }));
   const savedJob = flowJob.body?.job?.id ? await call("POST", "/candidates/me/saved-jobs", { jobId: flowJob.body.job.id }, atsCandidateToken) : { status: 0 };

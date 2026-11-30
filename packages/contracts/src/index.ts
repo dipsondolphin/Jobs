@@ -147,7 +147,7 @@ export const ScreeningQuestion = z.object({
   options: z.array(z.string().max(120)).max(20).optional(),
 });
 
-export const CreateJobInput = z.object({
+export const CreateJobInputBase = z.object({
   title: z.string().trim().min(3).max(160),
   description: z.string().trim().min(40).max(20000),
   summary: z.string().trim().max(300).optional(),
@@ -173,7 +173,8 @@ export const CreateJobInput = z.object({
   externalApplyUrl: z.string().url().max(500).optional(),
   isGraduateFriendly: z.boolean().default(false),
   accessibilityFriendly: z.boolean().default(false),
-}).refine(
+});
+export const CreateJobInput = CreateJobInputBase.refine(
   (v) => v.applicationMode !== "external" || !!v.externalApplyUrl,
   { message: "externalApplyUrl is required for external applications", path: ["externalApplyUrl"] },
 );
