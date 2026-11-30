@@ -6,7 +6,7 @@ import { apiGetSafe } from "@/lib/api";
 import { titleCase } from "@/lib/format";
 import type { Organisation } from "@/lib/types";
 
-export const metadata: Metadata = { alternates: { canonical: "/companies", languages: { en: "/companies", "x-default": "/companies" } }, title: "Companies", description: "Explore verified employers hiring on Dexxa Jobs OS.", openGraph: { title: "Verified employers on Dexxa Jobs OS", description: "Explore verified employers hiring on Dexxa Jobs OS.", type: "website" }, twitter: { card: "summary_large_image" } };
+export const metadata: Metadata = { alternates: { canonical: "/companies", languages: { en: "/companies", "x-default": "/companies" } }, title: "Companies", description: "Explore verified employers hiring on Dexxa Jobs OS.", openGraph: { title: "Verified employers on Dexxa Jobs OS", description: "Explore verified employers hiring on Dexxa Jobs OS.", type: "website", images: [{ url: "/api/og/default", width: 1200, height: 630 }] }, twitter: { card: "summary_large_image", images: ["/api/og/default"] } };
 export const revalidate = 60;
 
 export default async function CompaniesPage() {

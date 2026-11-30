@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { pageMetadata } from "@/lib/seo";
 import { ArrowRight, BadgeCheck, Briefcase, Layers, ShieldCheck } from "lucide-react";
 import { SearchBar } from "@/components/jobs/SearchBar";
 import { JobCard } from "@/components/jobs/JobCard";
@@ -10,6 +11,8 @@ import { apiGetSafe } from "@/lib/api";
 import type { JobCardData, Organisation, SearchResponse } from "@/lib/types";
 
 export const revalidate = 60;
+
+export const metadata = pageMetadata({ title: "Verified jobs, transparent salaries and a career passport", description: "Search verified vacancies, compare salaries and build a career passport. Employers, universities and graduates across Nigeria and beyond.", path: "/" });
 
 export default async function HomePage() {
   const locale: string = (await cookies()).get("dexxa_locale")?.value === "fr" ? "fr" : (await cookies()).get("dexxa_locale")?.value === "ar" ? "ar" : "en";

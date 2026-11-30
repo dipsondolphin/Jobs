@@ -15,6 +15,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/jobs", languages: { en: "/jobs", "x-default": "/jobs" } },
   title: "Search jobs",
   description: "Search verified vacancies by role, location, salary, remote eligibility and graduate programmes.",
+  openGraph: { title: "Search verified jobs", description: "Filter verified vacancies by role, location, salary and remote eligibility.", images: [{ url: "/api/og/default", width: 1200, height: 630 }] },
+  twitter: { card: "summary_large_image", images: ["/api/og/default"] },
 };
 
 export const revalidate = 30;

@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { pageMetadata, articleJsonLd } from "@/lib/seo";
+import { JsonLd } from "@/components/seo/JsonLd";
 
-export const metadata: Metadata = { title: "Salary transparency is becoming the default", description: "Employers that publish ranges receive more qualified applications and spend less time negotiating." };
+export const metadata = pageMetadata({ title: "Salary transparency is becoming the default", description: "Employers that publish ranges receive more qualified applications and spend less time negotiating.", path: "/blog/salary-transparency-2026", type: "article", image: "/api/og/default" });
 
 export default function Post() {
   return (
     <article className="container-page max-w-3xl py-10">
+      <JsonLd data={articleJsonLd({ title: "Salary transparency is becoming the default", description: "Employers that publish ranges receive more qualified applications and spend less time negotiating.", path: "/blog/salary-transparency-2026", author: "Dexxa editorial" })} />
       <Link href="/blog" className="text-xs link">← Journal</Link>
       <h1 className="mt-2 text-3xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>Salary transparency is becoming the default</h1>
       <div className="mt-4 space-y-3 text-sm leading-6" style={{ color: "var(--text-secondary)" }}>

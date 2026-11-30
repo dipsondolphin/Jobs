@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { apiGetSafe } from "@/lib/api";
+import { pageMetadata, breadcrumbJsonLd } from "@/lib/seo";
+import { JsonLd } from "@/components/seo/JsonLd";
 
 export const revalidate = 300;
 interface PageProps { params: Promise<{ slug: string }> }
@@ -10,7 +12,7 @@ interface PageProps { params: Promise<{ slug: string }> }
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
   const data = await apiGetSafe<{ institution: { name: string } | null }>("/universities/" + slug, { institution: null });
-  return { title: data.institution?.name ?? "Institution" };
+  return pageMetadata({ title: data.institution?.name ?? "Institution", description: "Programmes, employability outcomes and graduate opportunities at " + (data.institution?.name ?? "this institution") + ".", path: "/universities/" + slug, image: "/api/og/university/" + slug });
 }
 
 export default async function UniversityPage({ params }: PageProps) {
@@ -21,6 +23,8 @@ export default async function UniversityPage({ params }: PageProps) {
 
   return (
     <div className="container-page py-8">
+      <JsonLd data={{ "@context": "https://schema.org", "@type": "CollegeOrUniversity", name: institution.name, url: "https://jobs.dexxabyte.com/universities/" + slug, address: institution.city ? { "@type": "PostalAddress", addressLocality: institution.city, addressCountry: institution.country } : undefined }} />
+      <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Universities", path: "/universities" }, { name: institution.name, path: "/universities/" + slug }])} />
       <nav aria-label="Breadcrumb" className="mb-4 text-xs" style={{ color: "var(--text-muted)" }}>
         <Link href="/" className="hover:underline">Home</Link> / <Link href="/universities" className="hover:underline">Universities</Link> / <span>{institution.name}</span>
       </nav>

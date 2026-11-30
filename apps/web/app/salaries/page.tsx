@@ -4,8 +4,9 @@ import { SalarySubmitForm } from "./SalarySubmitForm";
 import { SalaryTools } from "@/components/salaries/SalaryTools";
 import { apiGetSafe } from "@/lib/api";
 import { formatSalary } from "@/lib/format";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Salary intelligence", description: "Privacy-thresholded salary benchmarks by title and country." };
+export const metadata = pageMetadata({ title: "Salary benchmarks by role and country", description: "Median, 25th and 75th percentile pay by role and country from verified postings and anonymous submissions.", path: "/salaries" });
 export const revalidate = 120;
 
 interface PageProps { searchParams: Promise<{ title?: string; country?: string; experience?: string }> }

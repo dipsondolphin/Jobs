@@ -3,8 +3,10 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 import { PricingCalculator } from "@/components/PricingCalculator";
 import { apiGetSafe } from "@/lib/api";
+import { pageMetadata } from "@/lib/seo";
+import { JsonLd } from "@/components/seo/JsonLd";
 
-export const metadata: Metadata = { title: "Pricing", description: "Transparent, rule-based pricing for employers, universities and partners." };
+export const metadata = pageMetadata({ title: "Pricing for employers, universities and partners", description: "Transparent pricing for job postings, employer branding, assessments and university partnerships.", path: "/pricing" });
 export const revalidate = 300;
 
 interface Plan { code: string; name: string; currency: string; amount: number; unit: string; tax_rate: string; version: number }
@@ -16,6 +18,7 @@ export default async function PricingPage() {
 
   return (
     <div className="container-page py-10">
+      <JsonLd data={{ "@context": "https://schema.org", "@type": "WebPage", name: "Pricing", url: "https://jobs.dexxabyte.com/pricing", description: "Transparent pricing for employers, universities and partners." }} />
       <div className="max-w-2xl">
         <p className="eyebrow">Pricing</p>
         <h1 className="mt-1 text-3xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>Pay for hiring outcomes, not seats</h1>

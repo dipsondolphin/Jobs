@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Dexxa journal", description: "Hiring, salary transparency and talent mobility across Africa and beyond." };
+export const metadata = pageMetadata({ title: "Dexxa journal — hiring, pay and talent mobility", description: "Reporting and practical guides on hiring, salary transparency and talent mobility across Africa and beyond.", path: "/blog" });
 
 const POSTS = [
   {

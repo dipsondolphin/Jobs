@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { apiGetSafe } from "@/lib/api";
+import { pageMetadata } from "@/lib/seo";
+import { JsonLd } from "@/components/seo/JsonLd";
 
 const FALLBACK: Record<string, { title: string; body: string }> = {
   dpa: { title: "Data processing agreement", body: "Data processing terms cover scope, duration, security measures, subprocessors, breach notification within 48 hours, deletion or return on termination, and audit rights." },
@@ -17,7 +19,7 @@ const FALLBACK: Record<string, { title: string; body: string }> = {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const cms = await apiGetSafe<{ post: any }>("/content/posts/" + slug, { post: null });
-  return { title: cms.post?.seo_title ?? cms.post?.title ?? FALLBACK[slug]?.title ?? "Legal" };
+  return pageMetadata({ title: cms.post?.seo_title ?? cms.post?.title ?? FALLBACK[slug]?.title ?? "Legal", description: cms.post?.seo_description ?? FALLBACK[slug]?.body?.slice(0, 155) ?? "Legal information for Dexxa Jobs OS.", path: "/legal/" + slug });
 }
 
 export default async function LegalPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -27,6 +29,7 @@ export default async function LegalPage({ params }: { params: Promise<{ slug: st
   if (!content) notFound();
   return (
     <article className="container-page max-w-3xl py-10">
+      <JsonLd data={{ "@context": "https://schema.org", "@type": "WebPage", name: content.title, url: "https://jobs.dexxabyte.com/legal/" + slug }} />
       <h1 className="text-2xl font-bold" style={{ color: "var(--text-primary)" }}>{content.title}</h1>
       <div className="mt-4 whitespace-pre-line text-sm leading-6" style={{ color: "var(--text-secondary)" }}>{content.body}</div>
       <p className="mt-4 text-xs" style={{ color: "var(--text-muted)" }}>Template for review with counsel; not legal advice.</p>

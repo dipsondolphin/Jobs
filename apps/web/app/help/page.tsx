@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { apiGetSafe } from "@/lib/api";
+import { pageMetadata } from "@/lib/seo";
+import { JsonLd } from "@/components/seo/JsonLd";
 
-export const metadata: Metadata = { title: "Help centre" };
+export const metadata = pageMetadata({ title: "Help centre — guides and answers", description: "Answers on applications, profiles, salaries, employers and privacy.", path: "/help" });
 export default async function HelpPage() {
   const data = await apiGetSafe<{ articles: any[] }>("/support/articles", { articles: [] });
   return (
     <div className="container-page max-w-3xl py-10">
+      <JsonLd data={{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: data.articles.slice(0, 20).map((article) => ({ "@type": "Question", name: article.title, acceptedAnswer: { "@type": "Answer", text: article.body } })) }} />
       <p className="eyebrow">Help centre</p>
       <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--text-primary)" }}>Guides and answers</h1>
       <div className="mt-5 space-y-3">

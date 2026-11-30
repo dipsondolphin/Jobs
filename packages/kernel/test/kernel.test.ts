@@ -65,8 +65,8 @@ describe("TOTP (RFC 6238)", () => {
 });
 
 describe("RBAC", () => {
-  test("super_admin receives the wildcard permission", () => {
-    assert.deepEqual(permissionsForRoles(["super_admin"]), ["*"]);
+  test("super_admin receives every permission explicitly", () => {
+    assert.deepEqual(permissionsForRoles(["super_admin"]), [...PERMISSIONS].sort());
   });
 
   test("recruiter can write jobs but cannot verify organisations", () => {

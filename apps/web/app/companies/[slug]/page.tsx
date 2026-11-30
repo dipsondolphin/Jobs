@@ -7,6 +7,8 @@ import { JobCard } from "@/components/jobs/JobCard";
 import { apiGetSafe } from "@/lib/api";
 import { titleCase } from "@/lib/format";
 import type { JobCardData, Organisation } from "@/lib/types";
+import { breadcrumbJsonLd } from "@/lib/seo";
+import { JsonLd } from "@/components/seo/JsonLd";
 import { ReviewActions } from "@/components/company/ReviewActions";
 import { ProfileViewTracker } from "@/components/company/ProfileViewTracker";
 import { ReviewForm } from "@/components/company/ReviewForm";
@@ -43,6 +45,8 @@ export default async function CompanyPage({ params }: PageProps) {
 
   return (
     <div className="container-page py-8">
+      <JsonLd data={{ "@context": "https://schema.org", "@type": "Organization", name: org.name, url: "https://jobs.dexxabyte.com/companies/" + slug, logo: org.logo_url ?? undefined, description: org.description ?? undefined, address: org.city ? { "@type": "PostalAddress", addressLocality: org.city, addressCountry: org.country } : undefined }} />
+      <JsonLd data={breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Companies", path: "/companies" }, { name: org.name, path: "/companies/" + slug }])} />
       <nav aria-label="Breadcrumb" className="mb-4 text-xs" style={{ color: "var(--text-muted)" }}>
         <Link href="/" className="hover:underline">Home</Link> / <Link href="/companies" className="hover:underline">Companies</Link> / <span>{org.name}</span>
       </nav>

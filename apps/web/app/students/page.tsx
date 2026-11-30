@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
+import { JsonLd } from "@/components/seo/JsonLd";
 import Link from "next/link";
 import { GraduationCap, Award, Route, Target, Users } from "lucide-react";
 
-export const metadata: Metadata = { title: "Students & graduates", description: "Free career passport, graduate programmes, internships and readiness tracking." };
+export const metadata = pageMetadata({ title: "Career passport for students and graduates", description: "Free career passport, graduate programmes, internships, readiness tracking and employer matching for students.", path: "/students" });
 
 const FEATURES = [
   { icon: GraduationCap, title: "Career passport", body: "A verified, shareable record of your programme, milestones, skills and credentials — free at the basic level." },
@@ -16,6 +18,7 @@ const FEATURES = [
 export default function StudentsPage() {
   return (
     <div>
+      <JsonLd data={{ "@context": "https://schema.org", "@type": "WebPage", name: "Career passport for students and graduates", url: "https://jobs.dexxabyte.com/students" }} />
       <section style={{ background: "linear-gradient(135deg, #2563eb 0%, #7c3aed 100%)" }} className="text-white">
         <div className="container-page grid gap-8 py-14 md:grid-cols-2 md:items-center">
           <div>

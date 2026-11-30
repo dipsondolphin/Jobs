@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { apiGetSafe } from "@/lib/api";
+import { pageMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const data = await apiGetSafe<{ organisation: any }>("/employers/slug/" + slug, { organisation: null });
-  return { title: data.organisation ? "Careers at " + data.organisation.name : "Careers", alternates: { canonical: "/careers/" + slug } };
+  return pageMetadata({ title: data.organisation ? "Careers at " + data.organisation.name : "Careers", description: "Open roles, culture and benefits at " + (data.organisation?.name ?? "this employer") + ".", path: "/careers/" + slug, image: "/api/og/company/" + slug });
 }
 
 export default async function CareerSitePage({ params }: { params: Promise<{ slug: string }> }) {
