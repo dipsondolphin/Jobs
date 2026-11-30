@@ -357,7 +357,9 @@ async function main() {
         handler: async (req) => {
           const principal = await helpers.required(req);
           requirePermission(principal, "settings.write");
-          return { workflows: await db.query("SELECT id, name, trigger, conditions, actions, active, created_at FROM config.automation_workflows ORDER BY created_at DESC") };
+          const workflows = await db.query<any>("SELECT id, name, trigger, conditions, actions, active, created_at FROM config.automation_workflows ORDER BY created_at DESC");
+          const redact = (actions: any[]) => (actions ?? []).map((action) => ({ ...action, headers: Object.fromEntries(Object.entries(action.headers ?? {}).map(([key, value]) => [key, /secret|authorization|token/i.test(key) ? "***" : value])) }));
+          return { workflows: workflows.map((workflow) => ({ ...workflow, actions: redact(workflow.actions) })) };
         },
       });
 
@@ -374,6 +376,15 @@ async function main() {
         },
       });
 
+      app.get("/v1/admin/automation/runs", {
+        schema: { tags: ["automation"], summary: "Automation runs" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "settings.write");
+          return { runs: await db.query("SELECT id, workflow_id, trigger, status, error, created_at FROM config.automation_runs ORDER BY created_at DESC LIMIT 100") };
+        },
+      });
+
       app.post("/v1/automation/run", {
         schema: { tags: ["automation"], summary: "Simulate workflows for a trigger" },
         handler: async (req) => {
@@ -385,17 +396,25 @@ async function main() {
           let executed = 0;
           for (const workflow of workflows) {
             let status = "simulated";
+            let error: string | null = null;
             for (const action of workflow.actions ?? []) {
               if (action?.type === "webhook" && action.url) {
-                const res = await fetch(String(action.url), { method: "POST", headers: { "content-type": "application/json", ...(action.headers ?? {}) }, body: JSON.stringify(action.body ?? input.payload) }).catch(() => null);
-                if (res?.ok) { executed += 1; status = "executed"; }
+                const headers: Record<string, string> = { "content-type": "application/json", ...(action.headers ?? {}) };
+                if (action.internal === true) {
+                  const internalSecret = optionalEnv("EVENT_SIGNING_SECRET");
+                  if (!internalSecret) { error = "EVENT_SIGNING_SECRET is not configured"; status = "failed"; continue; }
+                  headers["x-internal-secret"] = internalSecret;
+                }
+                const res = await fetch(String(action.url), { method: "POST", headers, body: JSON.stringify(action.body ?? input.payload) }).catch((failure: any) => { error = String(failure?.message ?? failure); return null; });
+                if (res?.ok) { executed += 1; status = "executed"; } else if (res) { error = "HTTP " + res.status + " " + (await res.text().catch(() => "")).slice(0, 300); status = "failed"; }
+                else if (status !== "failed") { status = "failed"; }
               }
               if (action?.type === "notify" && input.payload.userId) {
                 const res = await fetch(notificationsUrl + "/v1/internal/notifications", { method: "POST", headers: { "content-type": "application/json", "x-internal-secret": secret }, body: JSON.stringify({ userId: String(input.payload.userId), title: String(action.title ?? "Automation"), body: String(action.body ?? "Workflow triggered") }) }).catch(() => null);
                 if (res?.ok) { executed += 1; status = "executed"; }
               }
             }
-            await db.query("INSERT INTO config.automation_runs (id, workflow_id, trigger, payload, status) VALUES ($1,$2,$3,$4::jsonb,$5)", [newId("run"), workflow.id, input.trigger, JSON.stringify(input.payload), status]);
+            await db.query("INSERT INTO config.automation_runs (id, workflow_id, trigger, payload, status, error) VALUES ($1,$2,$3,$4::jsonb,$5,$6)", [newId("run"), workflow.id, input.trigger, JSON.stringify(input.payload), status, error]);
           }
           return { matched: workflows.length, executed, mode: "live" };
         },

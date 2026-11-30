@@ -131,3 +131,12 @@ backup restore, and penetration testing. These are scheduled in Sprints 39–44.
 | SUP-E2 | Ingestion | Valid provider call creates ticket + message | direct POST with dev secret | ✅ 201 `tkt_…` |
 | SUP-E3 | Queue | Email ticket appears in admin support queue | `GET /admin/support/tickets` | ✅ found "Email ticket" |
 | SUP-E4 | Root cause | `forbidden` missing from notifications imports | code + stack capture | ✅ fixed |
+
+
+## Workflow webhook execution (verified 2026-11-30)
+
+| ID | Area | Check | Command | Result |
+| --- | --- | --- | --- | --- |
+| WFL-W1 | Webhook | Notify webhook executes and delivers | `node var/wfl-internal-test.mjs` | ✅ executed=1, notification delivered |
+| WFL-W2 | Secret handling | `internal: true` injects the service secret; listing returns no secret | same | ✅ headers redacted |
+| WFL-W3 | Observability | Run history stores status and error | `GET /admin/automation/runs` | ✅ status=executed, error=null |
