@@ -150,3 +150,13 @@ backup restore, and penetration testing. These are scheduled in Sprints 39–44.
 | ANL-E2 | Revenue | Billing aggregates invoices and subscriptions platform-wide | `GET /billing/admin/revenue` | ✅ NGN collected/outstanding + active subscriptions |
 | ANL-E3 | Operations | Support backlog and DB health load | `GET /admin/support/analytics`, `/admin/db/stats` | ✅ 200 |
 | ANL-E4 | Page | `/admin/executive?lens=cfo` renders overview, funnel and collected revenue | authenticated render | ✅ 200 |
+
+
+## Support and university specialist lenses (verified 2026-11-30)
+
+| ID | Area | Check | Command | Result |
+| --- | --- | --- | --- | --- |
+| ANL-S1 | Support queue | `/admin/support` renders live queue, SLA and escalation state | authenticated render | ✅ 200 |
+| ANL-S2 | Support action | Assign-to-me updates the ticket to the acting admin | `POST /api/admin-support` + ticket list | ✅ assigned_to = admin id |
+| ANL-S3 | University KPIs | `/admin/universities` shows institutions, verified, claimed, countries | authenticated render | ✅ 200 |
+| ANL-S4 | University outcomes | Per-institution programme→cohort→placement view | `/admin/universities/:id` | ✅ 200 (earlier) |
