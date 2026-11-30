@@ -1750,6 +1750,21 @@ async function main() {
         },
       });
 
+      app.post("/v1/internal/university-outcomes", {
+        schema: { tags: ["ats"], summary: "Aggregate member outcomes for a university", security: [] },
+        handler: async (req) => {
+          const secret = optionalEnv("EVENT_SIGNING_SECRET");
+          if (!secret || req.headers["x-internal-secret"] !== secret) throw forbidden("Internal only");
+          const input = parse(z.object({ userIds: z.array(z.string().min(2)).max(500).default([]) }), req.body);
+          if (input.userIds.length === 0) return { outcomes: [], total: 0 };
+          const rows = await db.query<any>(
+            "SELECT candidate_id AS user_id, status, count(*)::int AS count FROM ats.applications WHERE candidate_id = ANY($1::text[]) GROUP BY candidate_id, status",
+            [input.userIds],
+          );
+          return { outcomes: rows, total: rows.reduce((sum, row) => sum + row.count, 0) };
+        },
+      });
+
       app.post("/v1/interviews", {
         schema: { tags: ["ats"], summary: "Schedule an interview" },
         handler: async (req, reply) => {

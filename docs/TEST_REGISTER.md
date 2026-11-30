@@ -101,3 +101,13 @@ backup restore, and penetration testing. These are scheduled in Sprints 39–44.
 | FUN-02 | Dashboard | `/employer` renders "Hiring funnel", stage bars, conversion rates and per-role rows | authenticated render check | ✅ 200, funnel and "Open pipeline" present |
 | FUN-03 | ATS filter | `/employer/ats?jobId=…` filters to one role | build + render | ✅ route compiled and filter applied server-side |
 | FUN-04 | Actions | Review applicants / Interviews / Offers links reach the working ATS surfaces | manual navigation | ✅ linked |
+
+
+## University recruiting funnel (verified 2026-11-30)
+
+| ID | Area | Check | Command | Result |
+| --- | --- | --- | --- | --- |
+| UNI-F1 | Cohort membership | Student joins a cohort by invite code | `node var/university-funnel-test.mjs` | ✅ 200, members=1 |
+| UNI-F2 | Cross-service outcomes | ATS returns applications for cohort members internally | same | ✅ shortlisted candidate counted |
+| UNI-F3 | University funnel | Programmes → cohorts → students → applied → shortlist → placement computed from real data | same + `GET /universities/:id/funnel` | ✅ students=2, shortlisted=2, per-cohort applied=1 |
+| UNI-F4 | Admin outcomes UI | `/admin/universities/:id` renders funnel, cohorts and invite codes | authenticated render check | ✅ 200 |

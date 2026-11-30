@@ -212,6 +212,76 @@ async function main() {
         },
       });
 
+      app.get("/v1/universities/:id/funnel", {
+        schema: { tags: ["universities"], summary: "Programme-to-placement funnel" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "universities.read");
+          const { id } = req.params as { id: string };
+          const institutions = await db.query<any>("SELECT id, name, slug FROM universities.institutions WHERE id = $1 OR slug = $1", [id]);
+          const institution = institutions[0];
+          if (!institution) throw notFound("Institution not found");
+          const programmes = await db.query<any>("SELECT count(*)::int AS count FROM universities.programmes WHERE institution_id = $1", [institution.id]);
+          const cohorts = await db.query<any>(
+            "SELECT c.id, c.name, c.graduation_year, c.invite_code, (SELECT count(*)::int FROM universities.cohort_members m WHERE m.cohort_id = c.id) AS members FROM universities.cohorts c WHERE c.institution_id = $1 ORDER BY c.graduation_year DESC, c.name",
+            [institution.id],
+          );
+          const memberRows = await db.query<any>(
+            "SELECT DISTINCT m.user_id, m.cohort_id FROM universities.cohort_members m JOIN universities.cohorts c ON c.id = m.cohort_id WHERE c.institution_id = $1",
+            [institution.id],
+          );
+          const userIds = [...new Set(memberRows.map((row) => row.user_id))];
+          let outcomes: any[] = [];
+          if (userIds.length > 0) {
+            const atsUrl = optionalEnv("ATS_URL") ?? "http://127.0.0.1:4006";
+            const secret = optionalEnv("EVENT_SIGNING_SECRET") ?? "dev-only-secret";
+            const response = await fetch(atsUrl + "/v1/internal/university-outcomes", { method: "POST", headers: { "content-type": "application/json", "x-internal-secret": secret }, body: JSON.stringify({ userIds }) }).catch(() => null);
+            const data = await response?.json().catch(() => null);
+            outcomes = data?.outcomes ?? [];
+          }
+          const statusByUser = new Map<string, Record<string, number>>();
+          for (const row of outcomes) {
+            if (!statusByUser.has(row.user_id)) statusByUser.set(row.user_id, {});
+            statusByUser.get(row.user_id)![row.status === "applied" ? "submitted" : row.status] = row.count;
+          }
+          const counts: Record<string, number> = { students: userIds.length, submitted: 0, screening: 0, shortlisted: 0, interview: 0, offer: 0, hired: 0 };
+          for (const perUser of statusByUser.values()) for (const [stage, value] of Object.entries(perUser)) if (stage in counts) counts[stage] += Number(value);
+          const reachedShortlist = counts.shortlisted + counts.interview + counts.offer + counts.hired;
+          const reachedInterview = counts.interview + counts.offer + counts.hired;
+          const reachedOffer = counts.offer + counts.hired;
+          const rate = (to: number, from: number) => (from ? Math.round((to / from) * 1000) / 10 : 0);
+          const conversion = {
+            studentsToApplied: rate(counts.submitted + reachedShortlist, counts.students),
+            appliedToShortlist: rate(reachedShortlist, counts.submitted + reachedShortlist),
+            shortlistToInterview: rate(reachedInterview, reachedShortlist),
+            interviewToOffer: rate(reachedOffer, reachedInterview),
+            offerToHire: rate(counts.hired, reachedOffer),
+            placementRate: rate(counts.hired, counts.students),
+          };
+          const stages = [
+            { stage: "programmes", label: "Programmes", count: programmes[0]?.count ?? 0 },
+            { stage: "cohorts", label: "Cohorts", count: cohorts.length },
+            { stage: "students", label: "Students", count: counts.students },
+            { stage: "applied", label: "Applied", count: counts.submitted + reachedShortlist },
+            { stage: "shortlisted", label: "Shortlisted", count: reachedShortlist },
+            { stage: "interview", label: "Interview", count: reachedInterview },
+            { stage: "hired", label: "Placed", count: counts.hired },
+          ];
+          const cohortRows = cohorts.map((cohort) => {
+            const members = memberRows.filter((member) => member.cohort_id === cohort.id);
+            let applied = 0, shortlisted = 0, placed = 0;
+            for (const member of members) {
+              const perUser = statusByUser.get(member.user_id) ?? {};
+              applied += (perUser.submitted ?? 0) + (perUser.shortlisted ?? 0) + (perUser.interview ?? 0) + (perUser.offer ?? 0) + (perUser.hired ?? 0);
+              shortlisted += (perUser.shortlisted ?? 0) + (perUser.interview ?? 0) + (perUser.offer ?? 0) + (perUser.hired ?? 0);
+              placed += perUser.hired ?? 0;
+            }
+            return { ...cohort, applied, shortlisted, placed };
+          });
+          return { institution, counts, conversion, stages, cohorts: cohortRows };
+        },
+      });
+
       app.get("/v1/universities/:id/employability", {
         schema: { tags: ["universities"], summary: "Aggregated graduate outcomes (minimum cohort size enforced)", security: [] },
         handler: async (req) => {
