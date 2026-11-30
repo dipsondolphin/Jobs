@@ -198,6 +198,18 @@ async function main() {
         },
       });
 
+      app.get("/v1/admin/ai/usage", {
+        schema: { tags: ["ai"], summary: "Platform AI usage and cost" },
+        handler: async (req) => {
+          const principal = await helpers.required(req);
+          requirePermission(principal, "analytics.read");
+          const totals = await db.query<any>("SELECT count(*)::int AS requests, coalesce(sum(tokens),0)::int AS tokens, coalesce(sum(cost_usd),0)::numeric AS cost FROM config.ai_requests");
+          const byProvider = await db.query<any>("SELECT provider, count(*)::int AS requests, coalesce(sum(tokens),0)::int AS tokens, coalesce(sum(cost_usd),0)::numeric AS cost FROM config.ai_requests GROUP BY provider ORDER BY requests DESC");
+          const byPrompt = await db.query<any>("SELECT prompt_key, count(*)::int AS requests, coalesce(sum(tokens),0)::int AS tokens, coalesce(sum(cost_usd),0)::numeric AS cost FROM config.ai_requests GROUP BY prompt_key ORDER BY requests DESC LIMIT 10");
+          return { totals: totals[0] ?? { requests: 0, tokens: 0, cost: 0 }, byProvider, byPrompt };
+        },
+      });
+
       app.get("/v1/ai/prompts", {
         schema: { tags: ["ai"], summary: "Available AI prompts" },
         handler: async () => ({ prompts: await db.query("SELECT key, name, model FROM config.ai_prompts WHERE active = true ORDER BY name") }),

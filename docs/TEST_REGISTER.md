@@ -181,3 +181,13 @@ backup restore, and penetration testing. These are scheduled in Sprints 39–44.
 | ANL-P2 | Rewards | Approve/reject wired to redemption review API | `POST /api/admin-partner` | ✅ wired |
 | ANL-SEO1 | SEO ops | `/admin/seo` renders publishing state and sitemap/robots/OG health | authenticated render | ✅ 200 |
 | ANL-SEO2 | Sitemap | Counted `<loc>` entries | page load | ✅ rendered |
+
+
+## Marketing, product and AI lens (verified 2026-11-30)
+
+| ID | Area | Check | Command | Result |
+| --- | --- | --- | --- | --- |
+| ANL-I1 | AI usage | Platform requests/tokens/cost aggregated | `GET /admin/ai/usage` | ✅ 2 requests, 25 tokens |
+| ANL-I2 | Marketing | Referral channels, published content, sitemap/jobs/universities counts | authenticated render | ✅ 200 |
+| ANL-I3 | Product | Platform funnel activation and hire rate | same | ✅ rendered |
+| ANL-I4 | Advertising | Explicitly marked not instrumented | same | ✅ disclosed, not fabricated |
