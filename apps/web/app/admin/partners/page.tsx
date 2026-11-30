@@ -25,7 +25,7 @@ export default async function AdminPartnersPage() {
     <div className="container-page max-w-5xl py-8">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div><p className="eyebrow">Partners</p><h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--text-primary)" }}>Referral & partner operations</h1><p className="mt-1 text-sm" style={{ color: "var(--text-muted)" }}>Invites, conversion, campaigns, reward redemptions and commission payouts.</p></div>
-        <Link href="/admin/executive" className="btn btn-secondary">Executive view</Link>
+        <div className="flex gap-2"><a href="/api/export/referrals" className="btn btn-secondary">Export CSV</a><Link href="/admin/executive" className="btn btn-secondary">Executive view</Link></div>
       </div>
       <div className="mt-5 grid gap-3 sm:grid-cols-6">
         {[["Invited", totals.invited ?? 0], ["Referrers", totals.referrers ?? 0], ["Hired", totals.hired ?? 0], ["Conversion", (totals.conversionRate ?? 0) + "%"], ["Points", totals.points_awarded ?? 0], ["Pending rewards", pending.length]].map(([label, value]) => <div key={String(label)} className="card p-4"><p className="text-xs uppercase" style={{ color: "var(--text-muted)" }}>{label}</p><p className="mt-1 text-xl font-semibold" style={{ color: "var(--text-primary)" }}>{value}</p></div>)}

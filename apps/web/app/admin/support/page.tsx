@@ -23,7 +23,7 @@ export default async function AdminSupportPage() {
     <div className="container-page max-w-5xl py-8">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div><p className="eyebrow">Support</p><h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--text-primary)" }}>Support operations</h1><p className="mt-1 text-sm" style={{ color: "var(--text-muted)" }}>Live queue, SLA pressure and escalation state.</p></div>
-        <Link href="/admin/executive" className="btn btn-secondary">Executive view</Link>
+        <div className="flex gap-2"><a href="/api/export/support" className="btn btn-secondary">Export CSV</a><Link href="/admin/executive" className="btn btn-secondary">Executive view</Link></div>
       </div>
       <div className="mt-5 grid gap-3 sm:grid-cols-5">
         {[["Total", analytics.total], ["Open", analytics.open], ["Overdue", analytics.overdue], ["Escalated", analytics.escalated], ["CSAT", analytics.csat ?? "—"]].map(([label, value]) => <div key={String(label)} className="card p-4"><p className="text-xs uppercase" style={{ color: "var(--text-muted)" }}>{label}</p><p className="mt-1 text-2xl font-semibold" style={{ color: "var(--text-primary)" }}>{value}</p></div>)}

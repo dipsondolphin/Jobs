@@ -203,3 +203,13 @@ backup restore, and penetration testing. These are scheduled in Sprints 39–44.
 | ADS-4 | Attribution | Application stores the campaign as `source` | apply with source + org applications | ✅ source matches campaign id |
 | ADS-5 | Lens | `/admin/ads` shows impressions, clicks, spend and attributed applications | authenticated render | ✅ 200 |
 | ADS-6 | Employer UI | `/employer/ads` shows campaign form and totals | authenticated render | ✅ 200 |
+
+
+## Drill-down and exports (verified 2026-11-30)
+
+| ID | Area | Check | Command | Result |
+| --- | --- | --- | --- | --- |
+| ANL-X1 | Ads export | CSV headers + campaign rows | `GET /api/export/ads` | ✅ 200 text/csv |
+| ANL-X2 | Funnel export | Stage CSV | `GET /api/export/funnel` | ✅ 200 text/csv |
+| ANL-X3 | Guard | Unauthenticated export rejected | `GET /api/export/ads` | ✅ 401 |
+| ANL-X4 | Drill-down | `/admin/ads?campaign=…` filters to one campaign | authenticated render | ✅ 200, clear-filter shown |
