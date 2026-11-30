@@ -121,3 +121,13 @@ backup restore, and penetration testing. These are scheduled in Sprints 39–44.
 | CND-F2 | Conversions | Apply is counted after real application | same | ✅ apply 201, dashboard applied present |
 | CND-F3 | Dashboard | `/dashboard` renders "Your job-search funnel" with stage links | authenticated render | ✅ 200 |
 | CND-F4 | Actions | Find jobs / My applications / profile completion links | manual | ✅ linked |
+
+
+## Support email ingestion (verified 2026-11-30)
+
+| ID | Area | Check | Command | Result |
+| --- | --- | --- | --- | --- |
+| SUP-E1 | Auth | Missing/wrong internal secret is rejected | direct POST | ✅ 403 |
+| SUP-E2 | Ingestion | Valid provider call creates ticket + message | direct POST with dev secret | ✅ 201 `tkt_…` |
+| SUP-E3 | Queue | Email ticket appears in admin support queue | `GET /admin/support/tickets` | ✅ found "Email ticket" |
+| SUP-E4 | Root cause | `forbidden` missing from notifications imports | code + stack capture | ✅ fixed |

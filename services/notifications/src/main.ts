@@ -5,7 +5,7 @@ import {
   authHelpers, createDatabase, createService, createTokenVerifier, envInt, loadDotEnv,
   newId, optionalEnv, parse, registerInbox, requirePermission, runMigrations,
   sharedTablesSQL, startOutboxPublisher, createLogger, audit, randomToken, hmacSha256, badRequest,
-  backgroundWorkersEnabled,
+  backgroundWorkersEnabled, forbidden,
 } from "@dexxa/kernel";
 
 loadDotEnv();
@@ -599,7 +599,7 @@ async function main() {
           await db.transaction(async (tx) => {
             await tx.query("INSERT INTO notifications.support_tickets (id, user_id, subject, category) VALUES ($1,$2,$3,'general')", [id, userId, input.subject]);
             await tx.query("INSERT INTO notifications.support_messages (id, ticket_id, author_id, author_role, body) VALUES ($1,$2,$3,'customer',$4)", [newId("msg"), id, userId, input.body]);
-          }).catch(async (error: any) => { await (await import("node:fs/promises")).appendFile("var/support-email-error.log", String(error?.stack ?? error) + "\n").catch(() => undefined); throw error; });
+          });
           reply.code(201);
           return { id };
         },
