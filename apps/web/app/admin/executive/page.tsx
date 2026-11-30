@@ -86,7 +86,7 @@ export default async function ExecutivePage({ searchParams }: { searchParams: Pr
             <p>Escalated: <strong>{support.escalated ?? 0}</strong></p><p>CSAT: <strong>{support.csat ?? "—"}</strong></p>
             <p>DB locks waiting: <strong>{db.locksWaiting ?? 0}</strong></p><p>Workflow runs: <strong>{workflows.runs?.length ?? 0}</strong></p>
           </div>
-          <div className="mt-3 flex gap-2"><Link href="/support" className="btn btn-secondary btn-sm">Support queue</Link><Link href="/admin/governance" className="btn btn-secondary btn-sm">Governance</Link><Link href="/admin/universities" className="btn btn-secondary btn-sm">Universities</Link></div>
+          <div className="mt-3 flex flex-wrap gap-2"><Link href="/admin/support" className="btn btn-secondary btn-sm">Support</Link><Link href="/admin/security" className="btn btn-secondary btn-sm">Security</Link><Link href="/admin/partners" className="btn btn-secondary btn-sm">Partners</Link><Link href="/admin/seo" className="btn btn-secondary btn-sm">SEO</Link><Link href="/admin/universities" className="btn btn-secondary btn-sm">Universities</Link></div>
         </section>
       </div>
 

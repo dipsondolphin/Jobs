@@ -171,3 +171,13 @@ backup restore, and penetration testing. These are scheduled in Sprints 39–44.
 | ANL-SEC3 | DSAR | Open requests listed with completion action | `GET /admin/dsar` + UI | ✅ wired |
 | ANL-SEC4 | Audit | Recent audit events rendered | `GET /admin/audit` | ✅ 10 events |
 | ANL-SEC5 | Access reviews | Open reviews listed | `GET /admin/access-reviews` | ✅ rendered |
+
+
+## Partner and SEO lenses (verified 2026-11-30)
+
+| ID | Area | Check | Command | Result |
+| --- | --- | --- | --- | --- |
+| ANL-P1 | Partners | `/admin/partners` renders invites, campaigns, redemptions and commissions | authenticated render | ✅ 200 |
+| ANL-P2 | Rewards | Approve/reject wired to redemption review API | `POST /api/admin-partner` | ✅ wired |
+| ANL-SEO1 | SEO ops | `/admin/seo` renders publishing state and sitemap/robots/OG health | authenticated render | ✅ 200 |
+| ANL-SEO2 | Sitemap | Counted `<loc>` entries | page load | ✅ rendered |
